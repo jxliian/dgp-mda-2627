@@ -495,6 +495,21 @@ class DemoRepository implements AutovidaRepository {
         previous.creator != _current!.username) {
       throw const ApiException('Solo puedes modificar tus propias tareas.');
     }
+    if (previous != null && _current!.role == UserRole.staff) {
+      if (classroom == null && previous.className != null) {
+        throw const ApiException(
+          'Las tareas de aula se modifican desde la gestión del aula.',
+        );
+      }
+      if (classroom == null && previous.creator != _current!.username) {
+        throw const ApiException(
+          'El personal solo puede modificar las tareas que él mismo ha asignado.',
+        );
+      }
+      if (classroom != null && previous.className != classroom) {
+        throw const ApiException('La tarea no pertenece a esta aula.');
+      }
+    }
     if (previous != null && _current!.role == UserRole.parent) {
       if (_users[previous.creator]?.role == UserRole.staff ||
           previous.className != null) {

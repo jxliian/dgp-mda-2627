@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
+import '../models/validation.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'days_screen.dart';
 import 'task_detail_screen.dart';
 import 'task_editor_screen.dart';
-import 'task_modify_screen.dart';
 
 /// Agenda de un alumno para un día: la ve él mismo o quien le acompaña.
 ///
@@ -48,9 +48,6 @@ class _AgendaScreenState extends State<AgendaScreen> {
 
   /// La sesión es la del propio alumno (y no la de quien le acompaña).
   bool get esSuPropiaAgenda => AppScope.of(context).student;
-
-  /// La sesión pertenece a un tutor familiar consultando un alumno a su cargo.
-  bool get esTutor => AppScope.of(context).user?.role == UserRole.parent;
 
   AccessSettings get ajustes =>
       esSuPropiaAgenda ? AppScope.of(context).access : widget.student.access;
@@ -102,7 +99,12 @@ class _AgendaScreenState extends State<AgendaScreen> {
   Future<void> modificarTarea(AgendaTask tarea) async {
     final guardada = await openPage<bool>(
       context,
-      TaskModifyScreen(student: widget.student, task: tarea),
+      TaskEditorScreen(
+        student: widget.student,
+        date: tarea.date,
+        task: tarea,
+        classroom: tarea.className,
+      ),
     );
     if (mounted && guardada == true) {
       _recargar(mensaje: 'La tarea se ha modificado.');
@@ -130,6 +132,35 @@ class _AgendaScreenState extends State<AgendaScreen> {
 
   bool get _puedeElegirDia =>
       !esSuPropiaAgenda || ajustes.number('ndays_visible') > 0;
+
+  bool _puedeModificar(AgendaTask tarea) {
+    final usuario = AppScope.of(context).user;
+    if (usuario == null) return false;
+    return switch (usuario.role) {
+      UserRole.parent =>
+        tarea.className == null &&
+            tarea.creatorRole != null &&
+            tarea.creatorRole != UserRole.staff &&
+            scheduleError(UserRole.parent, tarea.startHour, tarea.duration) ==
+                null,
+      UserRole.staff => tarea.className != null ||
+          (tarea.creator == usuario.username &&
+              scheduleError(UserRole.staff, tarea.startHour, tarea.duration) ==
+                  null),
+      UserRole.student =>
+        esSuPropiaAgenda &&
+            tarea.className == null &&
+            tarea.creator == usuario.username &&
+            ajustes.flag('task_mod') &&
+            scheduleError(
+                  UserRole.student,
+                  tarea.startHour,
+                  tarea.duration,
+                ) ==
+                null,
+      UserRole.admin => false,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +335,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
               size: 120,
             )
           : null,
-      trailing: esTutor ? _botonModificar(tarea) : null,
+      trailing: _puedeModificar(tarea) ? _botonModificar(tarea) : null,
       onTap: () => abrirTarea(tarea, delDia),
     );
   }

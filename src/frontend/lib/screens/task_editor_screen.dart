@@ -105,8 +105,45 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   Future<void> guardar() async {
     if (!form.currentState!.validate()) return;
     final state = AppScope.of(context);
+    final usuario = state.user!;
+    if (widget.task != null) {
+      String? errorDePermisos;
+      switch (usuario.role) {
+        case UserRole.parent:
+          if (widget.task!.creatorRole == UserRole.staff ||
+              widget.task!.className != null) {
+            errorDePermisos =
+                'Un tutor no puede modificar una tarea creada por el personal del centro.';
+          }
+          break;
+        case UserRole.staff:
+          if (widget.task!.className != widget.classroom) {
+            errorDePermisos = 'La tarea no pertenece a esta aula.';
+          }
+          if (widget.classroom == null &&
+              widget.task!.creator != usuario.username) {
+            errorDePermisos =
+                'El personal solo puede modificar las tareas que él mismo ha asignado.';
+          }
+          break;
+        case UserRole.student:
+          if (!state.access.flag('task_mod')) {
+            errorDePermisos = 'No tienes permiso para modificar tus tareas.';
+          } else if (widget.task!.creator != usuario.username) {
+            errorDePermisos = 'Solo puedes modificar tus propias tareas.';
+          }
+          break;
+        case UserRole.admin:
+          errorDePermisos = 'No tienes permiso para modificar esta tarea.';
+          break;
+      }
+      if (errorDePermisos != null) {
+        setState(() => error = errorDePermisos);
+        return;
+      }
+    }
     final minutos = int.parse(duracion.text);
-    final problema = scheduleError(state.user!.role, horaComoTexto, minutos);
+    final problema = scheduleError(usuario.role, horaComoTexto, minutos);
     if (problema != null) {
       setState(() => error = problema);
       return;
@@ -169,6 +206,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     subtitle: esDeAula
         ? 'Para toda el aula: ${widget.classroom}'
         : 'Para ${widget.student.displayName}',
+    actions: widget.task != null && !esDeAula
+        ? [UserAvatar(user: widget.student, size: 56)]
+        : const [],
     child: Form(
       key: form,
       child: Column(
@@ -223,9 +263,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
           FormActions(
             busy: guardando,
             onSave: guardar,
-            label: 'Guardar tarea',
+            label: esNueva ? 'Guardar tarea' : 'Guardar cambios',
             topPadding: 14,
-            onDelete: esNueva ? null : eliminar,
+            onDelete: esNueva || !esPersonalDelCentro ? null : eliminar,
             deleteLabel: 'Eliminar tarea',
           ),
         ],
@@ -238,7 +278,11 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     runSpacing: 8,
     children: [
       if (esDeAula)
-        const StatusBadge('Aula', tone: BadgeTone.main, icon: Icons.groups_outlined)
+        const StatusBadge(
+          'Aula',
+          tone: BadgeTone.main,
+          icon: Icons.groups_outlined,
+        )
       else
         const StatusBadge(
           'Tarea individual',
@@ -250,13 +294,25 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         tone: BadgeTone.attention,
         icon: Icons.event_outlined,
       ),
+      if (widget.task != null)
+        StatusBadge(
+          widget.task!.finished ? 'Completada' : 'Pendiente',
+          tone: widget.task!.finished ? BadgeTone.done : BadgeTone.neutral,
+          icon: widget.task!.finished
+              ? Icons.check_circle_outline
+              : Icons.radio_button_unchecked,
+        ),
     ],
   );
 
   Widget _campoTitulo() => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ContentPicture(icon: taskIcon(titulo.text), size: 78),
+      ContentPicture(
+        bytes: widget.task?.image,
+        icon: taskIcon(titulo.text),
+        size: 78,
+      ),
       const SizedBox(width: 20),
       Expanded(
         child: TextFormField(
