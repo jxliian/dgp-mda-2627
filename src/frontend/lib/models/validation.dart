@@ -21,29 +21,41 @@ String? fullNameError(String? value) {
   return null;
 }
 
-/// Dibujos que tiene la contraseña del alumnado: ni más ni menos.
-///
-/// El teclado de la pantalla de acceso no deja pulsar más, así que una clave
-/// de otra longitud dejaría al alumno sin poder entrar nunca.
-const dibujosDeLaContrasena = 4;
+/// Reglas del backend para una contraseña gráfica de alumno.
+const minContrasenaAlumno = 4;
+const maxContrasenaAlumno = 8;
+const minImagenesContrasena = minContrasenaAlumno;
+const maxImagenesContrasena = maxContrasenaAlumno;
+const maxBytesContrasena = 72;
 
-/// Clave de dibujos: solo cifras y exactamente las que caben en el teclado.
+/// Clave gráfica: 4–8 IDs numéricos distintos, como valida el backend.
 String? studentPasswordError(String? value) {
+  final error = studentNumericPasswordError(value);
+  if (error != null) return error;
+  return value!.split('').toSet().length == value.length
+      ? null
+      : 'No repitas imágenes en la contraseña.';
+}
+
+/// PIN numérico del alumno: entre 4 y 8 cifras; se permiten cifras repetidas.
+String? studentNumericPasswordError(String? value) {
   final error = passwordError(value);
   if (error != null) return error;
   if (!RegExp(r'^[0-9]+$').hasMatch(value!)) {
-    return 'Usa solo números del 0 al 9 para el acceso con dibujos.';
+    return 'Usa solo números del 0 al 9.';
   }
-  return value.length == dibujosDeLaContrasena
-      ? null
-      : 'La contraseña de dibujos son exactamente '
-            '$dibujosDeLaContrasena números.';
+  if (value.length < minContrasenaAlumno ||
+      value.length > maxContrasenaAlumno) {
+    return 'La contraseña debe tener entre $minContrasenaAlumno y '
+        '$maxContrasenaAlumno dígitos.';
+  }
+  return null;
 }
 
 String? passwordError(String? value) {
   if (value == null || value.isEmpty) return 'Escribe la contraseña.';
-  return utf8.encode(value).length > 72
-      ? 'La contraseña supera los 72 bytes permitidos.'
+  return utf8.encode(value).length > maxBytesContrasena
+      ? 'La contraseña supera los $maxBytesContrasena bytes permitidos.'
       : null;
 }
 

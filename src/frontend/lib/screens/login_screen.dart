@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../models/validation.dart';
+import '../services/api_client.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 
@@ -58,8 +59,21 @@ class _LoginScreenState extends State<LoginScreen> {
   bool entrando = false;
   bool ocultarContrasena = true;
   String? error;
+  bool _modoAlumnoCargado = false;
+  bool _cargandoModoAlumno = false;
+  bool _alumnoUsaImagenes = false;
+  bool _solicitudModoIniciada = false;
+  String? _errorModoAlumno;
+  List<PasswordLoginImage> _imagenesContrasena = const [];
 
   bool get esAlumno => role == UserRole.student;
+  bool get _puedeEnviar =>
+      !esAlumno ||
+      (_modoAlumnoCargado &&
+          _errorModoAlumno == null &&
+          password.text.isNotEmpty &&
+          password.text.length >= minContrasenaAlumno &&
+          password.text.length <= maxContrasenaAlumno);
   bool get hayQueElegirPerfil =>
       widget.student == null && widget.roles.length > 1;
 
@@ -71,6 +85,51 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.student != null && !_solicitudModoIniciada) {
+      _solicitudModoIniciada = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _cargarModoAccesoAlumno();
+      });
+    }
+  }
+
+  Future<void> _cargarModoAccesoAlumno() async {
+    setState(() {
+      _cargandoModoAlumno = true;
+      _errorModoAlumno = null;
+    });
+    try {
+      final repositorio = AppScope.of(context).repository;
+      final usaImagenes = await repositorio.usesImagePassword(
+        widget.student!.username,
+      );
+      final imagenes = usaImagenes
+          ? await repositorio.passwordImages()
+          : const <PasswordLoginImage>[];
+      if (usaImagenes && imagenes.length < minImagenesContrasena) {
+        throw const ApiException(
+          'El catálogo de contraseñas no tiene suficientes imágenes activas.',
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _alumnoUsaImagenes = usaImagenes;
+        _imagenesContrasena = imagenes;
+        _modoAlumnoCargado = true;
+        _cargandoModoAlumno = false;
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorModoAlumno = e.toString();
+        _cargandoModoAlumno = false;
+      });
+    }
+  }
+
+  @override
   void dispose() {
     username.dispose();
     password.dispose();
@@ -78,8 +137,19 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> entrar() async {
+    if (esAlumno && !_modoAlumnoCargado) return;
     if (esAlumno && password.text.isEmpty) {
       setState(() => error = 'Introduce tu contraseña.');
+      return;
+    }
+    if (esAlumno &&
+        (password.text.length < minContrasenaAlumno ||
+            password.text.length > maxContrasenaAlumno)) {
+      setState(
+        () => error = _alumnoUsaImagenes
+            ? 'La secuencia debe tener entre 4 y 8 imágenes.'
+            : 'La contraseña debe tener entre 4 y 8 dígitos.',
+      );
       return;
     }
     if (!form.currentState!.validate()) return;
@@ -96,11 +166,10 @@ class _LoginScreenState extends State<LoginScreen> {
     } on Object catch (e) {
       if (mounted) {
         setState(() {
-          // Si falla, el alumno vuelve a empezar: dejar los dibujos puestos
-          // le obliga a borrarlos de uno en uno antes de reintentar.
-          if (esAlumno) {
+          // Si falla una contraseña gráfica, el alumno vuelve a empezar.
+          if (esAlumno && _alumnoUsaImagenes) {
             password.clear();
-            error = '$e Vuelve a pulsar tus dibujos.';
+            error = '$e Vuelve a seleccionar tus animales.';
           } else {
             error = e.toString();
           }
@@ -171,18 +240,32 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 20),
             ],
-            if (esAlumno)
+            if (esAlumno && _errorModoAlumno != null)
+              Notice(_errorModoAlumno!, error: true)
+            else if (esAlumno && (!_modoAlumnoCargado || _cargandoModoAlumno))
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (esAlumno && _alumnoUsaImagenes)
               _TecladoDeDibujos(
                 password: password,
+                images: _imagenesContrasena,
                 habilitado: !entrando,
-                onChange: () => setState(() {}),
+                onChange: () => setState(() => error = null),
+              )
+            else if (esAlumno)
+              _TecladoDeDigitos(
+                password: password,
+                habilitado: !entrando,
+                onChange: () => setState(() => error = null),
               )
             else
               _campoContrasena(),
             if (error != null) Notice(error!, error: true),
             const SizedBox(height: 14),
             FilledButton.icon(
-              onPressed: entrando ? null : entrar,
+              onPressed: entrando || !_puedeEnviar ? null : entrar,
               icon: const Icon(Icons.login),
               style: esAlumno
                   ? FilledButton.styleFrom(
@@ -239,8 +322,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String get _cuentasDePrueba => switch (role) {
     UserRole.admin => 'Cuenta de prueba: admin. Contraseña: 1234.',
-    UserRole.student =>
-      'Contraseña de prueba: Corazón, Estrella, Animal y Flor.',
+    UserRole.student => 'Cuenta de prueba: el alumnado usa 1234.',
     _ =>
       'Cuentas de prueba: lucia (personal) y familia (tutor). '
           'Contraseña: 1234.',
@@ -356,38 +438,30 @@ class _AlumnoElegido extends StatelessWidget {
   );
 }
 
-/// Teclado de dibujos: cada dibujo escribe una cifra del PIN.
+/// Teclado gráfico: cada selección añade al PIN el ID devuelto por el backend.
 class _TecladoDeDibujos extends StatelessWidget {
   const _TecladoDeDibujos({
     required this.password,
+    required this.images,
     required this.habilitado,
     required this.onChange,
   });
 
   final TextEditingController password;
+  final List<PasswordLoginImage> images;
   final bool habilitado;
   final VoidCallback onChange;
 
-  static const _dibujos = [
-    (Icons.wb_sunny_outlined, 'Sol'),
-    (Icons.favorite_border, 'Corazón'),
-    (Icons.star_border, 'Estrella'),
-    (Icons.pets_outlined, 'Animal'),
-    (Icons.local_florist_outlined, 'Flor'),
-    (Icons.directions_car_outlined, 'Coche'),
-    (Icons.sports_soccer, 'Pelota'),
-    (Icons.home_outlined, 'Casa'),
-    (Icons.park_outlined, 'Árbol'),
-    (Icons.music_note_outlined, 'Música'),
-  ];
-  static const _anchoMinimoTecla = 140.0;
+  static const _anchoMinimoTecla = 180.0;
   static const _separacion = 10.0;
 
-  bool get _completa => password.text.length >= dibujosDeLaContrasena;
+  bool get _completa => password.text.length >= maxImagenesContrasena;
 
-  void _escribir(int cifra) {
-    if (_completa) return;
-    password.text += '$cifra';
+  bool _seleccionada(int id) => password.text.contains('$id');
+
+  void _escribir(int id) {
+    if (_completa || _seleccionada(id)) return;
+    password.text += '$id';
     onChange();
   }
 
@@ -403,16 +477,8 @@ class _TecladoDeDibujos extends StatelessWidget {
     final bajo = MediaQuery.of(context).size.height < Pantalla.altoHolgado;
     return Column(
       children: [
-        Text(
-          _completa
-              ? 'Ya están tus cuatro dibujos.'
-              : 'Pulsa tus cuatro dibujos en orden.',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 10),
         _marcador(bajo),
-        SizedBox(height: bajo ? 6 : 10),
+        SizedBox(height: bajo ? 10 : 16),
         LayoutBuilder(
           builder: (context, restricciones) {
             final columnas = _columnasQueCaben(restricciones.maxWidth);
@@ -424,8 +490,11 @@ class _TecladoDeDibujos extends StatelessWidget {
               runSpacing: _separacion,
               alignment: WrapAlignment.center,
               children: [
-                for (var cifra = 0; cifra < _dibujos.length; cifra++)
-                  SizedBox(width: ancho, child: _tecla(cifra, bajo)),
+                for (var i = 0; i < images.length; i++)
+                  SizedBox(
+                    width: ancho,
+                    child: _tecla(images[i], i, bajo, ancho),
+                  ),
               ],
             );
           },
@@ -463,62 +532,231 @@ class _TecladoDeDibujos extends StatelessWidget {
   Widget _marcador(bool bajo) => Semantics(
     liveRegion: true,
     label:
-        '${password.text.length} de $dibujosDeLaContrasena dibujos '
-        'introducidos',
+        '${password.text.length} imágenes seleccionadas; máximo '
+        '$maxImagenesContrasena',
     excludeSemantics: true,
     child: Wrap(
       spacing: 10,
       runSpacing: 10,
       alignment: WrapAlignment.center,
       children: [
-        for (var i = 0; i < dibujosDeLaContrasena; i++)
-          Container(
-            width: bajo ? 62 : 68,
-            height: bajo ? 64 : 76,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: i < password.text.length
-                  ? Paleta.bosqueSuave
-                  : Paleta.blanco,
-              borderRadius: BorderRadius.circular(Medidas.radioControl),
-              border: Border.all(
-                color: Paleta.trazoControl,
-                width: Medidas.trazoGrueso,
-              ),
-            ),
-            child: i < password.text.length
-                ? const Icon(Icons.circle, size: 20, color: Paleta.bosque)
-                : null,
-          ),
+        for (var i = 0; i < maxContrasenaAlumno; i++) _casilla(i, bajo),
       ],
     ),
   );
 
-  Widget _tecla(int cifra, bool bajo) {
-    final (icono, nombre) = _dibujos[cifra];
+  Widget _casilla(int index, bool bajo) {
+    final id = index < password.text.length
+        ? int.parse(password.text[index])
+        : null;
+    PasswordLoginImage? image;
+    if (id != null) {
+      for (final candidate in images) {
+        if (candidate.id == id) {
+          image = candidate;
+          break;
+        }
+      }
+    }
+    final seleccionada = image;
+    final casilla = Container(
+      width: bajo ? 92 : 108,
+      height: bajo ? 94 : 110,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: seleccionada == null ? Paleta.blanco : Paleta.bosqueSuave,
+        borderRadius: BorderRadius.circular(Medidas.radioControl),
+        border: Border.all(
+          color: Paleta.trazoControl,
+          width: Medidas.trazoGrueso,
+        ),
+      ),
+      child: seleccionada == null
+          ? null
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                seleccionada.bytes,
+                width: bajo ? 78 : 94,
+                height: bajo ? 78 : 94,
+                fit: BoxFit.contain,
+              ),
+            ),
+    );
+    return index >= minContrasenaAlumno && seleccionada == null
+        ? Opacity(opacity: 0.38, child: casilla)
+        : casilla;
+  }
+
+  Widget _tecla(PasswordLoginImage image, int index, bool bajo, double ancho) {
+    final usada = _seleccionada(image.id);
+    final ladoImagen = (ancho - (bajo ? 8 : 16))
+        .clamp(96.0, bajo ? 124.0 : 144.0)
+        .toDouble();
     return Semantics(
-      label: '$nombre, número $cifra',
+      label: 'Seleccionar imagen de animal ${index + 1}',
       button: true,
       excludeSemantics: true,
       child: OutlinedButton(
-        onPressed: habilitado && !_completa ? () => _escribir(cifra) : null,
+        onPressed: habilitado && !_completa && !usada
+            ? () => _escribir(image.id)
+            : null,
         style: OutlinedButton.styleFrom(
-          padding: EdgeInsets.symmetric(vertical: bajo ? 8 : 14, horizontal: 4),
-          minimumSize: Size(0, bajo ? 100 : 120),
+          padding: EdgeInsets.all(bajo ? 4 : 8),
+          minimumSize: Size(0, bajo ? 132 : 160),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icono, size: bajo ? 44 : 56),
-            const SizedBox(height: 4),
-            Text(
-              '$nombre · $cifra',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 18),
-            ),
-          ],
+        child: Image.memory(
+          image.bytes,
+          width: ladoImagen,
+          height: ladoImagen,
+          fit: BoxFit.contain,
         ),
       ),
     );
+  }
+}
+
+/// Teclado numérico para alumnos que usan una contraseña de cifras.
+/// Las cifras se muestran en las casillas para que no queden censuradas.
+class _TecladoDeDigitos extends StatelessWidget {
+  const _TecladoDeDigitos({
+    required this.password,
+    required this.habilitado,
+    required this.onChange,
+  });
+
+  final TextEditingController password;
+  final bool habilitado;
+  final VoidCallback onChange;
+
+  static const _minAnchoTecla = 88.0;
+  static const _separacion = 10.0;
+
+  bool get _completa => password.text.length >= maxContrasenaAlumno;
+
+  void _escribir(int digito) {
+    if (_completa) return;
+    password.text += '$digito';
+    onChange();
+  }
+
+  void _borrar() {
+    if (password.text.isNotEmpty) {
+      password.text = password.text.substring(0, password.text.length - 1);
+      onChange();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bajo = MediaQuery.of(context).size.height < Pantalla.altoHolgado;
+    return Column(
+      children: [
+        Semantics(
+          liveRegion: true,
+          label: '${password.text.length} dígitos introducidos',
+          excludeSemantics: true,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              for (var i = 0; i < maxContrasenaAlumno; i++) _casilla(i, bajo),
+            ],
+          ),
+        ),
+        SizedBox(height: bajo ? 8 : 12),
+        LayoutBuilder(
+          builder: (context, restricciones) {
+            final columnas =
+                ((restricciones.maxWidth + _separacion) /
+                        (_minAnchoTecla + _separacion))
+                    .floor()
+                    .clamp(2, 5);
+            final ancho =
+                (restricciones.maxWidth - _separacion * (columnas - 1)) /
+                columnas;
+            return Wrap(
+              spacing: _separacion,
+              runSpacing: _separacion,
+              alignment: WrapAlignment.center,
+              children: [
+                for (var digit = 0; digit <= 9; digit++)
+                  SizedBox(
+                    width: ancho,
+                    child: Semantics(
+                      label: 'Dígito $digit',
+                      button: true,
+                      excludeSemantics: true,
+                      child: OutlinedButton(
+                        onPressed: habilitado && !_completa
+                            ? () => _escribir(digit)
+                            : null,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(
+                            vertical: bajo ? 8 : 14,
+                          ),
+                          minimumSize: Size(0, bajo ? 72 : 88),
+                          textStyle: TextStyle(
+                            fontSize: bajo ? 28 : 34,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        child: Text('$digit'),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        SizedBox(height: bajo ? 10 : 16),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: habilitado && password.text.isNotEmpty ? _borrar : null,
+            style: OutlinedButton.styleFrom(
+              minimumSize: Size(0, bajo ? 72 : 88),
+              textStyle: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            icon: Icon(Icons.backspace_outlined, size: bajo ? 30 : 36),
+            label: const Text('Borrar el último dígito'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _casilla(int index, bool bajo) {
+    final tieneDigito = index < password.text.length;
+    final casilla = Container(
+      width: bajo ? 92 : 108,
+      height: bajo ? 94 : 110,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: tieneDigito ? Paleta.bosqueSuave : Paleta.blanco,
+        borderRadius: BorderRadius.circular(Medidas.radioControl),
+        border: Border.all(
+          color: Paleta.trazoControl,
+          width: Medidas.trazoGrueso,
+        ),
+      ),
+      child: tieneDigito
+          ? Text(
+              password.text[index],
+              style: TextStyle(
+                color: Paleta.bosque,
+                fontSize: bajo ? 42 : 48,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          : null,
+    );
+    return index >= minContrasenaAlumno && !tieneDigito
+        ? Opacity(opacity: 0.38, child: casilla)
+        : casilla;
   }
 }

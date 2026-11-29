@@ -16,11 +16,13 @@ class AccessEditor extends StatefulWidget {
     required this.settings,
     this.permissions = false,
     this.enabled = true,
+    this.onChange,
   });
 
   final AccessSettings settings;
   final bool permissions;
   final bool enabled;
+  final VoidCallback? onChange;
 
   @override
   State<AccessEditor> createState() => _AccessEditorState();
@@ -56,10 +58,13 @@ class _AccessEditorState extends State<AccessEditor> {
     'prof_mod': ('Personalización avanzada', Icons.tune),
     'profile_mod': ('Puede cambiar sus ajustes', Icons.manage_accounts_outlined),
     'task_mod': ('Puede crear y borrar tareas', Icons.add_task),
+    'img_pwd': ('Acceso con contraseña de imágenes', Icons.key_outlined),
   };
 
-  void _guardar(String clave, Object valor) =>
-      widget.settings.values['stud_access_$clave'] = valor;
+  void _guardar(String clave, Object valor) {
+    widget.settings.values['stud_access_$clave'] = valor;
+    widget.onChange?.call();
+  }
 
   Future<void> _abrirColores() async {
     await openPage<bool>(

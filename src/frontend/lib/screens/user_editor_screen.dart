@@ -353,16 +353,15 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     keyboardType: esAlumno ? TextInputType.number : TextInputType.text,
     validator: (valor) {
       if (!esNueva && (valor == null || valor.isEmpty)) return null;
+      if (esAlumno) return studentNumericPasswordError(valor);
       final error = passwordError(valor);
       if (error != null) return error;
-      return esAlumno && !RegExp(r'^[0-9]+$').hasMatch(valor!)
-          ? 'Usa solo números del 0 al 9 para el acceso con dibujos.'
-          : null;
+      return null;
     },
     decoration: InputDecoration(
       labelText: esNueva ? 'Contraseña *' : 'Nueva contraseña (opcional)',
       helperText: esAlumno
-          ? 'Solo números del 0 al 9: cada cifra corresponde a un dibujo.'
+          ? 'Usa entre 4 y 8 dígitos. Puedes repetirlos.'
           : null,
     ),
   );

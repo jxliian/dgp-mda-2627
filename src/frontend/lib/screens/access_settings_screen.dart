@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/domain.dart';
+import '../models/validation.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'access_editor.dart';
@@ -38,10 +40,15 @@ class AccessSettingsScreen extends StatefulWidget {
 
 class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   final form = GlobalKey<FormState>();
+  final nuevaContrasena = TextEditingController();
+  final repetirContrasena = TextEditingController();
   late AccessSettings ajustes;
   late AccessSettings originales;
   bool guardando = false;
   String? error;
+
+  bool get _cambioModoImagenes =>
+      ajustes.flag('img_pwd') != originales.flag('img_pwd');
 
   @override
   void initState() {
@@ -50,13 +57,31 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     ajustes = originales.copy();
   }
 
+  @override
+  void dispose() {
+    nuevaContrasena.dispose();
+    repetirContrasena.dispose();
+    super.dispose();
+  }
+
   /// Solo se envía lo que ha cambiado: así esta pantalla no pisa datos que se
   /// editan en la otra.
   Json get _cambios => {
     for (final entrada in ajustes.toJson().entries)
       if (entrada.value != originales.values[entrada.key])
         entrada.key: entrada.value,
+    if (_cambioModoImagenes) 'password': nuevaContrasena.text,
   };
+
+  String? _validarNuevaContrasena(String? value) {
+    if (!_cambioModoImagenes) return null;
+    if (value == null || value.isEmpty) {
+      return 'Define una nueva contraseña para cambiar el modo de acceso.';
+    }
+    return ajustes.flag('img_pwd')
+        ? studentPasswordError(value)
+        : studentNumericPasswordError(value);
+  }
 
   Future<void> guardar() async {
     if (guardando || !widget.enabled) return;
@@ -65,6 +90,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     final cambios = _cambios;
     if (cambios.isEmpty) {
       state.confirm('No había cambios');
+      if (widget.permissions && mounted) Navigator.of(context).pop(true);
       return;
     }
     setState(() {
@@ -77,8 +103,12 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
         await state.refreshProfile();
       }
       if (mounted) {
-        setState(() => originales = ajustes.copy());
         state.confirm('Ajustes guardados');
+        if (widget.permissions) {
+          Navigator.of(context).pop(true);
+        } else {
+          setState(() => originales = ajustes.copy());
+        }
       }
     } on Object catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -101,7 +131,41 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
             settings: ajustes,
             permissions: widget.permissions,
             enabled: widget.enabled && !guardando,
+            onChange: () => setState(() {}),
           ),
+          if (widget.permissions && _cambioModoImagenes) ...[
+            const SizedBox(height: 16),
+            Notice(
+              ajustes.flag('img_pwd')
+                  ? 'Al activar el acceso con imágenes, define una secuencia nueva de 4 a 8 imágenes.'
+                  : 'Al desactivar el acceso con imágenes, define una contraseña nueva de 4 a 8 dígitos.',
+            ),
+            TextFormField(
+              controller: nuevaContrasena,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              obscureText: true,
+              validator: _validarNuevaContrasena,
+              decoration: InputDecoration(
+                labelText: 'Nueva contraseña del alumno',
+                helperText: ajustes.flag('img_pwd')
+                    ? 'Usa de 4 a 8 IDs de imágenes distintos.'
+                    : 'Usa entre 4 y 8 dígitos. Puedes repetirlos.',
+              ),
+            ),
+            TextFormField(
+              controller: repetirContrasena,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              obscureText: true,
+              validator: (value) => value == nuevaContrasena.text
+                  ? null
+                  : 'Las contraseñas no coinciden.',
+              decoration: const InputDecoration(
+                labelText: 'Repetir nueva contraseña',
+              ),
+            ),
+          ],
           if (error != null) Notice(error!, error: true),
           FormActions(
             busy: guardando || !widget.enabled,

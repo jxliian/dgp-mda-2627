@@ -3,6 +3,19 @@ import 'dart:convert';
 
 typedef Json = Map<String, dynamic>;
 
+/// Imagen activa del catálogo que se usa para la contraseña gráfica.
+class PasswordLoginImage {
+  const PasswordLoginImage({required this.id, required this.bytes});
+
+  final int id;
+  final Uint8List bytes;
+
+  factory PasswordLoginImage.fromJson(Json json) => PasswordLoginImage(
+    id: json['pwd_id'] as int,
+    bytes: base64Decode(json['pwd_bin'] as String),
+  );
+}
+
 enum UserRole {
   student('Alumno', 'Alumnos'),
   parent('Tutor familiar', 'Tutores'),
@@ -36,6 +49,7 @@ class AccessSettings {
     'stud_access_talkback': false,
     'stud_access_profile_mod': false,
     'stud_access_task_mod': false,
+    'stud_access_img_pwd': false,
   };
   bool flag(String key) => values['stud_access_$key'] == true;
   int number(String key) => (values['stud_access_$key'] as num).toInt();

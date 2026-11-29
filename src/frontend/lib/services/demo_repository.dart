@@ -50,6 +50,10 @@ class DemoRepository implements AutovidaRepository {
   AppUser? _current;
   @override
   AppUser? get currentUser => _current;
+  @override
+  Future<bool> usesImagePassword(String studentUsername) async => false;
+  @override
+  Future<List<PasswordLoginImage>> passwordImages() async => const [];
   final Map<String, AppUser> _users = {};
   final Map<String, String> _passwords = {};
   final Map<String, Set<String>> _students = {};

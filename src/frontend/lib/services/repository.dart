@@ -56,6 +56,8 @@ abstract class AutovidaRepository {
   int get pendingChanges;
   Future<void> synchronize();
   AppUser? get currentUser;
+  Future<bool> usesImagePassword(String studentUsername);
+  Future<List<PasswordLoginImage>> passwordImages();
   Future<AppUser> login(String username, String password, UserRole role);
   Future<void> logout();
   Future<List<Classroom>> directory();
@@ -295,6 +297,36 @@ class LiveRepository implements AutovidaRepository {
       '/classes/{class_name}/students/{student_username}';
   @override
   AppUser? get currentUser => _user;
+
+  @override
+  Future<bool> usesImagePassword(String studentUsername) async {
+    final response = await api.request(
+      'GET',
+      '/auth/login-mode',
+      query: {'username': studentUsername, 'role': 'student'},
+      protected: false,
+    );
+    return response['stud_access_img_pwd'] == true;
+  }
+
+  @override
+  Future<List<PasswordLoginImage>> passwordImages() async {
+    final response = await api.request(
+      'GET',
+      '/auth/password-images',
+      protected: false,
+    );
+    final rows = response['images'] as List? ?? const [];
+    final images = <PasswordLoginImage>[];
+    for (final row in rows) {
+      final image = Map<String, dynamic>.from(row as Map);
+      if (image['pwd_active'] == true) {
+        images.add(PasswordLoginImage.fromJson(image));
+      }
+    }
+    images.sort((a, b) => a.id.compareTo(b.id));
+    return images;
+  }
 
   Future<void> discover() async {
     final schema = await api.request('GET', '/openapi.json', protected: false);
