@@ -70,7 +70,11 @@ No requiere sesión. Permite que el formulario sepa qué control de acceso mostr
 
 ### `POST`, `PUT` y `DELETE /auth/password-images` — Gestionar catálogo de imágenes
 
-Solo administrador. `POST /auth/password-images` añade una imagen con `multipart/form-data` en `file` y devuelve el `pwd_id` generado. `PUT /auth/password-images/{pwd_id}` reemplaza el binario de una imagen activa. `DELETE /auth/password-images/{pwd_id}` la desactiva; la fila y el ID se conservan para no invalidar la secuencia hasheada de una cuenta. Se admiten PNG, JPEG y WebP hasta 5 MB. La operación de baja es lógica; el catálogo incluye las imágenes inactivas para el acceso, aunque el backend las rechaza al crear o cambiar una contraseña gráfica. La tabla nace vacía: el administrador debe cargar las imágenes antes de habilitar este método a un alumno; el script de datos de prueba no incluye binarios de imágenes de contraseña.
+Solo administrador. `POST /auth/password-images` añade una imagen con `multipart/form-data` en `file` y devuelve el `pwd_id` generado. `PUT /auth/password-images/{pwd_id}` reemplaza el binario de una imagen activa. Se admiten PNG, JPEG y WebP hasta 5 MB.
+
+`DELETE /auth/password-images/{pwd_id}` **no elimina la fila ni el archivo binario**: realiza una baja lógica y establece `pwd_active = false`. Esto impide usar ese ID al crear o cambiar contraseñas gráficas. No se comprueba si algún alumno ya lo tiene en su contraseña. La contraseña existente sigue siendo verificable en el login porque se compara el hash de la secuencia y el login no consulta `pwd_active`; para que el alumno pueda introducirla mediante imágenes, el cliente debe seguir permitiendo seleccionar/mostrar esa imagen inactiva. Por eso esta operación no revoca la contraseña ni permite borrar físicamente una imagen de forma segura. Si se necesita eliminarla por completo, primero habrá que cambiar las contraseñas gráficas que pudieran contener ese ID; el backend actual no puede identificar cuáles son a partir de sus hashes.
+
+`GET /auth/password-images` devuelve tanto imágenes activas como inactivas e incluye `pwd_active`; el cliente debe usar ese indicador según la operación. La tabla nace vacía: el administrador debe cargar las imágenes antes de habilitar este método a un alumno; el script de datos de prueba no incluye binarios de imágenes de contraseña.
 
 **Respuesta de creación:**
 ```json
