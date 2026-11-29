@@ -48,6 +48,7 @@ class CreateClassTaskRequest(BaseModel):
     task_start_hour: time
     task_duration: StrictInt = Field(gt=0)
     alt_task_id_fk: StrictInt | None = Field(default=None, gt=0)
+    task_pictogram_id: StrictInt | None = Field(default=None, gt=0)
 
     @field_validator("task_title")
     @classmethod
@@ -71,6 +72,7 @@ class CreateClassTaskStepRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     step_description: str = Field(strict=True, min_length=1)
+    step_pictogram_id: StrictInt | None = Field(default=None, gt=0)
 
     @field_validator("step_description")
     @classmethod
@@ -99,6 +101,7 @@ class UpdateClassTaskStepRequest(BaseModel):
 
     step_description: str | None = Field(default=None, strict=True, min_length=1)
     step_index: StrictInt | None = Field(default=None, ge=0)
+    step_pictogram_id: StrictInt | None = Field(default=None, gt=0)
 
     @field_validator("step_description")
     @classmethod
@@ -235,6 +238,7 @@ def assign_task_to_class(
         payload.task_start_hour,
         payload.task_duration,
         payload.alt_task_id_fk,
+        payload.task_pictogram_id,
     )
 
 
@@ -269,6 +273,7 @@ def create_class_task_step(
         task_id,
         payload.step_description,
         class_name,
+        payload.step_pictogram_id,
     )
 
 
@@ -316,6 +321,8 @@ def update_class_task_step(
         payload.step_description,
         payload.step_index,
         class_name,
+        payload.step_pictogram_id,
+        "step_pictogram_id" in payload.model_fields_set,
     )
 
 
@@ -363,6 +370,7 @@ def edit_class_task(
         payload.task_start_hour,
         payload.task_duration,
         payload.alt_task_id_fk,
+        payload.task_pictogram_id,
     )
 
 

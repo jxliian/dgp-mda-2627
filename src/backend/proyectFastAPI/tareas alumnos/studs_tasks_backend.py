@@ -32,6 +32,7 @@ class CreateTaskRequest(BaseModel):
     task_start_hour: time | None = None
     task_duration: StrictInt = Field(gt=0)
     alt_task_id_fk: StrictInt | None = Field(default=None, gt=0)
+    task_pictogram_id: StrictInt | None = Field(default=None, gt=0)
 
     @field_validator("task_title")
     @classmethod
@@ -59,6 +60,7 @@ class CreateTaskStepRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     step_description: str = Field(strict=True, min_length=1)
+    step_pictogram_id: StrictInt | None = Field(default=None, gt=0)
 
     @field_validator("step_description")
     @classmethod
@@ -87,6 +89,7 @@ class UpdateTaskStepRequest(BaseModel):
 
     step_description: str | None = Field(default=None, strict=True, min_length=1)
     step_index: StrictInt | None = Field(default=None, ge=0)
+    step_pictogram_id: StrictInt | None = Field(default=None, gt=0)
 
     @field_validator("step_description")
     @classmethod
@@ -117,6 +120,8 @@ def create_task_step(
         user["username"],
         task_id,
         payload.step_description,
+        None,
+        payload.step_pictogram_id,
     )
 
 
@@ -160,6 +165,9 @@ def update_individual_task_step(
         step_id,
         payload.step_description,
         payload.step_index,
+        None,
+        payload.step_pictogram_id,
+        "step_pictogram_id" in payload.model_fields_set,
     )
 
 
@@ -206,6 +214,7 @@ def create_student_task(
         payload.task_start_hour,
         payload.task_duration,
         payload.alt_task_id_fk,
+        payload.task_pictogram_id,
     )
 
 
@@ -268,6 +277,7 @@ def update_student_task(
         payload.task_start_hour,
         payload.task_duration,
         payload.alt_task_id_fk,
+        payload.task_pictogram_id,
     )
 
 
@@ -292,6 +302,7 @@ def create_my_task(
         payload.task_start_hour,
         payload.task_duration,
         payload.alt_task_id_fk,
+        payload.task_pictogram_id,
     )
 
 

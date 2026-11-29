@@ -305,7 +305,7 @@ Requiere personal asignado a una clase compartida con el alumno o tutor asociado
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","stud_usr_fk":"luis","task_date":"2026-11-10","tasks":[{"task_id":41,"task_title":"Leer un cuento","task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":null,"task_date":"2026-11-10","task_index":0,"class_name_fk":"Primero A","steps":[{"step_id":7,"step_description":"Leer el enunciado","step_finished":false,"step_index":0}] }]}
+{"errorCode":0,"details":"successful","stud_usr_fk":"luis","task_date":"2026-11-10","tasks":[{"task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":null,"task_date":"2026-11-10","task_index":0,"class_name_fk":"Primero A","steps":[{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0}] }]}
 ```
 
 ### `GET /student-tasks/me?task_date=AAAA-MM-DD` — Consultar tareas y pasos propios por día
@@ -342,7 +342,9 @@ Requiere token de personal. Solo permite marcar avisos destinados a ese miembro 
 
 ### `POST /student-tasks/students/{student_username}` — Crear tarea en la agenda de un alumno
 
-Responde HTTP 201. El JSON requiere `task_title`, `task_date` y `task_duration`. La fecha es obligatoria, puede ser futura y no se limita al día actual. El título se recorta y debe contener entre 1 y 100 caracteres; la duración es un entero positivo expresado en minutos. Son opcionales `task_start_hour` (hora local sin zona) y `alt_task_id_fk` (entero positivo). `task_index` no se envía: el backend lo calcula para la agenda del alumno. Si falta la duración, es `null` o no es positiva, FastAPI rechaza la petición con error de validación `1005` (HTTP 422). No admite propiedades adicionales.
+El frontend puede buscar pictogramas directamente en ARASAAC con `https://api.arasaac.org/v1/pictograms/es/search/{keyword}`. El backend no consulta esa API ni descarga imágenes: recibe y guarda el identificador numérico seleccionado. Para una tarea, el campo opcional es `task_pictogram_id`; para un paso, `step_pictogram_id`. Ambos aceptan un entero positivo o `null` y se devuelven en las respuestas y consultas. Si el ID no es entero positivo, la validación devuelve `INVALID_REQUEST` (1005, HTTP 422); no existe un código específico para pictogramas. Al crear, omitir el campo equivale a dejarlo en `null`. En los `PUT` de modificación de tareas, el cuerpo reemplaza los datos de la tarea, por lo que omitirlo o enviarlo como `null` quita el pictograma; en los `PUT` de modificación de pasos, omitirlo conserva el valor y solo `null` lo quita. El cliente usa el ID con ARASAAC para presentar el pictograma.
+
+Responde HTTP 201. El JSON requiere `task_title`, `task_date` y `task_duration`. La fecha es obligatoria, puede ser futura y no se limita al día actual. El título se recorta y debe contener entre 1 y 100 caracteres; la duración es un entero positivo expresado en minutos. Son opcionales `task_start_hour` (hora local sin zona), `alt_task_id_fk` (entero positivo) y `task_pictogram_id` (identificador positivo de ARASAAC). `task_index` no se envía: el backend lo calcula para la agenda del alumno. Si falta la duración, es `null` o no es positiva, FastAPI rechaza la petición con error de validación `1005` (HTTP 422). No admite propiedades adicionales.
 
 El alumno debe existir y el usuario autenticado debe estar asociado a él según su rol. El personal debe indicar `task_start_hour`; el intervalo completo `[hora de inicio, hora de inicio + duración)` debe quedar entre las 09:00 y las 15:00. `parent` puede indicar una hora, pero su intervalo completo no puede solaparse con `[09:00, 15:00)`. La franja escolar se aplica todos los días; por ahora tampoco se admiten tareas de tutor entre las 09:00 y las 15:00 en fin de semana. Los festivos no se distinguen hasta disponer de un calendario del centro. Las tareas de `parent` sin hora se permiten y se colocan después de todas las tareas con hora de esa fecha. En los límites, terminar exactamente a las 09:00 o empezar exactamente a las 15:00 no se considera solapamiento para tutores; el personal sí puede terminar exactamente a las 15:00. Si se indica alternativa, esta debe existir y no estar ya enlazada a otra tarea.
 
@@ -358,42 +360,42 @@ La hora de inicio es opcional para `parent` y `student`; si se omite, la tarea s
 
 **JSON de entrada:**
 ```json
-{"task_title":"Leer un cuento","task_date":"2026-11-10","task_duration":20,"task_start_hour":"16:30:00","alt_task_id_fk":3}
+{"task_title":"Leer un cuento","task_date":"2026-11-10","task_duration":20,"task_start_hour":"16:30:00","alt_task_id_fk":3,"task_pictogram_id":1345}
 ```
 
 **Respuesta JSON (valores de ejemplo):**
 ```json
-{"errorCode":0,"details":"successful","task_id":41,"task_title":"Leer un cuento","task_start_hour":"16:30:00","task_duration":20,"task_creator":"ana","task_finished":false,"alt_task_id_fk":3,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
+{"errorCode":0,"details":"successful","task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_start_hour":"16:30:00","task_duration":20,"task_creator":"ana","task_finished":false,"alt_task_id_fk":3,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
 ```
 
 ### `POST /student-tasks/me` — Crear una tarea propia
 
-Requiere token de alumno. El JSON acepta título, fecha, duración positiva en minutos y, opcionalmente, hora de inicio y alternativa. Si se indica hora, el intervalo completo no puede solaparse con `[09:00, 15:00)`; si no se indica, la tarea se trata como tarea solo de duración y se coloca al final de la agenda, después de las tareas de `staff`. Una tarea con hora antes de las 09:00 queda antes de las tareas de `staff`; una tarea posterior a las 15:00 queda después. El alumno debe tener `stud_access_task_mod = true`; si no, responde `STUDENT_TASK_MODIFICATION_DENIED` (HTTP 403). Se crea una tarea `Generic_Task` con `task_creator` igual al username del alumno y una asignación `stud_task` para ese mismo alumno. Devuelve HTTP 201.
+Requiere token de alumno. El JSON acepta título, fecha, duración positiva en minutos y, opcionalmente, hora de inicio, alternativa y `task_pictogram_id`. Si se indica hora, el intervalo completo no puede solaparse con `[09:00, 15:00)`; si no se indica, la tarea se trata como tarea solo de duración y se coloca al final de la agenda, después de las tareas de `staff`. Una tarea con hora antes de las 09:00 queda antes de las tareas de `staff`; una tarea posterior a las 15:00 queda después. El alumno debe tener `stud_access_task_mod = true`; si no, responde `STUDENT_TASK_MODIFICATION_DENIED` (HTTP 403). Se crea una tarea `Generic_Task` con `task_creator` igual al username del alumno y una asignación `stud_task` para ese mismo alumno. Devuelve HTTP 201.
 
 **JSON de entrada:**
 ```json
-{"task_title":"Dibujar","task_date":"2026-11-10","task_start_hour":"16:30:00","task_duration":20}
+{"task_title":"Dibujar","task_date":"2026-11-10","task_start_hour":"16:30:00","task_duration":20,"task_pictogram_id":1345}
 ```
 
 **Respuesta JSON (valores de ejemplo):**
 ```json
-{"errorCode":0,"details":"successful","task_id":42,"task_title":"Dibujar","task_start_hour":"16:30:00","task_duration":20,"task_creator":"luis","task_finished":false,"alt_task_id_fk":null,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
+{"errorCode":0,"details":"successful","task_id":42,"task_title":"Dibujar","task_pictogram_id":1345,"task_start_hour":"16:30:00","task_duration":20,"task_creator":"luis","task_finished":false,"alt_task_id_fk":null,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
 ```
 
 ### `POST /student-tasks/{task_id}/steps` — Añadir un paso a una tarea individual
 
-Requiere sesión de `parent`, `staff` o `student`. Recibe `step_description` como texto no vacío; `""` y texto compuesto solo de espacios se rechazan con `INVALID_REQUEST` (HTTP 422). El tutor solo puede añadir pasos a una tarea propia que siga asignada a un alumno enlazado a su cuenta y la tarea debe estar completamente fuera del horario escolar (09:00–15:00). El personal puede añadir pasos a una tarea individual propia que siga asignada directamente a un alumno con quien comparte clase; debe estar completamente dentro del horario escolar. Las tareas de clase usan la ruta de pasos de clase. El alumno solo puede añadir pasos a tareas propias y necesita `stud_access_task_mod = true`. La tarea debe ser de tipo `Generic_Task`; las tareas inexistentes o no accesibles devuelven `TASK_NOT_FOUND` (HTTP 404). El paso se crea pendiente (`step_finished: false`) y se añade al final de la secuencia.
+Requiere sesión de `parent`, `staff` o `student`. Recibe `step_description` como texto no vacío y acepta opcionalmente `step_pictogram_id` como identificador positivo de ARASAAC o `null`; `""` y texto compuesto solo de espacios se rechazan con `INVALID_REQUEST` (HTTP 422). El tutor solo puede añadir pasos a una tarea propia que siga asignada a un alumno enlazado a su cuenta y la tarea debe estar completamente fuera del horario escolar (09:00–15:00). El personal puede añadir pasos a una tarea individual propia que siga asignada directamente a un alumno con quien comparte clase; debe estar completamente dentro del horario escolar. Las tareas de clase usan la ruta de pasos de clase. El alumno solo puede añadir pasos a tareas propias y necesita `stud_access_task_mod = true`. La tarea debe ser de tipo `Generic_Task`; las tareas inexistentes o no accesibles devuelven `TASK_NOT_FOUND` (HTTP 404). El paso se crea pendiente (`step_finished: false`) y se añade al final de la secuencia.
 
 Antes de añadirlo, el backend bloquea la fila de la tarea y normaliza los índices existentes en orden ascendente de `step_index` (los índices nulos van al final; los empates se resuelven por `step_id`), dejándolos consecutivos desde cero. El nuevo paso recibe el siguiente índice. El bloqueo serializa creaciones y eliminaciones concurrentes para esa tarea. Responde HTTP 201.
 
 **JSON de entrada:**
 ```json
-{"step_description":"Leer el enunciado"}
+{"step_description":"Leer el enunciado","step_pictogram_id":5678}
 ```
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","step_id":7,"step_description":"Leer el enunciado","step_finished":false,"step_index":0,"generic_task_id_fk":42}
+{"errorCode":0,"details":"successful","step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0,"generic_task_id_fk":42}
 ```
 
 ### `PUT /student-tasks/{task_id}/steps/order` — Reordenar pasos de una tarea individual
@@ -407,12 +409,12 @@ Solo personal (`staff`) puede cambiar el orden. La tarea debe ser individual, ha
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","task_id":42,"steps":[{"step_id":9,"step_description":"Preparar el material","step_finished":false,"step_index":0},{"step_id":7,"step_description":"Leer el enunciado","step_finished":false,"step_index":1},{"step_id":8,"step_description":"Resolverlo","step_finished":false,"step_index":2}]}
+{"errorCode":0,"details":"successful","task_id":42,"steps":[{"step_id":9,"step_description":"Preparar el material","step_pictogram_id":null,"step_finished":false,"step_index":0},{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":1},{"step_id":8,"step_description":"Resolverlo","step_pictogram_id":null,"step_finished":false,"step_index":2}]}
 ```
 
 ### `PUT /student-tasks/{task_id}/steps/{step_id}` — Modificar un paso individual
 
-Admite `step_description` (texto no vacío) y/o `step_index` (entero desde cero); no acepta campos extra y debe indicarse al menos uno. Si se omiten ambos campos o se envían como `null`, devuelve `NO_UPDATE_FIELDS` (HTTP 400); una descripción vacía o un índice negativo se rechazan con `INVALID_REQUEST` (HTTP 422). El tutor puede editar pasos de una tarea propia solo mientras siga asociado al alumno destinatario y si la actividad queda fuera del horario escolar. El personal puede editar una tarea individual propia, asignada a un alumno con quien comparte clase, si queda dentro del horario escolar. El alumno puede editar pasos de tareas propias si `stud_access_task_mod = true`. Estos permisos siguen las reglas de propiedad, asociación y horario aplicadas a las tareas individuales. No permite cambiar `step_finished`. Si la tarea o el paso no existen o no son accesibles, devuelve `TASK_NOT_FOUND`; los rechazos por horario usan `PARENT_TASK_DURING_SCHOOL_HOURS` o `STAFF_TASK_OUTSIDE_SCHOOL_HOURS`.
+Admite `step_description` (texto no vacío), `step_index` (entero desde cero) y/o `step_pictogram_id` (ID positivo de ARASAAC o `null` para quitarlo); no acepta campos extra y debe indicarse al menos uno. Omitir `step_pictogram_id` conserva el pictograma actual; enviarlo como `null` lo elimina. Si se omiten todos los campos, devuelve `NO_UPDATE_FIELDS` (HTTP 400); una descripción vacía o un índice negativo se rechazan con `INVALID_REQUEST` (HTTP 422). El tutor puede editar pasos de una tarea propia solo mientras siga asociado al alumno destinatario y si la actividad queda fuera del horario escolar. El personal puede editar una tarea individual propia, asignada a un alumno con quien comparte clase, si queda dentro del horario escolar. El alumno puede editar pasos de tareas propias si `stud_access_task_mod = true`. Estos permisos siguen las reglas de propiedad, asociación y horario aplicadas a las tareas individuales. No permite cambiar `step_finished`. Si la tarea o el paso no existen o no son accesibles, devuelve `TASK_NOT_FOUND`; los rechazos por horario usan `PARENT_TASK_DURING_SCHOOL_HOURS` o `STAFF_TASK_OUTSIDE_SCHOOL_HOURS`.
 
 La actualización se realiza dentro de una transacción y conserva el estado del paso. Al indicar `step_index`, los índices son desde cero y se mantienen consecutivos: si el destino está ocupado, los pasos intermedios se desplazan para hacerle sitio; si el valor solicitado supera el índice máximo actual, el paso se coloca en ese índice máximo. Por ejemplo, con índices `0, 1, 2`, solicitar `7` coloca el paso en `2`; no deja huecos. El paso se mueve dentro del mismo listado y los demás conservan su orden relativo. El backend bloquea la tarea mientras actualiza, de modo que la descripción y el orden se guardan juntos sin colisiones con otras operaciones de pasos. Los cambios aparecen en la siguiente consulta de agenda del alumno. Responde con el paso actualizado.
 
@@ -433,7 +435,7 @@ Se pueden cambiar contenido e índice en la misma petición:
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","step_id":7,"step_description":"Leer el enunciado y subrayar las ideas clave","step_finished":false,"step_index":1,"generic_task_id_fk":42}
+{"errorCode":0,"details":"successful","step_id":7,"step_description":"Leer el enunciado y subrayar las ideas clave","step_pictogram_id":5678,"step_finished":false,"step_index":1,"generic_task_id_fk":42}
 ```
 
 ### `DELETE /student-tasks/{task_id}/steps/{step_id}` — Eliminar un paso de una tarea individual
@@ -600,18 +602,18 @@ Requiere token de administrador o de personal. El administrador puede retirar al
 
 ### `POST /classes/{class_name}/tasks` — Crear tarea para toda la clase
 
-Requiere staff asignado a la clase. Recibe título, fecha, hora de inicio y duración positiva en minutos; la alternativa es opcional. La fecha es obligatoria y puede ser futura. Si falta la duración o la hora, o la tarea no queda íntegramente entre las 09:00 y las 15:00, se rechaza; también valida el título y que la alternativa exista y no esté ya asignada. `task_index` no se envía: se calcula por separado para cada alumno según sus tareas de esa fecha. La respuesta incluye `task_indexes`, un mapa de username a índice asignado.
+Requiere staff asignado a la clase. Recibe título, fecha, hora de inicio y duración positiva en minutos; la alternativa y `task_pictogram_id` son opcionales. El ID debe ser un entero positivo de ARASAAC o `null`. La fecha es obligatoria y puede ser futura. Si falta la duración o la hora, o la tarea no queda íntegramente entre las 09:00 y las 15:00, se rechaza; también valida el título y que la alternativa exista y no esté ya asignada. `task_index` no se envía: se calcula por separado para cada alumno según sus tareas de esa fecha. La respuesta incluye `task_indexes`, un mapa de username a índice asignado.
 
 La clase debe tener al menos un alumno inscrito; de lo contrario devuelve `CLASS_HAS_NO_STUDENTS`. Crea los datos comunes de la tarea, un registro `Generic_Task`, una fila `class_task` que la vincula a la clase y una fila `stud_task` por cada alumno inscrito. Cada fila `stud_task` guarda también el origen en `class_name_fk` y su `task_finished` individual, inicialmente `false`. Calcula un índice individual para cada agenda y fecha. La operación es transaccional y responde HTTP 201 con la lista de alumnos incluidos y sus índices. La tarea existe como tarea de clase aunque más adelante se retire a todos los alumnos.
 
 **JSON de entrada:**
 ```json
-{"task_title":"Lectura","task_date":"2026-11-10","task_duration":20,"task_start_hour":"10:00:00","alt_task_id_fk":3}
+{"task_title":"Lectura","task_date":"2026-11-10","task_duration":20,"task_start_hour":"10:00:00","alt_task_id_fk":3,"task_pictogram_id":1345}
 ```
 
 **Respuesta JSON (alumnos y valores de ejemplo):**
 ```json
-{"errorCode":0,"details":"successful","task_id":41,"task_title":"Lectura","task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"class_name":"Primero A","students":["luis","sofia"],"task_indexes":{"luis":2,"sofia":0},"task_date":"2026-11-10"}
+{"errorCode":0,"details":"successful","task_id":41,"task_title":"Lectura","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"class_name":"Primero A","students":["luis","sofia"],"task_indexes":{"luis":2,"sofia":0},"task_date":"2026-11-10"}
 ```
 
 ### `GET /classes/{class_name}/tasks` — Consultar tareas y pasos de una clase
@@ -622,21 +624,21 @@ Requiere staff autenticado y asignado a la clase. Devuelve las tareas enlazadas 
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","class_name":"Primero A","tasks":[{"task_id":41,"task_title":"Lectura","task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"task_date":"2026-11-10","students":["luis","sofia"],"students_finished":["luis"],"steps":[{"step_id":8,"step_description":"Leer el enunciado","step_finished":false,"step_index":0}]}]}
+{"errorCode":0,"details":"successful","class_name":"Primero A","tasks":[{"task_id":41,"task_title":"Lectura","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"task_date":"2026-11-10","students":["luis","sofia"],"students_finished":["luis"],"steps":[{"step_id":8,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0}]}]}
 ```
 
 ### `POST /classes/{class_name}/tasks/{task_id}/steps` — Añadir un paso a una tarea de clase
 
-Requiere token de personal asignado a `{class_name}`. La tarea debe estar vinculada a esa clase, ser de tipo `Generic_Task` y tener un intervalo completamente incluido entre las 09:00 y las 15:00. No exige que el miembro del personal que añade el paso sea quien creó la tarea: cualquier miembro asignado a la clase puede añadir pasos. Si no está asignado a la clase, devuelve `CLASS_ACCESS_DENIED` (HTTP 403); si la tarea no pertenece a la clase, devuelve `TASK_NOT_FOUND` (HTTP 404); si queda fuera del horario, devuelve `STAFF_TASK_OUTSIDE_SCHOOL_HOURS` (HTTP 400). Recibe una descripción no vacía, crea el paso pendiente y lo coloca al final de la secuencia. Antes de insertar, bloquea la tarea y normaliza los índices existentes a una secuencia consecutiva desde cero; el nuevo paso recibe el siguiente índice. Las operaciones concurrentes de pasos para la misma tarea se serializan con el mismo bloqueo. Responde HTTP 201.
+Requiere token de personal asignado a `{class_name}`. La tarea debe estar vinculada a esa clase, ser de tipo `Generic_Task` y tener un intervalo completamente incluido entre las 09:00 y las 15:00. No exige que el miembro del personal que añade el paso sea quien creó la tarea: cualquier miembro asignado a la clase puede añadir pasos. Si no está asignado a la clase, devuelve `CLASS_ACCESS_DENIED` (HTTP 403); si la tarea no pertenece a la clase, devuelve `TASK_NOT_FOUND` (HTTP 404); si queda fuera del horario, devuelve `STAFF_TASK_OUTSIDE_SCHOOL_HOURS` (HTTP 400). Recibe una descripción no vacía y, opcionalmente, `step_pictogram_id` como ID positivo de ARASAAC o `null`; crea el paso pendiente y lo coloca al final de la secuencia. Antes de insertar, bloquea la tarea y normaliza los índices existentes a una secuencia consecutiva desde cero; el nuevo paso recibe el siguiente índice. Las operaciones concurrentes de pasos para la misma tarea se serializan con el mismo bloqueo. Responde HTTP 201.
 
 **JSON de entrada:**
 ```json
-{"step_description":"Leer el enunciado"}
+{"step_description":"Leer el enunciado","step_pictogram_id":5678}
 ```
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","step_id":8,"step_description":"Leer el enunciado","step_finished":false,"step_index":1,"generic_task_id_fk":41,"class_name":"Primero A"}
+{"errorCode":0,"details":"successful","step_id":8,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":1,"generic_task_id_fk":41,"class_name":"Primero A"}
 ```
 
 ### `PUT /classes/{class_name}/tasks/{task_id}/steps/order` — Reordenar pasos de una tarea de clase
@@ -650,12 +652,12 @@ Solo puede reordenar el miembro del personal asignado a la clase que también cr
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","task_id":41,"steps":[{"step_id":8,"step_description":"Leer el enunciado","step_finished":false,"step_index":0},{"step_id":7,"step_description":"Preparar el material","step_finished":false,"step_index":1}],"class_name":"Primero A"}
+{"errorCode":0,"details":"successful","task_id":41,"steps":[{"step_id":8,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0},{"step_id":7,"step_description":"Preparar el material","step_pictogram_id":null,"step_finished":false,"step_index":1}],"class_name":"Primero A"}
 ```
 
 ### `PUT /classes/{class_name}/tasks/{task_id}/steps/{step_id}` — Modificar un paso de una tarea de clase
 
-Solo el miembro del personal que creó la tarea y que sigue asignado a `{class_name}` puede modificar el paso. La tarea debe pertenecer a esa clase y estar dentro del horario escolar. Admite `step_description` no vacía y/o `step_index` entero desde cero; debe enviarse al menos uno. No permite editar el estado del paso. Al cambiar el índice, desplaza los pasos ocupantes conservando su orden relativo y limita cualquier valor superior al índice máximo actual a ese máximo, sin dejar huecos. Si el personal no creó la tarea, no está asignado a la clase, el paso no pertenece a la tarea o la tarea queda fuera del horario, se devuelve el error catalogado correspondiente (`TASK_NOT_FOUND`, `CLASS_ACCESS_DENIED` o `STAFF_TASK_OUTSIDE_SCHOOL_HOURS`). La descripción y el nuevo orden se guardan en una transacción y quedan disponibles para el alumno en la siguiente consulta de agenda.
+Solo el miembro del personal que creó la tarea y que sigue asignado a `{class_name}` puede modificar el paso. La tarea debe pertenecer a esa clase y estar dentro del horario escolar. Admite `step_description` no vacía, `step_index` entero desde cero y/o `step_pictogram_id` (ID positivo de ARASAAC o `null` para quitarlo); debe enviarse al menos uno. Omitir el campo del pictograma conserva el valor actual; enviarlo como `null` lo elimina. No permite editar el estado del paso. Al cambiar el índice, desplaza los pasos ocupantes conservando su orden relativo y limita cualquier valor superior al índice máximo actual a ese máximo, sin dejar huecos. Si el personal no creó la tarea, no está asignado a la clase, el paso no pertenece a la tarea o la tarea queda fuera del horario, se devuelve el error catalogado correspondiente (`TASK_NOT_FOUND`, `CLASS_ACCESS_DENIED` o `STAFF_TASK_OUTSIDE_SCHOOL_HOURS`). La descripción, el pictograma y el nuevo orden se guardan en una transacción y quedan disponibles para el alumno en la siguiente consulta de agenda.
 
 **JSON de entrada:**
 ```json
@@ -666,7 +668,7 @@ Para colocar el paso en el último índice existente, se puede enviar un índice
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","step_id":8,"step_description":"Leer el enunciado y subrayar las ideas clave","step_finished":false,"step_index":0,"generic_task_id_fk":41,"class_name":"Primero A"}
+{"errorCode":0,"details":"successful","step_id":8,"step_description":"Leer el enunciado y subrayar las ideas clave","step_pictogram_id":5678,"step_finished":false,"step_index":0,"generic_task_id_fk":41,"class_name":"Primero A"}
 ```
 
 ### `DELETE /classes/{class_name}/tasks/{task_id}/steps/{step_id}` — Eliminar un paso de una tarea de clase
@@ -684,16 +686,16 @@ Elimina únicamente el paso indicado. En la misma transacción reordena los paso
 
 ### `PUT /classes/{class_name}/tasks/{task_id}` — Editar tarea de clase
 
-Requiere staff asignado a la clase y que la tarea esté vinculada a ella. Recibe el mismo JSON que la creación de tarea grupal. Actualiza los datos comunes de `Tasks` y la fecha de `class_task`, retira las asignaciones originadas por esa clase y las vuelve a crear para los alumnos actualmente matriculados, con índices calculados para sus agendas. Si la misma tarea conserva asignaciones individuales, estas no se borran, aunque sus datos comunes sí reflejan la edición. Usa los errores `TASK_NOT_FOUND`, `ALTERNATIVE_TASK_NOT_FOUND`, `ALTERNATIVE_TASK_ALREADY_ASSIGNED` y `STAFF_TASK_OUTSIDE_SCHOOL_HOURS` cuando corresponda.
+Requiere staff asignado a la clase y que la tarea esté vinculada a ella. Recibe el mismo JSON que la creación de tarea grupal, incluido `task_pictogram_id`; si se omite o envía `null`, se quita el pictograma asociado. Actualiza los datos comunes de `Tasks` y la fecha de `class_task`, retira las asignaciones originadas por esa clase y las vuelve a crear para los alumnos actualmente matriculados, con índices calculados para sus agendas. Si la misma tarea conserva asignaciones individuales, estas no se borran, aunque sus datos comunes sí reflejan la edición. Usa los errores `TASK_NOT_FOUND`, `ALTERNATIVE_TASK_NOT_FOUND`, `ALTERNATIVE_TASK_ALREADY_ASSIGNED` y `STAFF_TASK_OUTSIDE_SCHOOL_HOURS` cuando corresponda.
 
 **JSON de entrada:**
 ```json
-{"task_title":"Lectura comprensiva","task_date":"2026-11-11","task_duration":25,"task_start_hour":"10:00:00","alt_task_id_fk":3}
+{"task_title":"Lectura comprensiva","task_date":"2026-11-11","task_duration":25,"task_start_hour":"10:00:00","alt_task_id_fk":3,"task_pictogram_id":1345}
 ```
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","task_id":41,"task_title":"Lectura comprensiva","task_start_hour":"10:00:00","task_duration":25,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"class_name":"Primero A","task_date":"2026-11-11","task_indexes":{"luis":2,"sofia":0}}
+{"errorCode":0,"details":"successful","task_id":41,"task_title":"Lectura comprensiva","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":25,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"class_name":"Primero A","task_date":"2026-11-11","task_indexes":{"luis":2,"sofia":0}}
 ```
 
 ### `DELETE /classes/{class_name}/tasks/{task_id}` — Desasignar tarea de una clase

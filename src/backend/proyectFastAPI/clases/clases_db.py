@@ -353,7 +353,7 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
     _ensure_staff_class(db, class_name, staff_username)
     rows = db.execute(
         text(
-            "SELECT task.task_id, task.task_title, task.task_start_hour, task.task_duration, "
+            "SELECT task.task_id, task.task_title, task.task_pictogram_id, task.task_start_hour, task.task_duration, "
             "task.task_creator, COALESCE(bool_and(assigned.task_finished), FALSE) AS task_finished, "
             "task.alt_task_id_fk, linked.task_date, "
             "COALESCE(array_agg(assigned.stud_usr_fk ORDER BY assigned.stud_usr_fk) "
@@ -373,7 +373,7 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
     if task_ids:
         step_rows = db.execute(
             text(
-                "SELECT step_id, step_description, step_finished, step_index, "
+                "SELECT step_id, step_description, step_pictogram_id, step_finished, step_index, "
                 "generic_task_id_fk FROM Steps "
                 "WHERE generic_task_id_fk IN :task_ids "
                 "ORDER BY generic_task_id_fk, step_index NULLS LAST, step_id"
@@ -386,6 +386,7 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
                 {
                     "step_id": step["step_id"],
                     "step_description": step["step_description"],
+                    "step_pictogram_id": step["step_pictogram_id"],
                     "step_finished": step["step_finished"],
                     "step_index": step["step_index"],
                 }
@@ -405,6 +406,7 @@ def update_class_task(
     task_start_hour: time,
     task_duration: int,
     alt_task_id_fk: int | None,
+    task_pictogram_id: int | None = None,
 ) -> dict:
     """Actualiza una tarea grupal y vuelve a asignarla a la matrícula actual."""
     _ensure_staff_class(db, class_name, staff_username)
@@ -461,8 +463,9 @@ def update_class_task(
         task = db.execute(
             text(
                 "UPDATE Tasks SET task_title = :task_title, task_start_hour = :task_start_hour, "
-                "task_duration = :task_duration, alt_task_id_fk = :alt_task_id_fk "
-                "WHERE task_id = :task_id RETURNING task_id, task_title, task_start_hour, "
+                "task_duration = :task_duration, alt_task_id_fk = :alt_task_id_fk, "
+                "task_pictogram_id = :task_pictogram_id "
+                "WHERE task_id = :task_id RETURNING task_id, task_title, task_pictogram_id, task_start_hour, "
                 "task_duration, task_creator, alt_task_id_fk"
             ),
             {
@@ -471,6 +474,7 @@ def update_class_task(
                 "task_start_hour": task_start_hour,
                 "task_duration": task_duration,
                 "alt_task_id_fk": alt_task_id_fk,
+                "task_pictogram_id": task_pictogram_id,
             },
         ).mappings().one()
         db.execute(
@@ -571,6 +575,7 @@ def assign_task(
     task_start_hour: time | None,
     task_duration: int,
     alt_task_id_fk: int | None,
+    task_pictogram_id: int | None = None,
 ) -> dict:
     """Crea una tarea y la asigna a todos los alumnos inscritos en la clase."""
     _ensure_staff_class(db, class_name, staff_username)
@@ -606,13 +611,14 @@ def assign_task(
         task = db.execute(
             text(
                 "INSERT INTO Tasks "
-                "(task_title, task_start_hour, task_duration, task_creator, alt_task_id_fk) "
-                "VALUES (:title, :start_hour, :duration, :creator, :alt_task_id) "
-                "RETURNING task_id, task_title, task_start_hour, task_duration, task_creator, "
+                "(task_title, task_pictogram_id, task_start_hour, task_duration, task_creator, alt_task_id_fk) "
+                "VALUES (:title, :pictogram_id, :start_hour, :duration, :creator, :alt_task_id) "
+                "RETURNING task_id, task_title, task_pictogram_id, task_start_hour, task_duration, task_creator, "
                 "FALSE AS task_finished, alt_task_id_fk"
             ),
             {
                 "title": task_title,
+                "pictogram_id": task_pictogram_id,
                 "start_hour": task_start_hour,
                 "duration": task_duration,
                 "creator": staff_username,

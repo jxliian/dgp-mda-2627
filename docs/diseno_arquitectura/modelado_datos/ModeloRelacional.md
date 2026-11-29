@@ -9,6 +9,7 @@ erDiagram
     users ||--o| Staff : "especialización"
     users ||--o| Student : "especialización"
     users ||--o| Parents : "especialización"
+    Tasks ||--o{ Steps : "pasos de tarea"
     passwords {
         smallint pwd_id PK
         bytes pwd_bin
@@ -53,6 +54,18 @@ erDiagram
     Parents {
         string par_usr PK,FK
     }
+    Tasks {
+        int task_id PK
+        string task_title
+        int task_pictogram_id "opcional; ID ARASAAC"
+    }
+    Steps {
+        int step_id PK
+        string step_description
+        int step_pictogram_id "opcional; ID ARASAAC"
+        int step_index
+        int generic_task_id_fk FK
+    }
 ```
 
 `users.avatar_id_fk` es obligatorio y referencia `Avatar.avatar_id`. En cada alta se crea una silueta predeterminada. Al cambiar la foto se actualiza la referencia común y se retira la imagen anterior cuando ninguna cuenta la usa. Cada cuenta pertenece a una especialización de rol; solo `Student` añade los campos de accesibilidad.
@@ -71,3 +84,9 @@ La API autoriza cada consulta con las relaciones existentes, sin añadir tablas.
 Los tutores pueden ver la foto del profesorado de sus hijos para poder identificarlo. Sin sesión no se pueden consultar fotos de personal, familias o administradores, ni de alumnos no matriculados.
 
 Para una base nueva, la definición vigente está en [CreacionTablas.sqlscript](CreacionTablas.sqlscript). 
+
+## Pictogramas de tareas y pasos
+
+`Tasks.task_pictogram_id` y `Steps.step_pictogram_id` son campos opcionales que guardan el identificador numérico positivo del pictograma seleccionado en ARASAAC. No tienen clave foránea porque el catálogo pertenece al servicio externo. El backend conserva únicamente el ID; el frontend busca los pictogramas en `https://api.arasaac.org/v1/pictograms/es/search/{keyword}` y usa el ID para mostrar el recurso. Enviar `null` deja la tarea o el paso sin pictograma.
+
+El diagrama gráfico [Base Datos MDA-DGP.jpg](Base%20Datos%20MDA-DGP.jpg) incluye ambos atributos en las entidades `Tasks` y `Steps`.

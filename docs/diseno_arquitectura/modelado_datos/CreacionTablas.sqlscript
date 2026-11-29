@@ -78,6 +78,7 @@ CREATE TABLE Alt_Tasks (
 CREATE TABLE Tasks (
     task_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     task_title VARCHAR(100),
+    task_pictogram_id INT CHECK (task_pictogram_id IS NULL OR task_pictogram_id > 0),
     task_start_hour TIME,
     task_duration INT NOT NULL CHECK (task_duration > 0),
     task_creator VARCHAR(50),
@@ -100,6 +101,7 @@ CREATE TABLE Canteen_Task (
 CREATE TABLE Steps (
     step_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     step_description TEXT,
+    step_pictogram_id INT CHECK (step_pictogram_id IS NULL OR step_pictogram_id > 0),
     step_finished BOOLEAN,
     step_index INT,
     generic_task_id_fk INT NOT NULL,
