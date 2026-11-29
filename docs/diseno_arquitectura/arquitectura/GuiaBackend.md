@@ -52,7 +52,7 @@ Una contraseña incorrecta o una combinación de usuario/rol que no corresponde 
 
 ### `GET /auth/password-images` — Consultar el catálogo de imágenes de contraseña
 
-No requiere sesión para que el formulario pueda mostrar imágenes antes de iniciar sesión. Devuelve todas las imágenes ordenadas por `pwd_id`, incluyendo `pwd_active`. `pwd_bin` se entrega en Base64; el cliente debe decodificarlo como bytes de imagen. Las imágenes inactivas pueden seguir apareciendo en el acceso para que las credenciales antiguas sigan siendo utilizables, pero no pueden elegirse al crear o cambiar una contraseña gráfica. Para formar `password`, el cliente completa cada `pwd_id` a cinco dígitos con ceros a la izquierda y concatena los valores en el orden seleccionado.
+No requiere sesión. Devuelve todas las imágenes, activas e inactivas, ordenadas por `pwd_id`, incluyendo `pwd_active`. `pwd_bin` se entrega en Base64; el cliente debe decodificarlo como bytes de imagen. **En la pantalla de inicio de sesión deben aparecer todas las imágenes, también las inactivas**, para que un alumno pueda seguir seleccionando una imagen que ya forme parte de su contraseña. Al asignar o cambiar la contraseña gráfica de un alumno, **la interfaz de administración debe mostrar únicamente las imágenes activas**. El backend también valida que los IDs enviados al crear o cambiar esa contraseña correspondan a imágenes activas. Para formar `password`, el cliente completa cada `pwd_id` a cinco dígitos con ceros a la izquierda y concatena los valores en el orden seleccionado.
 
 **Respuesta JSON:**
 ```json
@@ -74,7 +74,7 @@ Solo administrador. `POST /auth/password-images` añade una imagen con `multipar
 
 `DELETE /auth/password-images/{pwd_id}` **no elimina la fila ni el archivo binario**: realiza una baja lógica y establece `pwd_active = false`. Esto impide usar ese ID al crear o cambiar contraseñas gráficas. No se comprueba si algún alumno ya lo tiene en su contraseña. La contraseña existente sigue siendo verificable en el login porque se compara el hash de la secuencia y el login no consulta `pwd_active`; para que el alumno pueda introducirla mediante imágenes, el cliente debe seguir permitiendo seleccionar/mostrar esa imagen inactiva. Por eso esta operación no revoca la contraseña ni permite borrar físicamente una imagen de forma segura. Si se necesita eliminarla por completo, primero habrá que cambiar las contraseñas gráficas que pudieran contener ese ID; el backend actual no puede identificar cuáles son a partir de sus hashes.
 
-`GET /auth/password-images` devuelve tanto imágenes activas como inactivas e incluye `pwd_active`; el cliente debe usar ese indicador según la operación. La tabla nace vacía: el administrador debe cargar las imágenes antes de habilitar este método a un alumno; el script de datos de prueba no incluye binarios de imágenes de contraseña.
+El endpoint de consulta devuelve siempre el catálogo completo; no hay una ruta separada que filtre imágenes activas. Por tanto, el cliente filtra por `pwd_active` solo al preparar una contraseña para un alumno, y no filtra las inactivas en la pantalla de inicio de sesión. La tabla nace vacía: el administrador debe cargar las imágenes antes de habilitar este método a un alumno; el script de datos de prueba no incluye binarios de imágenes de contraseña.
 
 **Respuesta de creación:**
 ```json
