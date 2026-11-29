@@ -10,7 +10,7 @@
    
     
    
-  **Última ejecución:** 29/11/2026 · **Total:** 314 casos · **Resultado:** 314 correctos y 0 fallos.
+  **Última ejecución registrada antes de añadir los tests de pictogramas ARASAAC:** 29/11/2026 · **314 casos:** 314 correctos y 0 fallos. Los casos nuevos aún no se han ejecutado.
    
     
    
@@ -37,6 +37,7 @@
 | Resto del sprint 1 |  Crear y modificar usuarios, tareas propias del alumno, clases, tareas de clase y foto de perfil |  `test_sprint1.py` |  
 | Pausa de tareas |  Guardar tiempo restante, reanudar, reprogramar, detectar solapamientos y avisar al responsable |  `test_task_pause_resume.py` |
 | SCRUM-707 a SCRUM-710 |  Gestionar las imágenes para contraseñas gráficas del alumnado |  `test_password_images.py` |
+| Pictogramas ARASAAC | Guardar, consultar, modificar, quitar y validar los IDs asociados a tareas y pasos | `test_arasaac_pictograms.py` |
   
    
    
@@ -65,7 +66,7 @@ uv run --with pytest python -m pytest ../../../tests/integration -v   
       
    
 ```  
-**Última ejecución:** `314 passed, 0 failed`, incluida la comprobación de que el aviso por conflicto al reanudar una tarea se dirige al personal creador o a los tutores según corresponda.
+La última ejecución registrada de la suite anterior fue `314 passed, 0 failed`, incluida la comprobación de que el aviso por conflicto al reanudar una tarea se dirige al personal creador o a los tutores según corresponda. Los tests ARASAAC añadidos después quedan pendientes de ejecución.
    
     
    
@@ -207,6 +208,10 @@ uv run --with pytest python -m pytest ../../../tests/integration -v   
 | `test_consultar_catalogo_para_acceso_y_administracion` | El catálogo se consulta para mostrar las imágenes antes del login y en la administración | HTTP 200 con ID, estado y binario de cada imagen |
 
 Las peticiones se hacen con el cliente HTTP de FastAPI. Las comprobaciones de persistencia consultan `passwords` en PostgreSQL; los datos del catálogo se reinician en cada caso.
+
+`test_arasaac_pictograms.py`**: IDs de pictogramas en tareas y pasos**
+
+Comprueba la persistencia y consulta de IDs positivos en tareas individuales y de clase, y en sus pasos; la edición reemplaza o quita el ID según el contrato; los `PUT` de pasos conservan el pictograma si se omite el campo; el reordenamiento mantiene los IDs; y los IDs inválidos se rechazan con HTTP 422 / código 1005. Incluye 33 casos (9 escenarios funcionales, 4 validaciones de edición y 20 combinaciones de valores inválidos al crear). El backend no busca ni descarga recursos de ARASAAC: acepta el ID que eligió el frontend y devuelve el mismo ID en las consultas.
 
   `test_users.py`**: eliminar y consultar cuentas (HU-02 y HU-03, 23 casos)**  
    
