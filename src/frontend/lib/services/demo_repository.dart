@@ -20,6 +20,18 @@ class DemoRepository implements AutovidaRepository {
   @override
   bool get canTrackProgress => true;
   @override
+  bool get hasCompleteTaskSteps => true;
+  @override
+  bool canCreateTaskSteps(AgendaTask task) => mayAddTaskStep(task);
+  @override
+  bool canDeleteTaskSteps(AgendaTask task) => mayAddTaskStep(task);
+  @override
+  bool canEditTaskSteps(AgendaTask task) => mayEditTaskStep(task);
+  @override
+  bool canModifyTask(AgendaTask task) => mayModifyTask(task);
+  @override
+  bool canReorderTaskSteps(AgendaTask task) => mayReorderTaskSteps(task);
+  @override
   bool get canBrowseDirectory => true;
   @override
   bool get canEnrollStudents => true;
@@ -46,6 +58,8 @@ class DemoRepository implements AutovidaRepository {
   final Map<String, List<AgendaTask>> _tasks = {};
   final Map<String, Uint8List> _photos = {};
   int _nextTask = 100;
+  int _nextStep = 1;
+  final _stepRecords = <int, List<TaskStep>>{};
 
   void _seed() {
     for (final user in [
@@ -456,7 +470,10 @@ class DemoRepository implements AutovidaRepository {
   }) async {
     _canAccess(student);
     return filters.apply(
-      (_tasks[student] ?? []).where((t) => sameDay(t.date, date)).toList(),
+      (_tasks[student] ?? [])
+          .where((t) => sameDay(t.date, date))
+          .map(_withRecordedSteps)
+          .toList(),
     )..sort(
       (a, b) => (a.startHour ?? '99:99').compareTo(b.startHour ?? '99:99'),
     );
@@ -468,7 +485,8 @@ class DemoRepository implements AutovidaRepository {
     return {
       for (final u in _students[name]!)
         for (final t in _tasks[u] ?? <AgendaTask>[])
-          if (t.className == name) '${t.id}/${t.dateKey}': t,
+          if (t.className == name)
+            '${t.id}/${t.dateKey}': _withRecordedSteps(t),
     }.values.toList();
   }
 
@@ -524,6 +542,12 @@ class DemoRepository implements AutovidaRepository {
       );
       if (previousError != null) throw ApiException(previousError);
     }
+    if (previous != null && classroom == null && !mayModifyTask(previous)) {
+      throw const ApiException(
+        'No tienes permiso para modificar esta tarea.',
+        status: 403,
+      );
+    }
     final targets = classroom == null
         ? [student]
         : _students[classroom]!.toList();
@@ -543,9 +567,12 @@ class DemoRepository implements AutovidaRepository {
       creator: previous?.creator ?? _current!.username,
       creatorRole: previous?.creatorRole ?? _current!.role,
       startHour: draft.startHour,
+      finished: previous != null && sameDay(previous.date, draft.date)
+          ? previous.finished
+          : false,
       alternativeId: draft.alternativeId,
       className: classroom,
-      steps: draft.steps,
+      steps: previous?.steps ?? draft.steps,
     );
     for (final username in targets) {
       final tasks = _tasks.putIfAbsent(username, () => []);
@@ -555,7 +582,11 @@ class DemoRepository implements AutovidaRepository {
         );
       }
       tasks.add(
-        task.withProgress(task.steps.map((s) => s.complete(false)).toList()),
+        previous == null
+            ? task.withProgress(
+                task.steps.map((s) => s.complete(false)).toList(),
+              )
+            : task,
       );
     }
     return task;
@@ -584,6 +615,194 @@ class DemoRepository implements AutovidaRepository {
         (t) => t.id == task.id && sameDay(t.date, task.date),
       );
     }
+  }
+
+  AgendaTask _withRecordedSteps(AgendaTask task) =>
+      _stepRecords.containsKey(task.id)
+      ? AgendaTask.fromJson({
+          ...task.toJson(),
+          'steps': [for (final step in _stepRecords[task.id]!) step.toJson()],
+        })
+      : task;
+
+  @override
+  Future<AgendaTask> taskWithSteps(AgendaTask task, {String? student}) async {
+    _signedIn();
+    final List<AgendaTask> tasks;
+    if (task.className != null &&
+        student == null &&
+        _current!.role == UserRole.staff) {
+      tasks = await classTasks(task.className!);
+    } else {
+      final target =
+          student ??
+          (_current!.role == UserRole.student ? _current!.username : null);
+      if (target == null) {
+        throw const ApiException('Selecciona el alumno.', status: 422);
+      }
+      _canAccess(target);
+      tasks = _tasks[target] ?? [];
+    }
+    final stored = tasks
+        .where((t) => t.id == task.id && sameDay(t.date, task.date))
+        .firstOrNull;
+    if (stored == null) {
+      throw const ApiException('Tarea no encontrada.', status: 404);
+    }
+    return AgendaTask.fromJson({
+      ...stored.toJson(),
+      'steps': [
+        for (final step in _stepRecords[stored.id] ?? <TaskStep>[])
+          step.toJson(),
+      ],
+    });
+  }
+
+  @override
+  Future<List<TaskStep>> taskSteps(AgendaTask task, {String? student}) async =>
+      (await taskWithSteps(task, student: student)).steps;
+
+  AgendaTask _stepTask(
+    AgendaTask task, {
+    bool reorder = false,
+    bool edit = false,
+  }) {
+    _signedIn();
+    final candidates = _tasks.entries
+        .where(
+          (entry) => entry.value.any(
+            (t) => t.id == task.id && t.className == task.className,
+          ),
+        )
+        .toList();
+    if (candidates.isEmpty) {
+      throw const ApiException('Tarea no encontrada.', status: 404);
+    }
+    final stored = candidates.first.value.firstWhere(
+      (t) => t.id == task.id && t.className == task.className,
+    );
+    if (!(reorder
+        ? mayReorderTaskSteps(stored)
+        : edit
+        ? mayEditTaskStep(stored)
+        : mayAddTaskStep(stored))) {
+      throw const ApiException(
+        'No tienes permiso para gestionar los pasos o su horario no lo permite.',
+        status: 403,
+      );
+    }
+    if (stored.className != null) {
+      if (!(_staff[stored.className]?.contains(_current!.username) ?? false)) {
+        throw const ApiException('No tienes acceso a esta clase.', status: 403);
+      }
+    } else {
+      final related = candidates.any((entry) {
+        try {
+          _canAccess(entry.key);
+          return true;
+        } on ApiException {
+          return false;
+        }
+      });
+      if (!related) {
+        throw const ApiException('Tarea no encontrada.', status: 404);
+      }
+    }
+    return stored;
+  }
+
+  void _indexSteps(int taskId) {
+    final list = _stepRecords[taskId] ?? [];
+    _stepRecords[taskId] = [
+      for (var i = 0; i < list.length; i++) list[i].atIndex(i),
+    ];
+  }
+
+  @override
+  Future<TaskStep> createTaskStep(AgendaTask task, String description) async {
+    final text = description.trim();
+    if (stepDescriptionError(text) != null) {
+      throw const ApiException('Escribe la descripción del paso.', status: 422);
+    }
+    final stored = _stepTask(task);
+    _indexSteps(stored.id);
+    final list = _stepRecords[stored.id]!;
+    final step = TaskStep.fromJson({
+      'step_id': _nextStep++,
+      'step_description': text,
+      'step_finished': false,
+      'step_index': list.length,
+      'generic_task_id_fk': stored.id,
+    });
+    list.add(step);
+    return step;
+  }
+
+  @override
+  Future<TaskStep> updateTaskStep(
+    AgendaTask task,
+    int stepId, {
+    String? description,
+    int? index,
+  }) async {
+    final text = description?.trim();
+    if (stepId <= 0 ||
+        (text == null && index == null) ||
+        text != null && text.isEmpty ||
+        index != null && index < 0) {
+      throw const ApiException(
+        'Indica una descripción no vacía o una posición válida.',
+        status: 422,
+      );
+    }
+    final stored = _stepTask(task, edit: true);
+    final list = List<TaskStep>.of(_stepRecords[stored.id] ?? []);
+    final old = list.indexWhere((s) => s.id == stepId);
+    if (old < 0) throw const ApiException('Paso no encontrado.', status: 404);
+    final updated = TaskStep.fromJson({
+      ...list[old].toJson(),
+      'step_description': ?text,
+    });
+    list.removeAt(old);
+    list.insert(index == null ? old : index.clamp(0, list.length), updated);
+    _stepRecords[stored.id] = list;
+    _indexSteps(stored.id);
+    return _stepRecords[stored.id]!.firstWhere((s) => s.id == stepId);
+  }
+
+  @override
+  Future<void> deleteTaskStep(AgendaTask task, int stepId) async {
+    final stored = _stepTask(task);
+    final list = _stepRecords[stored.id] ?? [];
+    if (!list.any((s) => s.id == stepId)) {
+      throw const ApiException('Paso no encontrado.', status: 404);
+    }
+    list.removeWhere((s) => s.id == stepId);
+    _indexSteps(stored.id);
+  }
+
+  @override
+  Future<List<TaskStep>> reorderTaskSteps(
+    AgendaTask task,
+    List<int> stepIds,
+  ) async {
+    final stored = _stepTask(task, reorder: true);
+    final byId = {
+      for (final step in _stepRecords[stored.id] ?? <TaskStep>[]) step.id: step,
+    };
+    if (stepIds.any((id) => id <= 0) ||
+        stepIds.toSet().length != stepIds.length ||
+        byId.length != stepIds.length ||
+        !byId.keys.toSet().containsAll(stepIds)) {
+      throw const ApiException(
+        'Incluye una vez todos los pasos de la tarea.',
+        status: 422,
+      );
+    }
+    _stepRecords[stored.id] = [
+      for (var i = 0; i < stepIds.length; i++) byId[stepIds[i]]!.atIndex(i),
+    ];
+    return List.of(_stepRecords[stored.id]!);
   }
 
   @override

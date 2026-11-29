@@ -52,6 +52,8 @@ String? positiveInteger(String? value) =>
     ? 'Escribe un número entero mayor que cero.'
     : null;
 
+String? stepDescriptionError(String? value) => requiredText(value);
+
 /// Mirrors task_schedule.py; the server remains the authority for permissions.
 String? scheduleError(UserRole role, String? hour, int duration) {
   if (duration <= 0) return 'La duración debe ser mayor que cero.';

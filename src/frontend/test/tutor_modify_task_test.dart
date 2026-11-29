@@ -58,17 +58,12 @@ void main() {
 
       expect(find.text('Tareas de Pablo García'), findsOneWidget);
 
-      // En la primera página caben 2 tareas; cada una debe tener su botón con lápiz.
-      final editIcons = find.byIcon(Icons.edit_outlined);
-      expect(editIcons, findsNWidgets(2));
-
-      final firstEditButton = find.byTooltip(
-        'Modificar la tarea Preparar la mochila',
+      // El tutor no recibe controles para modificar tareas del personal.
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      expect(
+        find.byTooltip('Modificar la tarea Preparar la mochila'),
+        findsNothing,
       );
-      expect(firstEditButton, findsOneWidget);
-      final size = tester.getSize(firstEditButton);
-      expect(size.width, greaterThanOrEqualTo(72));
-      expect(size.height, greaterThanOrEqualTo(72));
 
       // Al pasar de página, la siguiente tarea también incluye su botón de edición.
       await tester.tap(find.byTooltip('Página siguiente'));
@@ -77,6 +72,9 @@ void main() {
         'Modificar la tarea Leer mi cuento',
       );
       expect(thirdEditButton, findsOneWidget);
+      final size = tester.getSize(thirdEditButton);
+      expect(size.width, greaterThanOrEqualTo(72));
+      expect(size.height, greaterThanOrEqualTo(72));
 
       // Pulsar el lápiz abre la pantalla de modificación sin campo de descripción.
       await tester.tap(thirdEditButton);
@@ -177,7 +175,8 @@ void main() {
             ],
           });
         }
-        if (request.method == 'GET' && path == '/student-tasks/students/pablo') {
+        if (request.method == 'GET' &&
+            path == '/student-tasks/students/pablo') {
           return jsonResponse({
             'errorCode': 0,
             'details': 'successful',
@@ -189,6 +188,7 @@ void main() {
                 'task_start_hour': '17:00:00',
                 'task_duration': currentDuration,
                 'task_creator': 'familia',
+                'creator_role': 'parent',
                 'task_finished': false,
                 'task_index': 0,
                 'alt_task_id_fk': null,
@@ -212,15 +212,16 @@ void main() {
             'task_start_hour': putBody!['task_start_hour'],
             'task_duration': currentDuration,
             'task_creator': 'familia',
+            'creator_role': 'parent',
             'task_finished': false,
             'task_index': 0,
             'alt_task_id_fk': putBody!['alt_task_id_fk'],
           });
         }
-        return jsonResponse(
-          {'errorCode': 1000, 'details': 'not found: $path'},
-          404,
-        );
+        return jsonResponse({
+          'errorCode': 1000,
+          'details': 'not found: $path',
+        }, 404);
       });
 
       final repo = LiveRepository(ApiClient('http://test.local', client: mock));
@@ -266,39 +267,103 @@ void main() {
     },
   );
 
-  testWidgets('student and staff do not see the tutor pencil button', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1280, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'student with permission edits a task of their own and keeps its steps',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = DemoRepository();
+      await repo.login('pablo', '1234', UserRole.student);
+      repo.currentUser!.access.values['stud_access_task_mod'] = true;
+      await repo.saveTask(
+        'pablo',
+        TaskDraft(
+          title: 'Mi tarea',
+          date: DateTime.now(),
+          duration: 10,
+          startHour: '17:00:00',
+          description: 'Revisar mi mochila',
+        ),
+      );
+      final state = AppState(repository: repo);
+      await tester.pumpWidget(AutovidaApp(state: state));
+      await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('Modificar la tarea Preparar la mochila'),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Página siguiente'));
+      await tester.pumpAndSettle();
+      final edit = find.byTooltip('Modificar la tarea Mi tarea');
+      expect(edit, findsOneWidget);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Nombre de la tarea *'),
+        'Mi tarea actualizada',
+      );
+      await tester.ensureVisible(find.text('Guardar cambios'));
+      await tester.tap(find.text('Guardar cambios'));
+      await tester.pumpAndSettle();
+      final saved = (await repo.agenda(
+        'pablo',
+        DateTime.now(),
+      )).firstWhere((t) => t.title == 'Mi tarea actualizada');
+      expect(saved.description, 'Revisar mi mochila');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
+    },
+  );
 
-    // Sesión de alumno.
-    final studentRepo = DemoRepository();
-    await studentRepo.login('pablo', '1234', UserRole.student);
-    final studentState = AppState(repository: studentRepo);
-    await tester.pumpWidget(AutovidaApp(state: studentState));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.edit_outlined), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    studentState.dispose();
+  testWidgets(
+    'student without permission cannot edit; staff can edit their own tasks',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Sesión de personal del centro consultando a un alumno.
-    final staffRepo = DemoRepository();
-    await staffRepo.login('lucia', '1234', UserRole.staff);
-    final staffState = AppState(repository: staffRepo);
-    await tester.pumpWidget(AutovidaApp(state: staffState));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Aula de la autonomía'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Pablo García'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tareas de Pablo García'), findsOneWidget);
-    expect(find.byIcon(Icons.edit_outlined), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    staffState.dispose();
-  });
+      // Sesión de alumno.
+      final studentRepo = DemoRepository();
+      await studentRepo.login('pablo', '1234', UserRole.student);
+      final studentState = AppState(repository: studentRepo);
+      await tester.pumpWidget(AutovidaApp(state: studentState));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.edit_outlined), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      studentState.dispose();
+
+      // Sesión de personal del centro consultando a un alumno.
+      final staffRepo = DemoRepository();
+      await staffRepo.login('lucia', '1234', UserRole.staff);
+      final staffState = AppState(repository: staffRepo);
+      await tester.pumpWidget(AutovidaApp(state: staffState));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aula de la autonomía'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pablo García'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tareas de Pablo García'), findsOneWidget);
+      expect(
+        find.byTooltip('Modificar la tarea Preparar la mochila'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byTooltip('Modificar la tarea Preparar la mochila'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Modificar tarea'), findsOneWidget);
+      expect(
+        find.text('La tarea debe quedar entre las 09:00 y las 15:00.'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      staffState.dispose();
+    },
+  );
 
   testWidgets(
     'tutor agenda and modify screen satisfy tablet touch targets and 200% text scale',
@@ -349,9 +414,9 @@ void main() {
 
       checkSemantics();
 
-      await tester.tap(
-        find.byTooltip('Modificar la tarea Preparar la mochila'),
-      );
+      await tester.tap(find.byTooltip('Página siguiente'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Modificar la tarea Leer mi cuento'));
       await tester.pumpAndSettle();
       checkSemantics();
 
@@ -385,36 +450,15 @@ void main() {
       await tester.tap(find.text('Pablo García'));
       await tester.pumpAndSettle();
 
-      // 1. Tarea creada por personal (lucia, 09:00): el tutor no puede modificarla.
-      await tester.tap(
-        find.byTooltip('Modificar la tarea Preparar la mochila'),
-      );
-      await tester.pumpAndSettle();
-
-      // Si intenta guardarla manteniendo horario escolar, rechaza con mensaje descriptivo.
-      await tester.tap(find.text('Guardar cambios'));
-      await tester.pumpAndSettle();
+      // 1. Las restricciones del merge impiden abrir la edición de una tarea del personal.
       expect(
-        find.text(
-          'La tarea completa debe quedar fuera del horario escolar (09:00–15:00).',
-        ),
-        findsOneWidget,
+        find.byTooltip('Modificar la tarea Preparar la mochila'),
+        findsNothing,
       );
+      final blocked = (await repo.agenda('pablo', DateTime.now())).first;
+      expect(repo.canModifyTask(blocked), false);
       expect(repo.saveTaskCalls, 0);
 
-      // Incluso quitando la hora fija, el repositorio impide modificar tareas del personal.
-      await tester.tap(find.text('Sin hora fija'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Guardar cambios'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('creada por el personal del centro'),
-        findsOneWidget,
-      );
-
-      // Volver a la agenda del alumno y abrir una tarea del tutor.
-      await tester.tap(find.text('Cancelar'));
-      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Página siguiente'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Modificar la tarea Leer mi cuento'));

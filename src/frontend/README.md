@@ -84,7 +84,7 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 | Alumnos del tutor | `FamilyStudentsScreen` |
 | Tareas del alumno para personal / tutor | `AgendaScreen` con gestión autorizada |
 | Crear / modificar tarea | `TaskEditorScreen` |
-| Crear / modificar paso | `StepEditorScreen` |
+| Crear / modificar paso | `TaskStepsScreen` |
 | Gestión de usuarios | `AdminScreen` |
 | Crear / modificar usuario | `UserEditorScreen` |
 | Crear / modificar aula | `ClassEditorScreen` |
@@ -95,7 +95,7 @@ El teclado visual representa los dígitos `0–9` mediante símbolos estables; e
 
 Personal: tareas dentro de **09:00–15:00**. Familias y alumnado: fuera de ese intervalo o sin hora fija. Se valida la duración completa también en el servidor y se conserva la regla original de horario escolar en fines de semana.
 
-La selección de varios días crea una tarea independiente por fecha de la semana. Si una petición falla, se indican los días ya guardados y el reintento omite esas fechas. Los datos y los pasos de cada tarea se guardan en una transacción. Sustituir instrucciones reinicia su progreso anterior.
+La selección de varios días crea una tarea independiente por fecha de la semana. Si una petición falla, se indican los días ya guardados y el reintento omite esas fechas. La edición de los datos básicos conserva los pasos. Las escrituras de pasos se realizan por sus propias rutas y se confirman de forma independiente.
 
 En el frontend, solo administración añade alumnos a un aula. El personal consulta y gestiona los ya matriculados, incluida su retirada del aula. Se mantienen las rutas `/classes/{class_name}/students/{student_username}` y el backend sin cambios. Solo administración concede permisos de modificar perfiles o crear tareas.
 
@@ -104,23 +104,23 @@ En el frontend, solo administración añade alumnos a un aula. El personal consu
 | Función | Ruta |
 | --- | --- |
 | Perfil propio | `GET /users/me` |
-| Directorio visual | `GET /auth/student-directory` |
-| Foto del directorio | `GET /auth/student-directory/{student_username}/avatar` |
+| Directorio visual | `GET /classes` y `GET /classes/{class_name}` |
+| Foto del directorio | `GET /users/student/{username}/avatar-image` |
 | Agenda propia | `GET /student-tasks/me?task_date=AAAA-MM-DD` |
 | Agenda de alumno asociado | `GET /student-tasks/students/{student_username}?task_date=AAAA-MM-DD` |
 | Editar tarea propia | `PUT /student-tasks/me/{task_id}?task_date=FECHA_ORIGINAL` |
 | Editar tarea individual asociada | `PUT /student-tasks/students/{student_username}/{task_id}?task_date=FECHA_ORIGINAL` |
-| Progreso propio | `PATCH /student-tasks/me/{task_id}/progress?task_date=AAAA-MM-DD` |
+| Progreso propio (contrato opcional, ausente en esta rama) | `PATCH /student-tasks/me/{task_id}/progress?task_date=AAAA-MM-DD` |
 | Retirar personal | `DELETE /classes/{class_name}/staff/{staff_username}` |
 | Matrículas de administración y personal | `POST` / `DELETE /classes/{class_name}/students/{student_username}` |
 
-Creación y edición de tareas aceptan `steps` y `task_image`. Las imágenes se codifican en base64: PNG, JPEG o WebP de hasta 5 MB por imagen. Cada paso contiene `step_title`, `step_description`, `step_duration`, `step_required` y `step_image`; el array determina el orden. El alumno no puede terminar con pasos obligatorios pendientes.
+El contrato actual de creación de tareas acepta título, fecha, duración, hora opcional para alumno/tutor y alternativa opcional; el personal debe indicar hora escolar. No acepta `steps` ni `task_image`. La edición de tareas individuales usa `PUT /student-tasks/me/{task_id}` para el alumno y `PUT /student-tasks/students/{student_username}/{task_id}` para tutores y personal, con la fecha original en `task_date`. La agenda muestra los controles de edición según autoría, perfil y horario: los alumnos necesitan `stud_access_task_mod`, los tutores no editan tareas del personal ni de aula y el personal puede gestionar sus tareas individuales y las de sus aulas. El servidor confirma las relaciones y los permisos. Todos los perfiles utilizan `TaskEditorScreen`; las instrucciones se editan mediante el CRUD de pasos. Las de aula usan su ruta de edición existente. La gestión de pasos se realiza por las rutas independientes descritas más abajo.
 
 El cliente reconoce las ampliaciones mediante OpenAPI y avisa al conectarse a un servidor anterior. El token Bearer permanece en memoria y se elimina al salir o caducar. Cambiar usuario o contraseña revoca la sesión. Se corrigieron además la validación de PNG y la referencia incorrecta a los campos de accesibilidad en creación/edición de usuarios.
 
 ## Sin conexión
 
-Durante una sesión de alumno se pueden consultar agendas ya cargadas y confirmar pasos y tareas sin conexión. La caché y la cola se guardan localmente, separadas por servidor y usuario. El aviso de sincronización identifica los cambios pendientes. Se reintenta cada 15 segundos, al consultar la agenda y al pulsar **Sincronizar**. Las confirmaciones son idempotentes.
+Durante una sesión de alumno se pueden consultar agendas ya cargadas. La cola de confirmación de pasos y tareas solo se habilita si el servidor anuncia el contrato opcional de progreso; esta rama no lo expone. La caché y la cola se guardan localmente, separadas por servidor y usuario. El aviso de sincronización identifica los cambios pendientes. Se reintenta cada 15 segundos, al consultar la agenda y al pulsar **Sincronizar**. Las confirmaciones son idempotentes.
 
 La planificación nueva requiere conexión. Los errores de permisos no se sustituyen por caché. Si una instrucción cambia mientras hay confirmaciones pendientes, se conserva la cola y se muestra el error para revisión; no se descarta progreso automáticamente. No se cierra voluntariamente la sesión con cambios pendientes de enviar.
 
@@ -225,7 +225,45 @@ Sin filtros adicionales se envía únicamente la fecha. Una respuesta vacía mue
 
 La agenda propia del alumno sigue usando `GET /student-tasks/me?task_date=...`: su filtro de estado es local, ya que esa ruta no admite los filtros de la consulta de acompañantes. La demostración aplica los mismos filtros a sus datos ficticios.
 
-Los apoyos predeterminados son iconos Material y fotos subidas, no pictogramas ARASAAC. Se pueden adjuntar los materiales específicos del centro a tareas y pasos con su atribución y permisos. La voz depende de las voces españolas del dispositivo; no sustituye una grabación familiar. Queda pendiente la validación con TalkBack, ayudas motrices y alumnado real.
+### Pasos de tareas: consulta, alta, edición, borrado y orden
+
+Al entrar en una tarea se muestra directamente el primer paso, con su título, descripción y el contador «Paso 1 de N». El botón **Siguiente paso** avanza de uno en uno y **Paso anterior** permite volver. La lista completa solo se abre con **Ver los pasos**; no aparece al entrar. Selección y gestión reutilizan `TaskStepsScreen`, conservando los controles y el aspecto de cada recorrido. Una tarea con un único paso también muestra su título y descripción. Al llegar al último paso se ofrece completar la tarea únicamente cuando el servidor permite guardar progreso; en caso contrario se permite volver a las tareas sin cambiar su estado.
+
+El contrato actual de pasos almacena `step_description` y no acepta un título independiente. Si los datos traen `step_title` se muestra; en las respuestas actuales se presenta el título automático «Paso N». No se envían campos extra ni se guardan títulos solo en el navegador.
+
+La creación usa dos etapas dentro de `TaskEditorScreen`: primero los datos de la tarea y después sus pasos opcionales mediante **Siguiente: pasos**. En la segunda etapa se edita un paso cada vez; las flechas permiten recorrerlos, **Añadir paso** prepara otro y **Quitar este paso** lo retira del borrador. Así la pantalla no crece al añadir pasos y ambas etapas caben sin desplazamiento en las dos orientaciones de la tablet. **Volver a los datos** y el botón de volver de la cabecera conservan el borrador completo. También se puede elegir **Crear sin pasos** desde los datos o dejar vacío el único paso de la segunda etapa. Avanzar, retroceder y cancelar no envía escrituras al servidor.
+
+**Guardar tarea** crea la tarea y después envía las descripciones en orden mediante las rutas de pasos individuales o de aula, sin incluir `steps` en el POST de la tarea. Está disponible para alumnos autorizados, tutores y personal, según los endpoints anunciados por el servidor. Si falla un paso, el formulario conserva lo escrito y permite continuar: primero consulta los pasos existentes y después guarda solo los pendientes. La tarea no se vuelve a crear. Si no se puede confirmar la respuesta de creación de la tarea, se pide revisar la agenda antes de volver a crearla.
+
+Para gestionar una tarea existente, abre **Pasos de la tarea** desde el detalle o desde la lista de tareas del aula. **Añadir paso** guarda una descripción; **Editar paso** permite cambiar la descripción y la posición (desde 1 en la interfaz, desde 0 en la API); **Eliminar paso** pide confirmación; las flechas **Subir/Bajar** actualizan el orden cuando el perfil tiene permiso. Al volver al detalle se recargan las instrucciones.
+
+La lista completa procede de `steps` en las consultas existentes: `GET /student-tasks/me?task_date=...` para alumnos, `GET /student-tasks/students/{student_username}?task_date=...` para acompañantes y `GET /classes/{class_name}/tasks` desde el aula. Las tareas de clase también se leen desde la agenda cuando la consulta un alumno o tutor. Se conserva el orden recibido y se muestra el estado `step_finished`. `steps: []` significa que todavía no hay pasos; la ausencia de `steps` en un servidor antiguo se informa como consulta no disponible.
+
+| Operación | Individual | Aula |
+| --- | --- | --- |
+| Añadir | `POST /student-tasks/{task_id}/steps` | `POST /classes/{class_name}/tasks/{task_id}/steps` |
+| Editar descripción/índice | `PUT /student-tasks/{task_id}/steps/{step_id}` | `PUT /classes/{class_name}/tasks/{task_id}/steps/{step_id}` |
+| Eliminar | `DELETE /student-tasks/{task_id}/steps/{step_id}` | `DELETE /classes/{class_name}/tasks/{task_id}/steps/{step_id}` |
+| Reordenar | `PUT /student-tasks/{task_id}/steps/order` | `PUT /classes/{class_name}/tasks/{task_id}/steps/order` |
+
+La edición envía solo los campos cambiados (`step_description` y/o `step_index`), sin `step_finished` ni campos extra. Conserva el identificador y el estado; el servidor desplaza los pasos intermedios y acota la posición al final de la lista cuando sea necesario. No se sustituye un paso por una nueva alta.
+
+El alta envía únicamente `{"step_description":"Descripción"}`, recortada y no vacía. El borrado no lleva cuerpo ni parámetros. La reordenación envía `{"step_ids":[9,7,8]}` con todos los identificadores una sola vez. Se validan las respuestas y se vuelve a consultar el servidor después de cada operación para recoger el orden y los índices normalizados. El nombre del aula se obtiene del sobre de la consulta de tareas y se codifica al construir las rutas; no necesita un alumno de referencia.
+
+| Perfil | Añadir/eliminar | Editar/mover |
+| --- | --- | --- |
+| Alumno | Tarea individual propia, con `stud_access_task_mod = true` | Sí, en su tarea propia, mediante `PUT .../steps/{step_id}` |
+| Tutor familiar | Tarea individual propia, alumno asociado y horario completamente fuera de 09:00–15:00 (o sin hora) | Sí, con los mismos requisitos, mediante `PUT .../steps/{step_id}` |
+| Personal del centro | Tarea individual propia con relación vigente con un alumno asignado, o tarea de su aula aunque sea de otro docente; horario completamente dentro de 09:00–15:00 | Solo si también creó la tarea |
+| Administrador | No | No |
+
+El servidor valida las asociaciones y el tipo `Generic_Task`. Los errores se muestran sin simular éxito y los conflictos provocan una nueva lectura. Las escrituras se habilitan según OpenAPI. Una carga fallida oculta los controles de escritura y permite reintentar solo la consulta. La demostración reproduce altas, edición de descripción/índice, borrados, orden, permisos y reindexado en memoria. La navegación «Ver los pasos» del alumno sigue mostrando una lista para seleccionar el paso sin cambiar su contenido; la gestión está en «Pasos de la tarea». El detalle recarga al cerrar la gestión y ajusta el paso actual si se han eliminado o reordenado pasos.
+
+El formulario conserva el texto tras un error y bloquea envíos dobles y la salida mientras guarda. No hay reintentos automáticos ni cola offline para las escrituras de pasos. Si se pierde la respuesta de un alta, se advierte de la posible duplicación y se consulta de nuevo al cerrar el formulario. La caché de pasos se invalida antes de una escritura para no conservar una lista antigua como completa.
+
+**Pendiente de contrato:** los routers actuales no exponen cambio de `step_finished` ni el endpoint de finalización de tareas; esas acciones no se simulan en modo real. La descripción y el índice sí tienen endpoints y están integrados. Imágenes, audio y vídeo de los pasos tampoco tienen contrato de edición.
+
+Los apoyos predeterminados son iconos Material y fotos subidas, no pictogramas ARASAAC. La edición de imágenes, audio o vídeo de los pasos queda pendiente del contrato de backend. La voz depende de las voces españolas del dispositivo; no sustituye una grabación familiar. Queda pendiente la validación con TalkBack, ayudas motrices y alumnado real.
 
 Comedor, menús, visitas, rutinas, notificaciones y chat corresponden a funcionalidades futuras y no tienen pantallas en este flujo. No se han añadido a esta entrega.
 

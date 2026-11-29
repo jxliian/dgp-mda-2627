@@ -125,8 +125,10 @@ class TaskStep {
     this.required = true,
     this.image,
     this.imageUrl,
+    this.genericTaskId,
   });
   final int id;
+  final int? genericTaskId;
   final String title;
   final String description;
   final int index;
@@ -137,6 +139,7 @@ class TaskStep {
   final String? imageUrl;
   factory TaskStep.fromJson(Json json) => TaskStep(
     id: json['step_id'] as int,
+    genericTaskId: json['generic_task_id_fk'] as int?,
     title:
         json['step_title'] as String? ??
         'Paso ${(json['step_index'] as int? ?? 0) + 1}',
@@ -144,7 +147,7 @@ class TaskStep {
     index: json['step_index'] as int? ?? 0,
     duration: json['step_duration'] as int? ?? 1,
     finished: json['step_finished'] == true,
-    required: json['step_required'] != false,
+    required: json['step_required'] == true,
     imageUrl: json['image_url'] as String?,
     image: json['step_image'] == null
         ? null
@@ -152,6 +155,7 @@ class TaskStep {
   );
   TaskStep complete(bool value) => TaskStep(
     id: id,
+    genericTaskId: genericTaskId,
     title: title,
     description: description,
     index: index,
@@ -163,6 +167,7 @@ class TaskStep {
   );
   TaskStep atIndex(int value) => TaskStep(
     id: id,
+    genericTaskId: genericTaskId,
     title: title,
     description: description,
     index: value,
@@ -174,6 +179,7 @@ class TaskStep {
   );
   Json toJson() => {
     'step_id': id,
+    if (genericTaskId != null) 'generic_task_id_fk': genericTaskId,
     'step_title': title,
     'step_description': description,
     'step_index': index,
@@ -221,6 +227,7 @@ class AgendaTask {
     this.alternativeId,
     this.className,
     this.steps = const [],
+    this.stepsLoaded = true,
     this.image,
     this.imageUrl,
   });
@@ -236,6 +243,7 @@ class AgendaTask {
   final int? alternativeId;
   final String? className;
   final List<TaskStep> steps;
+  final bool stepsLoaded;
   final Uint8List? image;
   final String? imageUrl;
   String get dateKey => isoDate(date);
@@ -261,6 +269,7 @@ class AgendaTask {
     alternativeId: json['alt_task_id_fk'] as int?,
     className:
         json['class_name_fk'] as String? ?? json['class_name'] as String?,
+    stepsLoaded: json['steps'] is List,
     steps: (json['steps'] as List? ?? [])
         .map((e) => TaskStep.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList(),
@@ -282,6 +291,7 @@ class AgendaTask {
     alternativeId: alternativeId,
     className: className,
     steps: newSteps,
+    stepsLoaded: stepsLoaded,
     image: image,
     imageUrl: imageUrl,
   );
@@ -297,7 +307,7 @@ class AgendaTask {
     'task_finished': finished,
     'alt_task_id_fk': alternativeId,
     'class_name_fk': className,
-    'steps': steps.map((e) => e.toJson()).toList(),
+    if (stepsLoaded) 'steps': steps.map((e) => e.toJson()).toList(),
     if (imageUrl != null) 'image_url': imageUrl,
     if (image != null) 'task_image': base64Encode(image!),
   };

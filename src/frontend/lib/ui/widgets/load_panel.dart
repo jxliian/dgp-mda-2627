@@ -22,7 +22,12 @@ class _LoadPanelState<T> extends State<LoadPanel<T>> {
     peticion = widget.load();
   }
 
-  void reintentar() => setState(() => peticion = widget.load());
+  void reintentar() {
+    final nuevaPeticion = widget.load();
+    setState(() {
+      peticion = nuevaPeticion;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(

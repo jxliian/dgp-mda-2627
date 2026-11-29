@@ -35,7 +35,6 @@ class _AgendaScreenState extends State<AgendaScreen> {
   String? aula;
   bool aulaPedida = false;
 
-
   AgendaFilters get filtros => AgendaFilters(
     finished: switch (filtro) {
       'Pendientes' => false,
@@ -87,11 +86,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
   Future<void> abrirTarea(AgendaTask tarea, List<AgendaTask> delDia) async {
     await openPage<bool>(
       context,
-      TaskDetailScreen(
-        student: widget.student,
-        task: tarea,
-        dayTasks: delDia,
-      ),
+      TaskDetailScreen(student: widget.student, task: tarea, dayTasks: delDia),
     );
     if (mounted) _recargar();
   }
@@ -143,20 +138,21 @@ class _AgendaScreenState extends State<AgendaScreen> {
             tarea.creatorRole != UserRole.staff &&
             scheduleError(UserRole.parent, tarea.startHour, tarea.duration) ==
                 null,
-      UserRole.staff => tarea.className != null ||
-          (tarea.creator == usuario.username &&
-              scheduleError(UserRole.staff, tarea.startHour, tarea.duration) ==
-                  null),
+      UserRole.staff =>
+        tarea.className != null ||
+            (tarea.creator == usuario.username &&
+                scheduleError(
+                      UserRole.staff,
+                      tarea.startHour,
+                      tarea.duration,
+                    ) ==
+                    null),
       UserRole.student =>
         esSuPropiaAgenda &&
             tarea.className == null &&
             tarea.creator == usuario.username &&
             ajustes.flag('task_mod') &&
-            scheduleError(
-                  UserRole.student,
-                  tarea.startHour,
-                  tarea.duration,
-                ) ==
+            scheduleError(UserRole.student, tarea.startHour, tarea.duration) ==
                 null,
       UserRole.admin => false,
     };
@@ -186,10 +182,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
           // Los filtros son una herramienta de quien acompaña al alumno; en
           // su propia agenda solo añaden ruido. El aula ya está en el
           // subtítulo y el día se elige desde la barra de arriba.
-          if (!esSuPropiaAgenda) ...[
-            _filtrosDeEstado(),
-            _filtrosDeOrigen(),
-          ],
+          if (!esSuPropiaAgenda) ...[_filtrosDeEstado(), _filtrosDeOrigen()],
           if (aviso != null) Notice(aviso!),
           const SizedBox(height: 12),
           if (state.repository.canReadAgenda)
@@ -354,21 +347,25 @@ class _AgendaScreenState extends State<AgendaScreen> {
         tooltip: 'Modificar la tarea ${tarea.title}',
         onPressed: () => modificarTarea(tarea),
         icon: const Icon(Icons.edit_outlined, size: 30),
-        style: IconButton.styleFrom(
-          minimumSize: const Size(72, 72),
-          padding: const EdgeInsets.all(18),
-          backgroundColor: oscuro ? esquema.surface : Paleta.blanco,
-          foregroundColor: esquema.onSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(Medidas.radioControl),
-          ),
-        ).copyWith(
-          side: WidgetStateProperty.resolveWith(
-            (estados) => estados.contains(WidgetState.focused)
-                ? BorderSide(color: tema.focusColor, width: Medidas.anilloFoco)
-                : BorderSide(color: bordeBase, width: Medidas.trazoGrueso),
-          ),
-        ),
+        style:
+            IconButton.styleFrom(
+              minimumSize: const Size(72, 72),
+              padding: const EdgeInsets.all(18),
+              backgroundColor: oscuro ? esquema.surface : Paleta.blanco,
+              foregroundColor: esquema.onSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Medidas.radioControl),
+              ),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith(
+                (estados) => estados.contains(WidgetState.focused)
+                    ? BorderSide(
+                        color: tema.focusColor,
+                        width: Medidas.anilloFoco,
+                      )
+                    : BorderSide(color: bordeBase, width: Medidas.trazoGrueso),
+              ),
+            ),
       ),
     );
   }
