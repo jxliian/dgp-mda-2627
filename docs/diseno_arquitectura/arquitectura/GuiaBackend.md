@@ -346,9 +346,9 @@ La operación inserta los datos comunes en `Tasks` (sin estado de finalización)
 
 `CreacionTablas.sqlscript` contiene las instrucciones para crear las tablas y no las elimina. Para reiniciar el esquema se ejecuta primero `EliminacionTablas.sqlscript` y después `CreacionTablas.sqlscript`.
 
-El script `scripts/levantar_backend.sh` levanta PostgreSQL y llama a `scripts/datos_de_prueba.py`. Si no encuentra la tabla `users`, este último crea el esquema desde `CreacionTablas.sqlscript` y después inserta las cuentas, aulas y tareas de prueba. Si se ejecuta `datos_de_prueba.py --borrar`, elimina las tablas con `EliminacionTablas.sqlscript`, las vuelve a crear con `CreacionTablas.sqlscript` y repuebla los datos de prueba.
+`scripts/levantar_backend.sh` prepara PostgreSQL y ejecuta los scripts SQL de `docs/diseno_arquitectura/modelado_datos`. Si el esquema aún no existe, crea las tablas desde `CreacionTablas.sqlscript` y carga las cuentas, clases y tareas de prueba desde `RellenarTablas.sqlscript`. Con `--borrar`, ejecuta en orden `EliminacionTablas.sqlscript`, `CreacionTablas.sqlscript` y `RellenarTablas.sqlscript`; después inicia el frontend y la API. Esta opción elimina los datos existentes. Las contraseñas de prueba son `1234` y se almacenan con hashes bcrypt incluidos en el script de datos. `scripts/datos_de_prueba.py` ya no forma parte del flujo de inicialización.
 
-Para usar los estados de pausa/reanudación, crear de nuevo la base desde `CreacionTablas.sqlscript`; no se actualizan esquemas anteriores. El lanzador admite `--borrar`, que elimina las tablas existentes, las crea de nuevo y carga datos de prueba.
+Para usar los estados de pausa/reanudación, crear de nuevo la base desde los scripts SQL; no se actualizan esquemas anteriores.
 
 La hora de inicio es opcional para `parent` y `student`; si se omite, la tarea se coloca al final de la agenda. `staff` debe indicar la hora de inicio y su tarea debe quedar dentro del horario escolar. Tanto `parent` como `student` pueden indicar una hora fuera del horario escolar, validándose el intervalo completo.
 

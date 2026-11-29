@@ -5,7 +5,7 @@
 #   ./scripts/levantar_backend.sh --con-web  Además abre el frontend (escritorio
 #                                            Linux si se puede, si no Chrome)
 #   ./scripts/levantar_backend.sh --parar    Detiene la base de datos
-#   ./scripts/levantar_backend.sh --borrar   Recrea el esquema y carga datos de prueba
+#   ./scripts/levantar_backend.sh --borrar   Recrea el esquema, carga datos y abre Flutter
 #
 # El backend es el de la rama main y no se toca: este script solo crea .env,
 # .venv y los datos de prueba, todo ello ignorado por git.
@@ -103,7 +103,7 @@ PY
 
 entorno_completo() {
   [[ -x "$VENV/bin/python" ]] || return 1
-  "$VENV/bin/python" -c 'import dotenv, fastapi, passlib, psycopg2, sqlalchemy, uvicorn' \
+  "$VENV/bin/python" -c 'import bcrypt, dotenv, fastapi, passlib, psycopg2, sqlalchemy, uvicorn; version=tuple(int(part) for part in bcrypt.__version__.split(".")[:2]); assert (4, 0) <= version < (4, 1)' \
     >/dev/null 2>&1
 }
 
@@ -188,17 +188,45 @@ arrancar_base_de_datos() {
 }
 
 preparar_datos() {
-  paso 'Creando esquema y cuentas de prueba'
-  local salida
-  local -a opciones=()
-  if [[ "$BORRAR" == true ]]; then
-    opciones+=(--borrar)
-  fi
-  if ! salida="$("$VENV/bin/python" "$RAIZ/scripts/datos_de_prueba.py" "${opciones[@]}" 2>&1)"; then
-    grep -v 'bcrypt' <<<"$salida" >&2 || true
-    fallo 'No se pudieron crear los datos de prueba. El error está justo encima.'
-  fi
-  grep -v 'bcrypt' <<<"$salida" || true
+  paso 'Preparando esquema y datos de prueba desde los scripts SQL'
+  "$VENV/bin/python" - "$BORRAR" "$RAIZ/docs/diseno_arquitectura/modelado_datos" <<'PY'
+import os
+import sys
+from pathlib import Path
+import psycopg2
+
+borrar = sys.argv[1] == "true"
+directorio = Path(sys.argv[2])
+conexion = psycopg2.connect(
+    host=os.environ.get("DB_HOST", "localhost"),
+    port=int(os.environ.get("DB_PORT", "5432")),
+    user=os.environ["DB_USER"],
+    password=os.environ["DB_PASSWORD"],
+    dbname=os.environ["DB_NAME"],
+)
+try:
+    with conexion:
+        with conexion.cursor() as cursor:
+            cursor.execute("SELECT to_regclass('public.users')")
+            esquema_existe = cursor.fetchone()[0] is not None
+            if borrar:
+                print("Eliminando tablas con EliminacionTablas.sqlscript")
+                cursor.execute((directorio / "EliminacionTablas.sqlscript").read_text(encoding="utf-8"))
+                esquema_existe = False
+            if not esquema_existe:
+                print("Creando tablas con CreacionTablas.sqlscript")
+                creacion = (directorio / "CreacionTablas.sqlscript").read_text(encoding="utf-8")
+                cursor.execute(creacion.replace("COMMIT;", ""))
+            cursor.execute("SELECT COUNT(*) FROM users")
+            hay_cuentas = cursor.fetchone()[0] > 0
+            if borrar or not hay_cuentas:
+                print("Cargando datos con RellenarTablas.sqlscript")
+                cursor.execute((directorio / "RellenarTablas.sqlscript").read_text(encoding="utf-8"))
+            else:
+                print("La base ya tiene cuentas; no se ha cambiado nada.")
+finally:
+    conexion.close()
+PY
 }
 
 arrancar_api() {
@@ -252,7 +280,7 @@ main() {
   for argumento in "$@"; do
     case "$argumento" in
       --parar) parar ;;
-      --borrar) BORRAR=true ;;
+      --borrar) BORRAR=true; CON_WEB=true ;;
       --con-web) CON_WEB=true ;;
       *) fallo "Opción no reconocida: $argumento. Usa --borrar, --con-web o --parar." ;;
     esac

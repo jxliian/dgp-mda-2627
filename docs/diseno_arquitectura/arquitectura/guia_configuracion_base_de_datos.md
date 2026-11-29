@@ -96,6 +96,7 @@ Añadimos las dependencias necesarias para la seguridad y la autenticación:
 
 ```bash
 uv add "passlib[bcrypt]" pyjwt
+uv add "bcrypt>=4.0.1,<4.1"
 ```
 
 - **Passlib:** permite gestionar el hashing de contraseñas.

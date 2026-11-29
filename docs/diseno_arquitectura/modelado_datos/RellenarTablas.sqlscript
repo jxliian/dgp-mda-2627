@@ -1,0 +1,75 @@
+-- Datos locales de prueba. Contraseña de todas las cuentas: 1234.
+-- Los hashes bcrypt son independientes y se generaron para esta contraseña.
+
+INSERT INTO Avatar (avatar_alt, avatar_bin)
+SELECT
+    'Foto de perfil predeterminada de ' || account.username,
+    convert_to($avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Foto de perfil predeterminada">
+<rect width="128" height="128" rx="64" fill="#e5e7eb"/>
+<circle cx="64" cy="45" r="23" fill="#9ca3af"/>
+<path d="M22 113c4-25 19-38 42-38s38 13 42 38" fill="#9ca3af"/>
+</svg>
+$avatar$, 'UTF8')
+FROM (VALUES ('admin'), ('lucia'), ('familia'), ('pablo'), ('ana')) AS account(username);
+
+INSERT INTO users (username, full_name, password, token, avatar_id_fk)
+SELECT account.username, account.full_name, account.password, NULL, avatar.avatar_id
+FROM (VALUES
+    ('admin', 'Administración de prueba', '$2b$12$RQPh2YPK8lNuqDDOGOmsA.kXcu78OQZmTn95W.cQccczmaSV747ua'),
+    ('lucia', 'Lucía Martín', '$2b$12$Tzor2k/YIdwtrF3JLsefq.Ocwl/NxRKrkXFwOkdUl7rUnT04ipvIy'),
+    ('familia', 'Elena García', '$2b$12$uhJd4wxv3sDj7hpfhpzpeuKN7/nLEnx4yj1EevuIJpq5Y5ZOwJ1GS'),
+    ('pablo', 'Pablo García', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('ana', 'Ana García', '$2b$12$Gw3NF.DENYx0dOmqkzbKve2YSqtUAMpN3.dcUjyeJrzEQfIw60TMO')
+) AS account(username, full_name, password)
+JOIN Avatar AS avatar
+  ON avatar.avatar_alt = 'Foto de perfil predeterminada de ' || account.username;
+
+INSERT INTO Admn (admn_usr) VALUES ('admin');
+INSERT INTO Staff (staff_usr) VALUES ('lucia');
+INSERT INTO Parents (par_usr) VALUES ('familia');
+
+INSERT INTO Student (
+    stud_usr, stud_access_main_col, stud_access_sec_col,
+    stud_access_ntasks_visible, stud_access_pictograms, stud_access_contrast,
+    stud_access_fontsize, stud_access_filters, stud_access_ndays_visible,
+    stud_access_prof_mod, stud_access_timebar, stud_access_talkback,
+    stud_access_profile_mod, stud_access_task_mod, stud_access_img_pwd
+) VALUES
+    ('pablo', '#fbf9f5', '#1b4332', 2, FALSE, FALSE, 20, FALSE, 7, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE),
+    ('ana',   '#fbf9f5', '#1b4332', 2, FALSE, FALSE, 20, FALSE, 7, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE);
+
+INSERT INTO Class (class_name) VALUES
+    ('Aula de la autonomía'),
+    ('Taller de reprografía');
+
+INSERT INTO class_staff (class_name_fk, staff_usr_fk) VALUES
+    ('Aula de la autonomía', 'lucia'),
+    ('Taller de reprografía', 'lucia');
+
+INSERT INTO class_stud (class_name_fk, stud_usr_fk) VALUES
+    ('Aula de la autonomía', 'pablo'),
+    ('Aula de la autonomía', 'ana');
+
+INSERT INTO par_stud (par_usr_fk, stud_usr_fk) VALUES
+    ('familia', 'pablo'),
+    ('familia', 'ana');
+
+INSERT INTO Tasks (task_title, task_start_hour, task_duration, task_creator, alt_task_id_fk) VALUES
+    ('Preparar la mochila', TIME '09:00', 15, 'lucia', NULL),
+    ('Regar las plantas', TIME '10:30', 20, 'lucia', NULL);
+
+INSERT INTO Generic_Task (task_id_fk)
+SELECT task_id FROM Tasks WHERE task_title IN ('Preparar la mochila', 'Regar las plantas');
+
+INSERT INTO class_task (class_name_fk, task_id_fk, task_date)
+SELECT 'Aula de la autonomía', task_id, CURRENT_DATE
+FROM Tasks WHERE task_title IN ('Preparar la mochila', 'Regar las plantas');
+
+INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk)
+SELECT student.stud_usr_fk, task.task_id,
+       CASE task.task_title WHEN 'Preparar la mochila' THEN 0 ELSE 1 END,
+       CURRENT_DATE, 'Aula de la autonomía'
+FROM (VALUES ('pablo'), ('ana')) AS student(stud_usr_fk)
+CROSS JOIN Tasks AS task
+WHERE task.task_title IN ('Preparar la mochila', 'Regar las plantas');
