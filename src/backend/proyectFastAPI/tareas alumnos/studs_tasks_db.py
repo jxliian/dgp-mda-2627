@@ -820,7 +820,9 @@ def update_student_task(
                 "SELECT task.task_start_hour, task.task_duration, task.task_creator, "
                 "EXISTS (SELECT 1 FROM Staff staff_member "
                 "WHERE staff_member.staff_usr = task.task_creator) AS created_by_staff, "
-                "assigned.task_index, assigned.class_name_fk, assigned.task_finished "
+                "assigned.task_index, assigned.class_name_fk, assigned.task_finished, "
+                "assigned.task_status, assigned.task_remaining_seconds, "
+                "assigned.task_started_at, assigned.task_scheduled_start_hour "
                 "FROM Tasks task "
                 "JOIN stud_task assigned ON assigned.task_id_fk = task.task_id "
                 "WHERE task.task_id = :task_id AND assigned.stud_usr_fk = :student_username "
@@ -884,16 +886,31 @@ def update_student_task(
         new_task_index = calculate_task_index(
             db, student_username, new_task_date, task_start_hour
         )
-        task_finished = (
-            existing["task_finished"] if new_task_date == original_task_date else False
-        )
+        # El mismo día se conserva lo que el alumno llevaba hecho (terminada, pausa,
+        # tiempo restante). Si cambia de día, la tarea empieza de cero.
+        same_day = new_task_date == original_task_date
+        task_finished = existing["task_finished"] if same_day else False
+        progress = {
+            "task_status": existing["task_status"] if same_day else "pending",
+            "task_remaining_seconds": existing["task_remaining_seconds"] if same_day else None,
+            "task_started_at": existing["task_started_at"] if same_day else None,
+            # La hora reprogramada solo sigue valiendo si no se ha cambiado la hora.
+            "task_scheduled_start_hour": (
+                existing["task_scheduled_start_hour"]
+                if same_day and task_start_hour == existing["task_start_hour"]
+                else None
+            ),
+        }
         db.execute(
             text(
                 "INSERT INTO stud_task "
-                "(stud_usr_fk, task_id_fk, task_index, task_date, task_finished) "
-                "VALUES (:student_username, :task_id, :task_index, :task_date, :task_finished)"
+                "(stud_usr_fk, task_id_fk, task_index, task_date, task_finished, "
+                "task_status, task_remaining_seconds, task_started_at, task_scheduled_start_hour) "
+                "VALUES (:student_username, :task_id, :task_index, :task_date, :task_finished, "
+                ":task_status, :task_remaining_seconds, :task_started_at, :task_scheduled_start_hour)"
             ),
             {
+                **progress,
                 "student_username": student_username,
                 "task_id": task_id,
                 "task_index": new_task_index,
