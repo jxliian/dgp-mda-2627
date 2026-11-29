@@ -146,6 +146,11 @@ class AuthDB:
 
     def create_password_image(self, db: Session, image: bytes) -> dict:
         try:
+            db.execute(text("LOCK TABLE passwords IN EXCLUSIVE MODE"))
+            image_count = db.execute(text("SELECT COUNT(*) FROM passwords")).scalar_one()
+            if image_count >= 10:
+                db.rollback()
+                return error_response(ErrorCode.PASSWORD_IMAGE_LIMIT)
             pwd_id = db.execute(
                 text("INSERT INTO passwords (pwd_bin) VALUES (:image) RETURNING pwd_id"),
                 {"image": image},

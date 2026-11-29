@@ -164,7 +164,7 @@ async def create_password_image(
 
 @router.put("/password-images/{pwd_id}", dependencies=[Depends(require_admin)])
 async def update_password_image(
-    pwd_id: int = Path(gt=0), file: UploadFile = File(...), db: Session = Depends(get_db)
+    pwd_id: int = Path(ge=0, le=9), file: UploadFile = File(...), db: Session = Depends(get_db)
 ) -> dict:
     """Reemplaza el binario de una imagen activa; requiere administrador."""
     return _password_image_response(
@@ -174,7 +174,7 @@ async def update_password_image(
 
 @router.delete("/password-images/{pwd_id}", dependencies=[Depends(require_admin)])
 def delete_password_image(
-    pwd_id: int = Path(gt=0), db: Session = Depends(get_db)
+    pwd_id: int = Path(ge=0, le=9), db: Session = Depends(get_db)
 ) -> dict:
     """Desactiva una imagen sin borrar su ID histórico; requiere administrador."""
     return _password_image_response(auth_db.deactivate_password_image(db, pwd_id))

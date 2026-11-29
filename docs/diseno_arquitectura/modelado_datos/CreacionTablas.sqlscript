@@ -54,9 +54,11 @@ CREATE TABLE Student (
 -- Catálogo de imágenes usado por la contraseña gráfica del alumnado.
 -- La baja es lógica para que una credencial ya elegida siga siendo válida.
 CREATE TABLE passwords (
-    pwd_id SMALLINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    pwd_id SMALLINT GENERATED ALWAYS AS IDENTITY
+        (START WITH 0 INCREMENT BY 1 MINVALUE 0 MAXVALUE 9) PRIMARY KEY,
     pwd_bin BYTEA NOT NULL,
-    pwd_active BOOLEAN NOT NULL DEFAULT TRUE
+    pwd_active BOOLEAN NOT NULL DEFAULT TRUE,
+    CONSTRAINT ck_passwords_pwd_id_digit CHECK (pwd_id BETWEEN 0 AND 9)
 );
 
 CREATE TABLE Parents (

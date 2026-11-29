@@ -46,7 +46,6 @@ DEFAULT_AVATAR = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 12
 
 MIN_IMAGE_PASSWORD_IMAGES = 4
 MAX_IMAGE_PASSWORD_IMAGES = 8
-IMAGE_PASSWORD_ID_WIDTH = 5
 
 
 class ImagePasswordError(ValueError):
@@ -54,22 +53,16 @@ class ImagePasswordError(ValueError):
 
 
 def canonical_image_password(value: str) -> tuple[str, list[int]]:
-    """Lee IDs decimales concatenados en bloques fijos de cinco dígitos."""
-    if not value.isascii() or not value.isdecimal() or len(value) % IMAGE_PASSWORD_ID_WIDTH:
-        raise ImagePasswordError("La contraseña gráfica debe concatenar IDs de cinco dígitos")
-    image_count = len(value) // IMAGE_PASSWORD_ID_WIDTH
+    """Lee una secuencia de IDs de un dígito, concatenados sin separadores."""
+    if not value.isascii() or not value.isdecimal():
+        raise ImagePasswordError("La contraseña gráfica solo puede contener los IDs 0–9")
+    image_count = len(value)
     if not MIN_IMAGE_PASSWORD_IMAGES <= image_count <= MAX_IMAGE_PASSWORD_IMAGES:
         raise ImagePasswordError("La contraseña gráfica debe contener entre 4 y 8 imágenes")
-    ids = [
-        int(value[offset:offset + IMAGE_PASSWORD_ID_WIDTH])
-        for offset in range(0, len(value), IMAGE_PASSWORD_ID_WIDTH)
-    ]
-    if any(image_id < 1 or image_id > 32767 for image_id in ids):
-        raise ImagePasswordError("Los IDs deben pertenecer al catálogo de imágenes")
+    ids = [int(character) for character in value]
     if len(set(ids)) != len(ids):
         raise ImagePasswordError("No se puede repetir una imagen en la contraseña gráfica")
-    canonical = "".join(f"{image_id:0{IMAGE_PASSWORD_ID_WIDTH}d}" for image_id in ids)
-    return canonical, ids
+    return value, ids
 
 
 def normalize_image_password(db: Session, value: str) -> str:
