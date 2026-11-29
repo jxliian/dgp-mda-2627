@@ -10,7 +10,7 @@
    
     
    
-  **Última ejecución:** 28/11/2026 · **Total:** 299 casos · **Resultado:** 299 correctos y 0 fallos.
+  **Última ejecución:** 29/11/2026 · **Total:** 314 casos · **Resultado:** 314 correctos y 0 fallos.
    
     
    
@@ -36,6 +36,7 @@
 | Pasos de tareas |  Crear, consultar, modificar y eliminar pasos según rol, permisos y horario |  `test_tasks.py` |  
 | Resto del sprint 1 |  Crear y modificar usuarios, tareas propias del alumno, clases, tareas de clase y foto de perfil |  `test_sprint1.py` |  
 | Pausa de tareas |  Guardar tiempo restante, reanudar, reprogramar, detectar solapamientos y avisar al responsable |  `test_task_pause_resume.py` |
+| SCRUM-707 a SCRUM-710 |  Gestionar las imágenes para contraseñas gráficas del alumnado |  `test_password_images.py` |
   
    
    
@@ -64,7 +65,7 @@ uv run --with pytest python -m pytest ../../../tests/integration -v   
       
    
 ```  
-**Última ejecución:** `299 passed, 0 failed`, incluida la comprobación de que el aviso por conflicto al reanudar una tarea se dirige al personal creador o a los tutores según corresponda.
+**Última ejecución:** `314 passed, 0 failed`, incluida la comprobación de que el aviso por conflicto al reanudar una tarea se dirige al personal creador o a los tutores según corresponda.
    
     
    
@@ -193,6 +194,20 @@ uv run --with pytest python -m pytest ../../../tests/integration -v   
    
     
    
+  `test_password_images.py`**: catálogo y contraseñas gráficas (SCRUM-707 a SCRUM-710, 11 casos)**
+
+| **Prueba** | **Qué comprueba** | **Resultado esperado** |
+| --- | --- | --- |
+| `test_admin_subir_png_jpg_y_webp_de_hasta_5mb` | El administrador sube PNG, JPEG y WebP; se admite una imagen de hasta 5 MB y se conserva su binario | HTTP 201 y bytes iguales en `passwords.pwd_bin` |
+| `test_rechaza_archivo_no_imagen_y_archivo_mayor_de_5mb` | Se rechazan archivos inválidos y archivos que superan 5 MB | HTTP 422 y 413; no se guarda ninguna fila |
+| `test_solo_administrador_puede_anadir_modificar_y_eliminar_imagenes` × 3 | Personal, familia y alumno intentan gestionar imágenes | HTTP 403; el administrador sí puede hacerlo |
+| `test_el_catalogo_no_supera_10_imagenes_activas` | Límite de diez imágenes en el catálogo | La undécima alta se rechaza y se mantienen diez imágenes |
+| `test_borrar_desactiva_conserva_imagen_y_no_rompe_login_existente` | La baja es lógica y la contraseña ya asignada sigue funcionando | Binario conservado, `pwd_active = false` y login correcto |
+| `test_solo_se_modifica_imagen_activa_y_el_catalogo_informa_binario_estado_e_id` | La consulta devuelve ID, estado y binario; se reemplazan imágenes activas, no las inactivas | Binario actualizado; modificar una inactiva responde 404 |
+| `test_consultar_catalogo_para_acceso_y_administracion` | El catálogo se consulta para mostrar las imágenes antes del login y en la administración | HTTP 200 con ID, estado y binario de cada imagen |
+
+Las peticiones se hacen con el cliente HTTP de FastAPI. Las comprobaciones de persistencia consultan `passwords` en PostgreSQL; los datos del catálogo se reinician en cada caso.
+
   `test_users.py`**: eliminar y consultar cuentas (HU-02 y HU-03, 23 casos)**  
    
     

@@ -121,7 +121,7 @@ El rol se fija al crear la cuenta y es inmutable. Ni el propio usuario ni un adm
 {"username":"luis","full_name":"Luis Pérez","password":"clave","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false}
 ```
 
-Con contraseña gráfica, el campo `password` recibe los IDs en el orden elegido. El ejemplo usa los IDs 12, 4, 19 y 7; deben existir y estar activos en el catálogo:
+Con contraseña gráfica, el campo `password` recibe los IDs en el orden elegido. El ejemplo usa los IDs 1, 2, 3 y 4; deben existir y estar activos en el catálogo:
 ```json
 {"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":true}
 ```
