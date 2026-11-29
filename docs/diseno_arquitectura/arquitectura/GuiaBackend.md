@@ -368,6 +368,12 @@ La hora de inicio es opcional para `parent` y `student`; si se omite, la tarea s
 {"errorCode":0,"details":"successful","task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_start_hour":"16:30:00","task_duration":20,"task_creator":"ana","task_finished":false,"alt_task_id_fk":3,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
 ```
 
+### `PUT /student-tasks/students/{student_username}/{task_id}?task_date=AAAA-MM-DD` — Modificar una tarea individual asignada
+
+Requiere sesión de tutor o personal asociado al alumno. `task_date` identifica la fecha original. El personal solo puede modificar una tarea creada por su propia cuenta; si intenta modificar una tarea creada por otra cuenta devuelve `STAFF_EDIT_OTHER_TASK_DENIED` (HTTP 403). El tutor no puede modificar tareas creadas por personal (`PARENT_EDIT_STAFF_TASK_DENIED`, HTTP 403). Las tareas de clase deben editarse mediante `PUT /classes/{class_name}/tasks/{task_id}`; si se intenta usar esta ruta individual, el backend responde `TASK_NOT_FOUND`.
+
+El cuerpo reutiliza los campos de creación de tarea y reemplaza sus datos: `task_title`, `task_date` y `task_duration` son obligatorios; `task_start_hour`, `alt_task_id_fk` y `task_pictogram_id` son opcionales. Se aplican las reglas de asociación y horario correspondientes al rol. El backend recalcula el índice de agenda. Si la fecha no cambia, conserva la finalización y el progreso de pausa/reanudación; al moverla a otra fecha, la asignación empieza pendiente y sin progreso anterior. Omitir o enviar como `null` el pictograma lo quita.
+
 ### `POST /student-tasks/me` — Crear una tarea propia
 
 Requiere token de alumno. El JSON acepta título, fecha, duración positiva en minutos y, opcionalmente, hora de inicio, alternativa y `task_pictogram_id`. Si se indica hora, el intervalo completo no puede solaparse con `[09:00, 15:00)`; si no se indica, la tarea se trata como tarea solo de duración y se coloca al final de la agenda, después de las tareas de `staff`. Una tarea con hora antes de las 09:00 queda antes de las tareas de `staff`; una tarea posterior a las 15:00 queda después. El alumno debe tener `stud_access_task_mod = true`; si no, responde `STUDENT_TASK_MODIFICATION_DENIED` (HTTP 403). Se crea una tarea `Generic_Task` con `task_creator` igual al username del alumno y una asignación `stud_task` para ese mismo alumno. Devuelve HTTP 201.
@@ -380,6 +386,22 @@ Requiere token de alumno. El JSON acepta título, fecha, duración positiva en m
 **Respuesta JSON (valores de ejemplo):**
 ```json
 {"errorCode":0,"details":"successful","task_id":42,"task_title":"Dibujar","task_pictogram_id":1345,"task_start_hour":"16:30:00","task_duration":20,"task_creator":"luis","task_finished":false,"alt_task_id_fk":null,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
+```
+
+### `PUT /student-tasks/me/{task_id}?task_date=AAAA-MM-DD` — Modificar una tarea propia
+
+Requiere token de alumno y `stud_access_task_mod = true`. `task_date` identifica la fecha original de la asignación. Solo modifica una tarea individual que figure en la agenda del alumno autenticado y cuyo `Tasks.task_creator` sea su propio username; no permite editar tareas de tutores, personal ni de clase. Si la tarea no está en su agenda devuelve `TASK_NOT_FOUND`; si está asignada pero la creó otra cuenta devuelve `STUDENT_EDIT_OTHER_TASK_DENIED` (HTTP 403). Sin permiso de modificación devuelve `STUDENT_TASK_MODIFICATION_DENIED` (HTTP 403).
+
+El cuerpo reutiliza el de `POST /student-tasks/me`: requiere título, nueva fecha y duración positiva; hora, alternativa y `task_pictogram_id` son opcionales. Se aplican las mismas reglas de horario del alumno y se puede quitar la hora enviando `null` u omitiéndola. La edición recalcula el índice de la tarea en la agenda. Si conserva la misma fecha, mantiene el estado completado y el progreso de pausa/reanudación; si cambia de fecha, pasa a pendiente y reinicia el progreso. El pictograma se reemplaza con el valor recibido, por lo que omitirlo o enviar `null` lo quita. La respuesta contiene la tarea actualizada y su nueva fecha e índice.
+
+**JSON de entrada:**
+```json
+{"task_title":"Dibujar un paisaje","task_date":"2026-11-10","task_start_hour":"18:30:00","task_duration":35,"alt_task_id_fk":null,"task_pictogram_id":1345}
+```
+
+**Respuesta JSON:**
+```json
+{"errorCode":0,"details":"successful","task_id":42,"task_title":"Dibujar un paisaje","task_pictogram_id":1345,"task_start_hour":"18:30:00","task_duration":35,"task_creator":"luis","alt_task_id_fk":null,"task_finished":false,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
 ```
 
 ### `POST /student-tasks/{task_id}/steps` — Añadir un paso a una tarea individual

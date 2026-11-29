@@ -800,25 +800,40 @@ def update_student_task(
     alt_task_id_fk: int | None,
     task_pictogram_id: int | None = None,
 ) -> dict:
-    """Actualiza una tarea individual de un alumno respetando rol, relación y horario."""
-    if creator_role not in {"staff", "parent"}:
+    """Actualiza una tarea individual de un alumno respetando rol, autoría, relación y horario."""
+    if creator_role not in {"staff", "parent", "student"}:
         raise CatalogError(ErrorCode.TASK_CREATOR_REQUIRED)
+    if creator_role == "student" and student_username != creator_username:
+        raise CatalogError(ErrorCode.TASK_NOT_FOUND)
 
     validate_task_schedule(creator_role, task_start_hour, task_duration)
 
-    student_exists = db.execute(
-        text(
-            "SELECT 1 FROM users AS account JOIN Student AS student_profile "
-            "ON student_profile.stud_usr = account.username "
-            "WHERE account.username = :student_username"
-        ),
-        {"student_username": student_username},
-    ).scalar_one_or_none()
-    if student_exists is None:
-        raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
+    if creator_role == "student":
+        task_permission = db.execute(
+            text(
+                "SELECT stud_access_task_mod FROM Student "
+                "WHERE stud_usr = :student_username"
+            ),
+            {"student_username": student_username},
+        ).scalar_one_or_none()
+        if task_permission is None:
+            raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
+        if task_permission is not True:
+            raise CatalogError(ErrorCode.STUDENT_TASK_MODIFICATION_DENIED)
+    else:
+        student_exists = db.execute(
+            text(
+                "SELECT 1 FROM users AS account JOIN Student AS student_profile "
+                "ON student_profile.stud_usr = account.username "
+                "WHERE account.username = :student_username"
+            ),
+            {"student_username": student_username},
+        ).scalar_one_or_none()
+        if student_exists is None:
+            raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
 
-    if not _has_student_relationship(db, creator_role, creator_username, student_username):
-        raise CatalogError(ErrorCode.TASK_STUDENT_NOT_ASSOCIATED)
+        if not _has_student_relationship(db, creator_role, creator_username, student_username):
+            raise CatalogError(ErrorCode.TASK_STUDENT_NOT_ASSOCIATED)
 
     if alt_task_id_fk is not None:
         alt_task_exists = db.execute(
@@ -839,6 +854,17 @@ def update_student_task(
 
     try:
         lock_student_agendas(db, [student_username])
+        if creator_role == "student":
+            task_permission = db.execute(
+                text(
+                    "SELECT stud_access_task_mod FROM Student "
+                    "WHERE stud_usr = :student_username"
+                ),
+                {"student_username": student_username},
+            ).scalar_one_or_none()
+            if task_permission is not True:
+                raise CatalogError(ErrorCode.STUDENT_TASK_MODIFICATION_DENIED)
+
         existing = db.execute(
             text(
                 "SELECT task.task_start_hour, task.task_duration, task.task_creator, "
@@ -866,6 +892,12 @@ def update_student_task(
         if creator_role == "parent" and existing["created_by_staff"]:
             raise CatalogError(ErrorCode.PARENT_EDIT_STAFF_TASK_DENIED)
 
+        if creator_role == "staff" and existing["task_creator"] != creator_username:
+            raise CatalogError(ErrorCode.STAFF_EDIT_OTHER_TASK_DENIED)
+
+        if creator_role == "student" and existing["task_creator"] != creator_username:
+            raise CatalogError(ErrorCode.STUDENT_EDIT_OTHER_TASK_DENIED)
+
         validate_task_schedule(
             creator_role, existing["task_start_hour"], existing["task_duration"]
         )
@@ -888,6 +920,10 @@ def update_student_task(
         )
         if not deleted.rowcount:
             raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+        preserved_finished = (
+            existing["task_finished"] if new_task_date == original_task_date else False
+        )
 
         updated_task = db.execute(
             text(

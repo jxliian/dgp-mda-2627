@@ -126,13 +126,13 @@ void main() {
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
 
-    // Una tarea de un solo paso se abre entera, sin numerar pasos ni listarlos.
+    // Una tarea de un solo paso también muestra su título, descripción y posición.
     await tester.tap(find.text('Preparar la mochila').first);
     await tester.pumpAndSettle();
-    expect(find.text('¿Qué hay que hacer?'), findsOneWidget);
+    expect(find.text('¿Qué hay que hacer?'), findsNothing);
     expect(find.textContaining('Cierra la cremallera'), findsOneWidget);
     expect(find.text('Empezar'), findsNothing);
-    expect(find.textContaining('Paso 1 de'), findsNothing);
+    expect(find.text('Paso 1 de 1'), findsOneWidget);
     expect(find.text('Ver los pasos'), findsNothing);
     expect(find.text('He terminado la tarea'), findsOneWidget);
 
@@ -147,15 +147,15 @@ void main() {
     await tester.tap(find.text('Volver'));
     await tester.pumpAndSettle();
 
-    // El editor maneja título, descripción, fecha, hora y duración.
+    // La creación empieza por los datos y continúa con los pasos opcionales.
     await tester.ensureVisible(find.text('Añadir mi tarea'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Añadir mi tarea'));
     await tester.pumpAndSettle();
     expect(find.text('Crear tarea'), findsOneWidget);
+    expect(find.text('Siguiente: pasos'), findsOneWidget);
     expect(find.text('Añadir paso'), findsNothing);
-    expect(find.text('Pasos de la tarea'), findsNothing);
-    expect(find.text('Descripción de la tarea'), findsOneWidget);
+    expect(find.text('Descripción del paso 1'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
@@ -184,7 +184,7 @@ void main() {
     await tester.tap(find.text('Crear tarea para toda el aula'));
     await tester.pumpAndSettle();
     expect(find.text('Crear tarea'), findsOneWidget);
-    expect(find.text('Añadir paso'), findsNothing);
+    expect(find.text('Siguiente: pasos'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();

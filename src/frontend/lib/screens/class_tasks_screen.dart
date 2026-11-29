@@ -4,6 +4,7 @@ import '../models/domain.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'task_editor_screen.dart';
+import 'task_steps_screen.dart';
 
 /// Tareas de un aula completa: consultar, crear, modificar y eliminar
 /// (SCRUM-321, 336, 337 y 338).
@@ -22,13 +23,15 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
   String? aviso;
   String? error;
 
-  /// Las tareas del aula se guardan a través de un alumno matriculado.
+  /// Crear requiere matrícula; editar y gestionar pasos usan directamente el aula.
   AppUser? get _alumnoDeReferencia => widget.classroom.students.firstOrNull;
 
   Future<void> editar([AgendaTask? tarea]) async {
     final alumno = _alumnoDeReferencia;
-    if (alumno == null) {
-      setState(() => error = 'Matricula al menos un alumno antes de asignar tareas.');
+    if (alumno == null && tarea == null) {
+      setState(
+        () => error = 'Matricula al menos un alumno antes de asignar tareas.',
+      );
       return;
     }
     final guardada = await openPage<bool>(
@@ -78,6 +81,20 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
     }
   }
 
+  Future<void> verPasos(AgendaTask tarea) async {
+    final added = await openPage<bool>(context, TaskStepsScreen(task: tarea));
+    if (mounted) {
+      setState(() {
+        revision++;
+        if (added == true) {
+          aviso = AppScope.of(context).demo
+              ? 'Pasos del aula actualizados en la demostración.'
+              : 'Pasos del aula actualizados en el servidor.';
+        }
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) => PageShell(
     title: 'Tareas de ${widget.classroom.name}',
@@ -116,7 +133,11 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
     icon: taskIcon(tarea.title),
     badges: [
       if (sameDay(tarea.date, DateTime.now()))
-        const StatusBadge('Hoy', tone: BadgeTone.attention, icon: Icons.today_outlined),
+        const StatusBadge(
+          'Hoy',
+          tone: BadgeTone.attention,
+          icon: Icons.today_outlined,
+        ),
       StatusBadge(
         DateFormat('d MMM', 'es').format(tarea.date),
         tone: BadgeTone.main,
@@ -124,10 +145,20 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
       ),
     ],
     onTap: ocupado ? null : () => editar(tarea),
-    trailing: IconAction(
-      icon: Icons.delete_outline,
-      label: 'Eliminar la tarea ${tarea.title}',
-      onPressed: ocupado ? null : () => eliminar(tarea),
+    trailing: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconAction(
+          icon: Icons.format_list_numbered,
+          label: 'Pasos de la tarea ${tarea.title}',
+          onPressed: ocupado ? null : () => verPasos(tarea),
+        ),
+        IconAction(
+          icon: Icons.delete_outline,
+          label: 'Eliminar la tarea ${tarea.title}',
+          onPressed: ocupado ? null : () => eliminar(tarea),
+        ),
+      ],
     ),
   );
 }

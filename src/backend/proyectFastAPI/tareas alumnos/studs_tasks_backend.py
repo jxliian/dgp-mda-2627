@@ -402,6 +402,35 @@ def mark_my_staff_task_notification_read(
     )
 
 
+@router.put("/me/{task_id}")
+def update_my_task(
+    task_id: Annotated[int, Path(gt=0)],
+    task_date: date,
+    payload: CreateTaskRequest,
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Modifica una tarea propia del alumno autenticado reutilizando update_student_task."""
+    if user["role"] != "student":
+        raise_api_error(ErrorCode.TASK_CREATOR_REQUIRED)
+
+    return _run_db_operation(
+        tasks_db.update_student_task,
+        db,
+        "student",
+        user["username"],
+        user["username"],
+        task_id,
+        task_date,
+        payload.task_title,
+        payload.task_date,
+        payload.task_start_hour,
+        payload.task_duration,
+        payload.alt_task_id_fk,
+        payload.task_pictogram_id,
+    )
+
+
 @router.put("/{task_id}/alternative")
 def set_task_alternative(
     task_id: Annotated[int, Path(gt=0)],

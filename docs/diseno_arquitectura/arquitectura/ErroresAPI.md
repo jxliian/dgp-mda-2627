@@ -59,6 +59,8 @@ Las respuestas correctas usan `errorCode: 0` y `details: "successful"`. Los cód
 | 1040 |  La tarea del alumno con hora de inicio no puede solaparse con el horario escolar |  400 |  El intervalo de una tarea de estudiante con hora se solapa con el horario `[09:00, 15:00)`. Las tareas sin hora se permiten y se colocan al final de la agenda. |  
 | 1041 |  Un tutor no puede modificar una tarea creada por el personal del centro |  403 |  El tutor intenta editar una tarea individual cuyo autor es personal del centro. |
 | 1042 |  El catálogo ya contiene el máximo de 10 imágenes de contraseña |  409 |  Se intentó crear una imagen adicional cuando el catálogo ya alcanzó su límite. |
+| 1043 |  El personal solo puede modificar las tareas que él mismo ha asignado |  403 |  El miembro del personal intenta modificar una tarea individual creada por otra cuenta, incluida una tarea de clase mediante la ruta de edición individual. |
+| 1044 |  El alumno solo puede modificar las tareas creadas por él |  403 |  El alumno intenta modificar una tarea de su agenda que fue creada por otra cuenta. |
   
    
 **Errores internos**  

@@ -1493,20 +1493,42 @@ def test_modificar_tarea_con_datos_invalidos_devuelve_mensaje_descriptivo(client
     assert titulo == "Original"
 
 
-def test_el_personal_modifica_solo_tareas_individuales_en_horario_escolar(client):
+def test_el_personal_modifica_solo_tareas_individuales_en_horario_escolar(client, engine):
     individual = create_task(client, "lucia", hora="10:00", titulo="Fichas").json()["task_id"]
     r = update_task(client, "lucia", individual, hora="11:30", duracion=40, titulo="Fichas 2")
     assert r.status_code == 200
     assert r.json()["task_title"] == "Fichas 2"
     assert r.json()["task_start_hour"] == "11:30:00"
 
-    fuera = create_task(client, "madre", hora="17:00", titulo="Casa").json()["task_id"]
-    r_fuera = update_task(client, "lucia", fuera, hora="10:00", duracion=20)
+    # Tarea propia ya almacenada fuera de horario escolar o sin hora: se rechaza por horario.
+    with engine.begin() as conn:
+        fuera_propia = conn.execute(
+            text(
+                "INSERT INTO Tasks (task_title, task_start_hour, task_duration, task_creator) "
+                "VALUES ('Fuera', '17:00:00', 20, 'lucia') RETURNING task_id"
+            )
+        ).scalar_one()
+        sin_hora_propia = conn.execute(
+            text(
+                "INSERT INTO Tasks (task_title, task_start_hour, task_duration, task_creator) "
+                "VALUES ('Sin hora', NULL, 20, 'lucia') RETURNING task_id"
+            )
+        ).scalar_one()
+        for idx, tid in enumerate((fuera_propia, sin_hora_propia), start=10):
+            conn.execute(text("INSERT INTO Generic_Task (task_id_fk) VALUES (:t)"), {"t": tid})
+            conn.execute(
+                text(
+                    "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date) "
+                    "VALUES ('pablo', :t, :idx, :d)"
+                ),
+                {"t": tid, "idx": idx, "d": LUNES},
+            )
+
+    r_fuera = update_task(client, "lucia", fuera_propia, hora="10:00", duracion=20)
     assert r_fuera.status_code == 400
     assert error_code(r_fuera) == 1023
 
-    sin_hora = create_task(client, "madre", hora=None, titulo="Libre").json()["task_id"]
-    r_sin_hora = update_task(client, "lucia", sin_hora, hora="10:00", duracion=20)
+    r_sin_hora = update_task(client, "lucia", sin_hora_propia, hora="10:00", duracion=20)
     assert r_sin_hora.status_code == 400
     assert error_code(r_sin_hora) == 1023
 
@@ -1523,6 +1545,218 @@ def test_el_personal_modifica_solo_tareas_individuales_en_horario_escolar(client
     r_grupal = update_task(client, "lucia", grupal, hora="12:00", duracion=30)
     assert r_grupal.status_code == 404
     assert error_code(r_grupal) == 1021
+
+
+@pytest.mark.parametrize(
+    "hora, duracion",
+    [("09:00", 360), ("10:30", 45), ("14:30", 30)],
+)
+def test_el_personal_modifica_tareas_propias_dentro_del_horario_escolar(client, hora, duracion):
+    tarea = create_task(client, "lucia", hora="10:00", duracion=30, titulo="Lectura").json()["task_id"]
+    r = update_task(client, "lucia", tarea, hora=hora, duracion=duracion, titulo="Lectura guiada")
+    assert r.status_code == 200
+    assert r.json()["task_title"] == "Lectura guiada"
+    assert r.json()["task_duration"] == duracion
+
+
+@pytest.mark.parametrize(
+    "hora, duracion",
+    [("08:30", 31), ("08:59", 30), ("14:30", 31), ("15:00", 10), ("17:00", 30), (None, 20)],
+)
+def test_el_personal_no_modifica_hacia_fuera_del_horario_escolar(client, engine, hora, duracion):
+    tarea = create_task(client, "lucia", hora="10:00", duracion=30, titulo="Taller").json()["task_id"]
+    r = update_task(client, "lucia", tarea, hora=hora, duracion=duracion, titulo="Intento")
+    assert r.status_code == 400
+    assert error_code(r) == 1023
+    assert "09:00" in r.json()["details"] and "15:00" in r.json()["details"]
+    with engine.connect() as conn:
+        titulo = conn.execute(
+            text("SELECT task_title FROM Tasks WHERE task_id = :t"), {"t": tarea}
+        ).scalar_one()
+    assert titulo == "Taller"
+
+
+def test_el_personal_no_puede_modificar_tareas_asignadas_por_otra_persona(client, engine):
+    # Asignamos a pedro a la misma clase 1A para comprobar autoría incluso compartiendo clase.
+    assert client.post("/classes/1A/staff/pedro", headers=as_user("admin")).status_code == 200
+
+    # 1. Tarea individual creada por otro miembro del personal (lucia) -> pedro no puede editarla.
+    tarea_de_lucia = create_task(client, "lucia", hora="10:00", titulo="De Lucía").json()["task_id"]
+    r_otro_staff = update_task(
+        client, "pedro", tarea_de_lucia, hora="11:00", duracion=30, titulo="Editada por Pedro"
+    )
+    assert r_otro_staff.status_code == 403
+    assert error_code(r_otro_staff) == 1043
+    assert "asignado" in r_otro_staff.json()["details"].lower()
+
+    # 2. Tarea creada por la familia -> el personal no puede editarla.
+    tarea_de_madre = create_task(client, "madre", hora="17:00", titulo="De Madre").json()["task_id"]
+    r_madre = update_task(
+        client, "lucia", tarea_de_madre, hora="10:00", duracion=30, titulo="Editada por Lucía"
+    )
+    assert r_madre.status_code == 403
+    assert error_code(r_madre) == 1043
+    assert "asignado" in r_madre.json()["details"].lower()
+
+    # 3. Tarea creada por el propio alumno -> el personal no puede editarla.
+    tarea_de_alumno = client.post(
+        "/student-tasks/me",
+        json={
+            "task_title": "De Pablo",
+            "task_date": LUNES,
+            "task_start_hour": "18:00",
+            "task_duration": 20,
+        },
+        headers=as_user("pablo"),
+    ).json()["task_id"]
+    r_alumno = update_task(
+        client, "lucia", tarea_de_alumno, hora="10:00", duracion=20, titulo="Editada por Lucía"
+    )
+    assert r_alumno.status_code == 403
+    assert error_code(r_alumno) == 1043
+
+    # 4. Tarea grupal creada por otro miembro del personal -> pedro tampoco puede editarla aquí.
+    grupal_de_lucia = client.post(
+        "/classes/1A/tasks",
+        json={
+            "task_title": "Plástica",
+            "task_date": LUNES,
+            "task_start_hour": "11:00",
+            "task_duration": 30,
+        },
+        headers=as_user("lucia"),
+    ).json()["task_id"]
+    r_grupal = update_task(
+        client, "pedro", grupal_de_lucia, hora="12:00", duracion=30, titulo="Editada por Pedro"
+    )
+    assert r_grupal.status_code == 403
+    assert error_code(r_grupal) == 1043
+
+    with engine.connect() as conn:
+        titulos = conn.execute(
+            text("SELECT task_title FROM Tasks WHERE task_id IN (:a, :b, :c, :d) ORDER BY task_id"),
+            {"a": tarea_de_lucia, "b": tarea_de_madre, "c": tarea_de_alumno, "d": grupal_de_lucia},
+        ).scalars().all()
+    assert titulos == ["De Lucía", "De Madre", "De Pablo", "Plástica"]
+
+
+def test_el_alumno_ve_en_su_agenda_los_cambios_hechos_por_el_personal(client, engine):
+    tarea = create_task(
+        client, "lucia", hora="10:00", duracion=25, fecha=LUNES, titulo="Ejercicios de mates"
+    ).json()["task_id"]
+
+    # Al editar en el mismo día, se conserva el estado de finalización del alumno.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE stud_task SET task_finished = TRUE "
+                "WHERE stud_usr_fk = 'pablo' AND task_id_fk = :t AND task_date = :d"
+            ),
+            {"t": tarea, "d": LUNES},
+        )
+
+    r_mismo_dia = update_task(
+        client,
+        "lucia",
+        tarea,
+        fecha_origen=LUNES,
+        fecha_nueva=LUNES,
+        hora="11:15",
+        duracion=40,
+        titulo="Ejercicios de cálculo",
+    )
+    assert r_mismo_dia.status_code == 200
+    assert r_mismo_dia.json()["task_finished"] is True
+
+    agenda_lunes = client.get(
+        "/student-tasks/me",
+        params={"task_date": LUNES},
+        headers=as_user("pablo"),
+    )
+    assert agenda_lunes.status_code == 200
+    assert len(agenda_lunes.json()["tasks"]) == 1
+    assert agenda_lunes.json()["tasks"][0]["task_title"] == "Ejercicios de cálculo"
+    assert agenda_lunes.json()["tasks"][0]["task_start_hour"] == "11:15:00"
+    assert agenda_lunes.json()["tasks"][0]["task_duration"] == 40
+    assert agenda_lunes.json()["tasks"][0]["task_finished"] is True
+
+    # Al mover a otro día, desaparece del día original y queda pendiente en la nueva fecha.
+    r_otro_dia = update_task(
+        client,
+        "lucia",
+        tarea,
+        fecha_origen=LUNES,
+        fecha_nueva="2026-11-17",
+        hora="09:30",
+        duracion=35,
+        titulo="Repaso de cálculo",
+    )
+    assert r_otro_dia.status_code == 200
+    assert r_otro_dia.json()["task_finished"] is False
+
+    agenda_antigua = client.get(
+        "/student-tasks/me",
+        params={"task_date": LUNES},
+        headers=as_user("pablo"),
+    )
+    assert agenda_antigua.status_code == 200
+    assert agenda_antigua.json()["tasks"] == []
+
+    agenda_nueva = client.get(
+        "/student-tasks/me",
+        params={"task_date": "2026-11-17"},
+        headers=as_user("pablo"),
+    )
+    assert agenda_nueva.status_code == 200
+    tareas = agenda_nueva.json()["tasks"]
+    assert len(tareas) == 1
+    assert tareas[0]["task_id"] == tarea
+    assert tareas[0]["task_title"] == "Repaso de cálculo"
+    assert tareas[0]["task_start_hour"] == "09:30:00"
+    assert tareas[0]["task_duration"] == 35
+    assert tareas[0]["task_date"] == "2026-11-17"
+    assert tareas[0]["task_finished"] is False
+
+
+@pytest.mark.parametrize(
+    "cambio",
+    [
+        {"task_title": "   "},
+        {"task_title": "x" * 101},
+        {"task_duration": 0},
+        {"task_duration": -10},
+        {"task_duration": "30"},
+        {"task_date": "no-es-fecha"},
+        {"task_start_hour": "25:00"},
+        {"task_start_hour": "10:00+01:00"},
+        {"campo_inventado": 1},
+    ],
+)
+def test_el_personal_recibe_mensaje_descriptivo_al_enviar_campos_invalidos(client, engine, cambio):
+    tarea = create_task(
+        client, "lucia", hora="10:00", duracion=30, fecha=LUNES, titulo="Original escolar"
+    ).json()["task_id"]
+    body = {
+        "task_title": "Válida",
+        "task_date": LUNES,
+        "task_start_hour": "11:00",
+        "task_duration": 30,
+        **cambio,
+    }
+    r = client.put(
+        f"/student-tasks/students/pablo/{tarea}",
+        params={"task_date": LUNES},
+        json=body,
+        headers=as_user("lucia"),
+    )
+    assert r.status_code == 422
+    assert error_code(r) == 1005
+    assert r.json()["details"]
+    with engine.connect() as conn:
+        titulo = conn.execute(
+            text("SELECT task_title FROM Tasks WHERE task_id = :t"), {"t": tarea}
+        ).scalar_one()
+    assert titulo == "Original escolar"
 
 
 @pytest.mark.parametrize("usuario", ["pedro", "otra_madre"])
@@ -1572,3 +1806,278 @@ def test_modificar_errores_de_validacion_y_existencia(client):
 def test_openapi_anuncia_put_de_tareas_individuales(client):
     schema = client.get("/openapi.json").json()
     assert "put" in schema["paths"]["/student-tasks/students/{student_username}/{task_id}"]
+    assert "put" in schema["paths"]["/student-tasks/me/{task_id}"]
+
+
+# ----------------------------------------------------------- Modificar tareas propias del alumno
+
+def create_my_task(client, usuario="pablo", hora="17:00", duracion=30, fecha=LUNES, titulo="Mi tarea"):
+    body = {"task_title": titulo, "task_date": fecha, "task_duration": duracion}
+    if hora is not None:
+        body["task_start_hour"] = hora
+    return client.post("/student-tasks/me", json=body, headers=as_user(usuario))
+
+
+def update_my_task(
+    client,
+    task_id,
+    usuario="pablo",
+    fecha_origen=LUNES,
+    fecha_nueva=LUNES,
+    hora="18:00",
+    duracion=45,
+    titulo="Mi tarea modificada",
+    alternativa=None,
+):
+    body = {
+        "task_title": titulo,
+        "task_date": fecha_nueva,
+        "task_duration": duracion,
+        "task_start_hour": hora,
+        "alt_task_id_fk": alternativa,
+    }
+    return client.put(
+        f"/student-tasks/me/{task_id}",
+        params={"task_date": fecha_origen},
+        json=body,
+        headers=as_user(usuario),
+    )
+
+
+def test_el_alumno_modifica_su_propia_tarea_y_ve_los_cambios_en_su_agenda(client, engine):
+    tarea = create_my_task(
+        client, usuario="pablo", hora="17:00", duracion=20, fecha=LUNES, titulo="Dibujar"
+    ).json()["task_id"]
+
+    # Al editar el mismo día, se actualiza la información y se conserva task_finished.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE stud_task SET task_finished = TRUE "
+                "WHERE stud_usr_fk = 'pablo' AND task_id_fk = :t AND task_date = :d"
+            ),
+            {"t": tarea, "d": LUNES},
+        )
+
+    r = update_my_task(
+        client,
+        tarea,
+        fecha_origen=LUNES,
+        fecha_nueva=LUNES,
+        hora="18:30",
+        duracion=35,
+        titulo="Dibujar un paisaje",
+    )
+    assert r.status_code == 200
+    datos = r.json()
+    assert datos["task_id"] == tarea
+    assert datos["task_title"] == "Dibujar un paisaje"
+    assert datos["task_start_hour"] == "18:30:00"
+    assert datos["task_duration"] == 35
+    assert datos["task_date"] == LUNES
+    assert datos["task_finished"] is True
+
+    agenda_lunes = client.get(
+        "/student-tasks/me", params={"task_date": LUNES}, headers=as_user("pablo")
+    )
+    assert agenda_lunes.status_code == 200
+    tareas_lunes = agenda_lunes.json()["tasks"]
+    assert len(tareas_lunes) == 1
+    assert tareas_lunes[0]["task_title"] == "Dibujar un paisaje"
+    assert tareas_lunes[0]["task_start_hour"] == "18:30:00"
+    assert tareas_lunes[0]["task_duration"] == 35
+    assert tareas_lunes[0]["task_finished"] is True
+
+    # También puede moverla a otro día o quitarle la hora fija.
+    r_otro_dia = update_my_task(
+        client,
+        tarea,
+        fecha_origen=LUNES,
+        fecha_nueva="2026-11-17",
+        hora=None,
+        duracion=25,
+        titulo="Colorear",
+    )
+    assert r_otro_dia.status_code == 200
+    assert r_otro_dia.json()["task_start_hour"] is None
+    assert r_otro_dia.json()["task_finished"] is False
+
+    assert client.get(
+        "/student-tasks/me", params={"task_date": LUNES}, headers=as_user("pablo")
+    ).json()["tasks"] == []
+
+    agenda_martes = client.get(
+        "/student-tasks/me", params={"task_date": "2026-11-17"}, headers=as_user("pablo")
+    ).json()["tasks"]
+    assert len(agenda_martes) == 1
+    assert agenda_martes[0]["task_id"] == tarea
+    assert agenda_martes[0]["task_title"] == "Colorear"
+    assert agenda_martes[0]["task_start_hour"] is None
+    assert agenda_martes[0]["task_duration"] == 25
+    assert agenda_martes[0]["task_finished"] is False
+
+
+def test_el_alumno_solo_puede_modificar_tareas_creadas_por_el(client, engine):
+    tarea_madre = create_task(client, "madre", hora="17:00", titulo="De madre").json()["task_id"]
+    tarea_staff = create_task(client, "lucia", hora="10:00", titulo="De lucia").json()["task_id"]
+    tarea_clase = client.post(
+        "/classes/1A/tasks",
+        json={
+            "task_title": "De clase",
+            "task_date": LUNES,
+            "task_start_hour": "11:00",
+            "task_duration": 30,
+        },
+        headers=as_user("lucia"),
+    ).json()["task_id"]
+    tarea_otra_alumna = create_my_task(
+        client, usuario="ana", hora="17:30", titulo="De ana"
+    ).json()["task_id"]
+
+    # Tareas en la agenda de pablo creadas por otros roles -> 403 / 1043.
+    for tarea_ajena in (tarea_madre, tarea_staff, tarea_clase):
+        r = update_my_task(client, tarea_ajena, hora="18:00", duracion=30, titulo="Editada")
+        assert r.status_code == 403
+        assert error_code(r) == 1044
+        assert "creadas por él" in r.json()["details"].lower()
+
+    # Tarea creada por otra alumna (no está en la agenda de pablo) -> 404 / 1021.
+    r_otra = update_my_task(client, tarea_otra_alumna, hora="18:00", duracion=30, titulo="Editada")
+    assert r_otra.status_code == 404
+    assert error_code(r_otra) == 1021
+
+    with engine.connect() as conn:
+        titulos = conn.execute(
+            text("SELECT task_title FROM Tasks WHERE task_id IN (:a, :b, :c, :d) ORDER BY task_id"),
+            {"a": tarea_madre, "b": tarea_staff, "c": tarea_clase, "d": tarea_otra_alumna},
+        ).scalars().all()
+    assert titulos == ["De madre", "De lucia", "De clase", "De ana"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"task_date": LUNES, "task_duration": 30},
+        {"task_title": "Sin fecha", "task_duration": 30},
+        {"task_title": "Sin duración", "task_date": LUNES},
+        {"task_title": "   ", "task_date": LUNES, "task_start_hour": "18:00", "task_duration": 30},
+        {"task_title": "x" * 101, "task_date": LUNES, "task_start_hour": "18:00", "task_duration": 30},
+        {"task_title": "Válida", "task_date": LUNES, "task_start_hour": "18:00", "task_duration": 0},
+        {"task_title": "Válida", "task_date": LUNES, "task_start_hour": "18:00", "task_duration": -5},
+        {"task_title": "Válida", "task_date": LUNES, "task_start_hour": "18:00", "task_duration": "30"},
+        {"task_title": "Válida", "task_date": "no-es-fecha", "task_start_hour": "18:00", "task_duration": 30},
+        {"task_title": "Válida", "task_date": LUNES, "task_start_hour": "25:00", "task_duration": 30},
+        {"task_title": "Válida", "task_date": LUNES, "task_start_hour": "18:00+01:00", "task_duration": 30},
+        {"task_title": "Válida", "task_date": LUNES, "task_start_hour": "18:00", "task_duration": 30, "extra": 1},
+    ],
+)
+def test_el_alumno_recibe_error_y_no_guarda_si_faltan_datos_o_son_invalidos(client, engine, payload):
+    tarea = create_my_task(
+        client, usuario="pablo", hora="17:00", duracion=20, fecha=LUNES, titulo="Original alumno"
+    ).json()["task_id"]
+
+    r = client.put(
+        f"/student-tasks/me/{tarea}",
+        params={"task_date": LUNES},
+        json=payload,
+        headers=as_user("pablo"),
+    )
+    assert r.status_code == 422
+    assert error_code(r) == 1005
+    assert r.json()["details"]
+
+    with engine.connect() as conn:
+        fila = conn.execute(
+            text("SELECT task_title, task_start_hour, task_duration FROM Tasks WHERE task_id = :t"),
+            {"t": tarea},
+        ).one()
+    assert (fila[0], str(fila[1]), fila[2]) == ("Original alumno", "17:00:00", 20)
+
+
+@pytest.mark.parametrize(
+    "hora, duracion",
+    [("08:30", 31), ("09:00", 10), ("10:00", 30), ("14:59", 1), ("23:00", 601)],
+)
+def test_el_alumno_no_modifica_su_tarea_hacia_el_horario_escolar(client, engine, hora, duracion):
+    tarea = create_my_task(
+        client, usuario="pablo", hora="17:00", duracion=20, titulo="Tarde"
+    ).json()["task_id"]
+
+    r = update_my_task(client, tarea, hora=hora, duracion=duracion, titulo="Intento escolar")
+    assert r.status_code == 400
+    assert error_code(r) == 1040
+    assert "horario escolar" in r.json()["details"].lower()
+
+    with engine.connect() as conn:
+        titulo = conn.execute(
+            text("SELECT task_title FROM Tasks WHERE task_id = :t"), {"t": tarea}
+        ).scalar_one()
+    assert titulo == "Tarde"
+
+
+def test_el_alumno_sin_permiso_no_puede_modificar_su_tarea(client, engine):
+    tarea = create_my_task(client, usuario="pablo", hora="17:00", titulo="Original").json()["task_id"]
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE Student SET stud_access_task_mod = FALSE WHERE stud_usr = 'pablo'")
+        )
+
+    r = update_my_task(client, tarea, hora="18:00", duracion=30, titulo="Sin permiso")
+    assert r.status_code == 403
+    assert error_code(r) == 1039
+
+    with engine.connect() as conn:
+        titulo = conn.execute(
+            text("SELECT task_title FROM Tasks WHERE task_id = :t"), {"t": tarea}
+        ).scalar_one()
+    assert titulo == "Original"
+
+
+def test_si_no_se_guarda_o_se_cancela_la_edicion_la_tarea_conserva_sus_datos(client):
+    tarea = create_my_task(
+        client, usuario="pablo", hora="17:00", duracion=25, fecha=LUNES, titulo="Lectura tranquila"
+    ).json()["task_id"]
+
+    # Consultar la tarea para editarla y cancelar (sin enviar PUT ni guardar cambios).
+    antes = client.get(
+        "/student-tasks/me", params={"task_date": LUNES}, headers=as_user("pablo")
+    ).json()["tasks"]
+    despues = client.get(
+        "/student-tasks/me", params={"task_date": LUNES}, headers=as_user("pablo")
+    ).json()["tasks"]
+
+    assert antes == despues
+    assert len(despues) == 1
+    assert despues[0]["task_id"] == tarea
+    assert despues[0]["task_title"] == "Lectura tranquila"
+    assert despues[0]["task_start_hour"] == "17:00:00"
+    assert despues[0]["task_duration"] == 25
+    assert despues[0]["task_date"] == LUNES
+
+
+@pytest.mark.parametrize("usuario", ["admin", "lucia", "madre"])
+def test_solo_el_alumno_puede_usar_put_student_tasks_me(client, usuario):
+    tarea = create_my_task(client, usuario="pablo", hora="17:00").json()["task_id"]
+    r = update_my_task(client, tarea, usuario=usuario)
+    assert r.status_code == 403
+    assert error_code(r) == 1017
+
+
+def test_modificar_tarea_propia_requiere_sesion_y_fecha(client):
+    tarea = create_my_task(client, usuario="pablo", hora="17:00").json()["task_id"]
+
+    r_sin_sesion = client.put(
+        f"/student-tasks/me/{tarea}",
+        params={"task_date": LUNES},
+        json={"task_title": "X", "task_date": LUNES, "task_duration": 15},
+    )
+    assert r_sin_sesion.status_code == 401
+    assert error_code(r_sin_sesion) == 1002
+
+    r_sin_fecha = client.put(
+        f"/student-tasks/me/{tarea}",
+        json={"task_title": "X", "task_date": LUNES, "task_duration": 15},
+        headers=as_user("pablo"),
+    )
+    assert r_sin_fecha.status_code == 422
+    assert error_code(r_sin_fecha) == 1005

@@ -47,6 +47,8 @@ class ErrorCode(IntEnum):
     STUDENT_TASK_OUTSIDE_SCHOOL_HOURS = 1040
     PARENT_EDIT_STAFF_TASK_DENIED = 1041
     PASSWORD_IMAGE_LIMIT = 1042
+    STAFF_EDIT_OTHER_TASK_DENIED = 1043
+    STUDENT_EDIT_OTHER_TASK_DENIED = 1044
     USER_LOOKUP_FAILED = 1501
     USER_LIST_FAILED = 1502
     PASSWORD_UPDATE_FAILED = 1503
@@ -98,6 +100,8 @@ ERRORS: dict[ErrorCode, tuple[int, str]] = {
     ErrorCode.STUDENT_TASK_OUTSIDE_SCHOOL_HOURS: (400, "La tarea del alumno con hora de inicio no puede solaparse con el horario escolar"),
     ErrorCode.PARENT_EDIT_STAFF_TASK_DENIED: (403, "Un tutor no puede modificar una tarea creada por el personal del centro"),
     ErrorCode.PASSWORD_IMAGE_LIMIT: (409, "El catálogo ya contiene el máximo de 10 imágenes de contraseña"),
+    ErrorCode.STAFF_EDIT_OTHER_TASK_DENIED: (403, "El personal solo puede modificar las tareas que él mismo ha asignado"),
+    ErrorCode.STUDENT_EDIT_OTHER_TASK_DENIED: (403, "El alumno solo puede modificar las tareas creadas por él"),
     ErrorCode.USER_LOOKUP_FAILED: (500, "No se pudo consultar el usuario"),
     ErrorCode.USER_LIST_FAILED: (500, "No se pudo consultar la lista de usuarios"),
     ErrorCode.PASSWORD_UPDATE_FAILED: (500, "No se pudo actualizar la contraseña"),

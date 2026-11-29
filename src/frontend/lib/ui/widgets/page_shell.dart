@@ -68,10 +68,7 @@ class PageShell extends StatelessWidget {
                   const SyncBanner(),
                 if (fija) barra,
                 Expanded(
-                  child: _Contenido(
-                    header: fija ? null : barra,
-                    child: child,
-                  ),
+                  child: _Contenido(header: fija ? null : barra, child: child),
                 ),
               ],
             );
@@ -111,7 +108,10 @@ class _Barra extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
         border: Border(
-          bottom: BorderSide(color: scheme.outlineVariant, width: Medidas.trazo),
+          bottom: BorderSide(
+            color: scheme.outlineVariant,
+            width: Medidas.trazo,
+          ),
         ),
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -265,9 +265,7 @@ class _Contenido extends StatelessWidget {
         ),
       );
       return SingleChildScrollView(
-        child: header == null
-            ? cuerpo
-            : Column(children: [header!, cuerpo]),
+        child: header == null ? cuerpo : Column(children: [header!, cuerpo]),
       );
     },
   );
@@ -286,7 +284,10 @@ class AvisoBanda extends StatelessWidget {
     decoration: const BoxDecoration(
       color: Paleta.ambarSuave,
       border: Border(
-        bottom: BorderSide(color: Paleta.ambarTinta, width: Medidas.trazoGrueso),
+        bottom: BorderSide(
+          color: Paleta.ambarTinta,
+          width: Medidas.trazoGrueso,
+        ),
       ),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

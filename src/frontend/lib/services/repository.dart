@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/domain.dart';
+import '../models/validation.dart';
 import 'api_client.dart';
 
 abstract class AutovidaRepository {
@@ -21,6 +22,17 @@ abstract class AutovidaRepository {
 
   /// Registra que el alumno ha terminado una tarea.
   bool get canTrackProgress;
+
+  /// Alta disponible para la ruta y los permisos del tipo de tarea.
+  bool canCreateTaskSteps(AgendaTask task);
+
+  bool canEditTaskSteps(AgendaTask task);
+  bool canModifyTask(AgendaTask task);
+  bool canDeleteTaskSteps(AgendaTask task);
+  bool canReorderTaskSteps(AgendaTask task);
+
+  /// Las consultas de agenda y aula incluyen la lista completa de pasos.
+  bool get hasCompleteTaskSteps;
 
   /// Ofrece el directorio de aulas y fotos para que el alumno se busque.
   ///
@@ -75,6 +87,17 @@ abstract class AutovidaRepository {
     String? classroom,
   });
   Future<void> deleteTask(String student, AgendaTask task, {String? classroom});
+  Future<AgendaTask> taskWithSteps(AgendaTask task, {String? student});
+  Future<List<TaskStep>> taskSteps(AgendaTask task, {String? student});
+  Future<TaskStep> updateTaskStep(
+    AgendaTask task,
+    int stepId, {
+    String? description,
+    int? index,
+  });
+  Future<void> deleteTaskStep(AgendaTask task, int stepId);
+  Future<List<TaskStep>> reorderTaskSteps(AgendaTask task, List<int> stepIds);
+  Future<TaskStep> createTaskStep(AgendaTask task, String description);
   Future<void> setAlternative(int taskId, int? alternativeId);
   Future<AgendaTask> progress(
     String student,
@@ -94,6 +117,48 @@ abstract class AutovidaRepository {
 }
 
 extension AutovidaRepositoryActions on AutovidaRepository {
+  /// Permisos de estructura y horario; las asociaciones las valida el servidor.
+  bool mayAddTaskStep(AgendaTask task) {
+    final user = currentUser;
+    if (user == null) return false;
+    if (task.className != null) {
+      return user.role == UserRole.staff &&
+          scheduleError(user.role, task.startHour, task.duration) == null;
+    }
+    if (user.username != task.creator) return false;
+    return switch (user.role) {
+      UserRole.student => user.access.flag('task_mod'),
+      UserRole.parent || UserRole.staff =>
+        scheduleError(user.role, task.startHour, task.duration) == null,
+      _ => false,
+    };
+  }
+
+  bool mayReorderTaskSteps(AgendaTask task) =>
+      currentUser?.role == UserRole.staff &&
+      currentUser?.username == task.creator &&
+      mayAddTaskStep(task);
+
+  bool mayEditTaskStep(AgendaTask task) =>
+      task.className == null ? mayAddTaskStep(task) : mayReorderTaskSteps(task);
+
+  /// Las relaciones vigentes y la autoría histórica las confirma el servidor.
+  bool mayModifyTask(AgendaTask task) {
+    final user = currentUser;
+    if (user == null ||
+        task.className != null ||
+        scheduleError(user.role, task.startHour, task.duration) != null) {
+      return false;
+    }
+    return switch (user.role) {
+      UserRole.student =>
+        task.creator == user.username && user.access.flag('task_mod'),
+      UserRole.staff => task.creator == user.username,
+      UserRole.parent => task.creatorRole != UserRole.staff,
+      _ => false,
+    };
+  }
+
   /// Aula a la que pertenece un alumno, o `null` si no consta ninguna.
   ///
   /// Se obtiene del directorio del centro, que es la única vista de aulas
@@ -162,6 +227,54 @@ class LiveRepository implements AutovidaRepository {
   @override
   bool get canTrackProgress =>
       supports('patch', '/student-tasks/me/{task_id}/progress');
+  @override
+  bool get hasCompleteTaskSteps => true;
+  @override
+  bool canCreateTaskSteps(AgendaTask task) =>
+      mayAddTaskStep(task) &&
+      supports(
+        'post',
+        task.className == null
+            ? '/student-tasks/{task_id}/steps'
+            : '/classes/{class_name}/tasks/{task_id}/steps',
+      );
+  @override
+  bool canEditTaskSteps(AgendaTask task) =>
+      mayEditTaskStep(task) &&
+      supports(
+        'put',
+        task.className == null
+            ? '/student-tasks/{task_id}/steps/{step_id}'
+            : '/classes/{class_name}/tasks/{task_id}/steps/{step_id}',
+      );
+  @override
+  bool canModifyTask(AgendaTask task) =>
+      mayModifyTask(task) &&
+      supports(
+        'put',
+        _user?.role == UserRole.student
+            ? '/student-tasks/me/{task_id}'
+            : '/student-tasks/students/{student_username}/{task_id}',
+      );
+  @override
+  bool canDeleteTaskSteps(AgendaTask task) =>
+      mayAddTaskStep(task) &&
+      supports(
+        'delete',
+        task.className == null
+            ? '/student-tasks/{task_id}/steps/{step_id}'
+            : '/classes/{class_name}/tasks/{task_id}/steps/{step_id}',
+      );
+  @override
+  bool canReorderTaskSteps(AgendaTask task) =>
+      mayReorderTaskSteps(task) &&
+      supports(
+        'put',
+        task.className == null
+            ? '/student-tasks/{task_id}/steps/order'
+            : '/classes/{class_name}/tasks/{task_id}/steps/order',
+      );
+
   @override
   bool get canBrowseDirectory => supports('get', '/classes');
   @override
@@ -599,8 +712,18 @@ class LiveRepository implements AutovidaRepository {
   }
 
   @override
-  Future<List<AgendaTask>> classTasks(String name) async =>
-      _tasks(await api.request('GET', '/classes/${segment(name)}/tasks'));
+  Future<List<AgendaTask>> classTasks(String name) async {
+    final data = await api.request('GET', '/classes/${segment(name)}/tasks');
+    // La guía devuelve class_name en el sobre, no en cada tarea.
+    return _tasks({
+      ...data,
+      'tasks': [
+        for (final task in data['tasks'] as List? ?? [])
+          {...Map<String, dynamic>.from(task as Map), 'class_name_fk': name},
+      ],
+    });
+  }
+
   @override
   Future<AgendaTask> saveTask(
     String student,
@@ -611,6 +734,12 @@ class LiveRepository implements AutovidaRepository {
     if (_offline) {
       throw const ApiException(
         'Necesitas conexión para crear o modificar tareas.',
+      );
+    }
+    if (previous != null && classroom == null && !mayModifyTask(previous)) {
+      throw const ApiException(
+        'No tienes permiso para modificar esta tarea o su horario no lo permite.',
+        status: 403,
       );
     }
     final own = _user?.role == UserRole.student;
@@ -658,6 +787,275 @@ class LiveRepository implements AutovidaRepository {
           : '/student-tasks/students/${segment(student)}/${task.id}',
       query: classroom == null ? {'task_date': task.dateKey} : null,
     );
+  }
+
+  @override
+  Future<AgendaTask> taskWithSteps(AgendaTask task, {String? student}) async {
+    final Json data;
+    final classView =
+        task.className != null &&
+        student == null &&
+        _user?.role == UserRole.staff;
+    if (classView) {
+      data = await api.request(
+        'GET',
+        '/classes/${segment(task.className!)}/tasks',
+      );
+    } else {
+      final own = _user?.role == UserRole.student;
+      if (!own &&
+          (_user?.role != UserRole.parent && _user?.role != UserRole.staff)) {
+        throw const ApiException(
+          'No puedes consultar esta agenda.',
+          status: 403,
+        );
+      }
+      if (!own && (student == null || student.isEmpty)) {
+        throw const ApiException(
+          'Selecciona el alumno de esta tarea.',
+          status: 422,
+        );
+      }
+      if (own && student != null && student != _user!.username) {
+        throw const ApiException(
+          'Solo puedes consultar tu propia agenda.',
+          status: 403,
+        );
+      }
+      data = await api.request(
+        'GET',
+        own
+            ? '/student-tasks/me'
+            : '/student-tasks/students/${segment(student!)}',
+        query: {'task_date': task.dateKey},
+      );
+    }
+    final rows = data['tasks'] as List? ?? [];
+    final row = rows
+        .cast<Map>()
+        .where((entry) => entry['task_id'] == task.id)
+        .firstOrNull;
+    if (row == null) {
+      throw const ApiException(
+        'La tarea ya no está disponible en esta agenda.',
+        status: 404,
+      );
+    }
+    if (row['steps'] is! List) {
+      throw const FeatureUnavailable('La consulta completa de pasos');
+    }
+    final fresh = AgendaTask.fromJson({
+      ...Map<String, dynamic>.from(row),
+      if (classView) 'class_name_fk': task.className,
+    });
+    // No se mezclan datos de una lectura antigua con el estado actual del servidor.
+    return fresh;
+  }
+
+  @override
+  Future<List<TaskStep>> taskSteps(AgendaTask task, {String? student}) async =>
+      (await taskWithSteps(task, student: student)).steps;
+
+  String _stepPath(AgendaTask task) => task.className == null
+      ? '/student-tasks/${task.id}/steps'
+      : '/classes/${segment(task.className!)}/tasks/${task.id}/steps';
+
+  Future<void> _invalidateSteps(int taskId) async {
+    for (final tasks in _agendaCache.values) {
+      for (var i = 0; i < tasks.length; i++) {
+        if (tasks[i].id == taskId) {
+          tasks[i] = AgendaTask.fromJson(tasks[i].toJson()..remove('steps'));
+        }
+      }
+    }
+    await _persist();
+  }
+
+  @override
+  Future<TaskStep> createTaskStep(AgendaTask task, String description) async {
+    final text = description.trim();
+    if (text.isEmpty || task.id <= 0) {
+      throw const ApiException(
+        'Escribe la descripción de un paso válido.',
+        status: 422,
+      );
+    }
+    if (!mayAddTaskStep(task)) {
+      throw const ApiException(
+        'No tienes permiso para añadir pasos a esta tarea o su horario no lo permite.',
+        status: 403,
+      );
+    }
+    requireFeature(
+      'post',
+      task.className == null
+          ? '/student-tasks/{task_id}/steps'
+          : '/classes/{class_name}/tasks/{task_id}/steps',
+      'El alta de pasos',
+    );
+    await _invalidateSteps(task.id);
+    final data = await api.request(
+      'POST',
+      _stepPath(task),
+      body: {'step_description': text},
+    );
+    if (data['step_id'] is! int ||
+        (data['step_id'] as int) <= 0 ||
+        data['step_index'] is! int ||
+        (data['step_index'] as int) < 0 ||
+        data['step_description'] is! String ||
+        (data['step_description'] as String).trim().isEmpty ||
+        data['step_finished'] is! bool ||
+        data['generic_task_id_fk'] != task.id ||
+        task.className != null && data['class_name'] != task.className) {
+      throw const ApiException(
+        'El servidor no ha devuelto los datos esperados del paso creado.',
+      );
+    }
+    // No se encola ni se reintenta un POST: cada alta se confirma una sola vez.
+    return TaskStep.fromJson({...data, 'step_required': false});
+  }
+
+  @override
+  Future<TaskStep> updateTaskStep(
+    AgendaTask task,
+    int stepId, {
+    String? description,
+    int? index,
+  }) async {
+    if (!mayEditTaskStep(task)) {
+      throw const ApiException(
+        'No tienes permiso para editar los pasos de esta tarea.',
+        status: 403,
+      );
+    }
+    final text = description?.trim();
+    if (stepId <= 0 ||
+        (text == null && index == null) ||
+        text != null && text.isEmpty ||
+        index != null && index < 0) {
+      throw const ApiException(
+        'Indica una descripción no vacía o una posición válida.',
+        status: 422,
+      );
+    }
+    requireFeature(
+      'put',
+      task.className == null
+          ? '/student-tasks/{task_id}/steps/{step_id}'
+          : '/classes/{class_name}/tasks/{task_id}/steps/{step_id}',
+      'La edición de pasos',
+    );
+    await _invalidateSteps(task.id);
+    final data = await api.request(
+      'PUT',
+      '${_stepPath(task)}/$stepId',
+      body: {
+        'step_description': ?text,
+        'step_index': ?index,
+      },
+    );
+    if (data['step_id'] != stepId ||
+        data['generic_task_id_fk'] != task.id ||
+        data['step_description'] is! String ||
+        (data['step_description'] as String).trim().isEmpty ||
+        data['step_finished'] is! bool ||
+        data['step_index'] is! int ||
+        (data['step_index'] as int) < 0 ||
+        task.className != null && data['class_name'] != task.className) {
+      throw const ApiException(
+        'El servidor no ha confirmado correctamente el paso actualizado.',
+      );
+    }
+    return TaskStep.fromJson(data);
+  }
+
+  @override
+  Future<void> deleteTaskStep(AgendaTask task, int stepId) async {
+    if (!mayAddTaskStep(task)) {
+      throw const ApiException(
+        'No puedes eliminar pasos de esta tarea.',
+        status: 403,
+      );
+    }
+    if (stepId <= 0) throw const ApiException('Paso no válido.', status: 422);
+    requireFeature(
+      'delete',
+      task.className == null
+          ? '/student-tasks/{task_id}/steps/{step_id}'
+          : '/classes/{class_name}/tasks/{task_id}/steps/{step_id}',
+      'El borrado de pasos',
+    );
+    await _invalidateSteps(task.id);
+    final data = await api.request('DELETE', '${_stepPath(task)}/$stepId');
+    if (data['task_id'] != task.id ||
+        data['deleted_step_id'] != stepId ||
+        data['remaining_steps'] is! int ||
+        (data['remaining_steps'] as int) < 0 ||
+        task.className != null && data['class_name'] != task.className) {
+      throw const ApiException(
+        'El servidor no ha confirmado correctamente el borrado del paso.',
+      );
+    }
+  }
+
+  @override
+  Future<List<TaskStep>> reorderTaskSteps(
+    AgendaTask task,
+    List<int> stepIds,
+  ) async {
+    if (!mayReorderTaskSteps(task)) {
+      throw const ApiException(
+        'Solo el personal que creó la tarea puede reordenarla.',
+        status: 403,
+      );
+    }
+    final expected = task.steps.map((step) => step.id).toSet();
+    if (!task.stepsLoaded ||
+        stepIds.any((id) => id <= 0) ||
+        stepIds.toSet().length != stepIds.length ||
+        expected.length != stepIds.length ||
+        !expected.containsAll(stepIds)) {
+      throw const ApiException(
+        'El orden debe incluir una vez todos los pasos de la tarea.',
+        status: 422,
+      );
+    }
+    requireFeature(
+      'put',
+      task.className == null
+          ? '/student-tasks/{task_id}/steps/order'
+          : '/classes/{class_name}/tasks/{task_id}/steps/order',
+      'La reordenación de pasos',
+    );
+    await _invalidateSteps(task.id);
+    final data = await api.request(
+      'PUT',
+      '${_stepPath(task)}/order',
+      body: {'step_ids': stepIds},
+    );
+    if (data['task_id'] != task.id ||
+        data['steps'] is! List ||
+        task.className != null && data['class_name'] != task.className) {
+      throw const ApiException(
+        'El servidor no ha confirmado el orden de los pasos.',
+      );
+    }
+    final steps = (data['steps'] as List)
+        .map(
+          (step) => TaskStep.fromJson(Map<String, dynamic>.from(step as Map)),
+        )
+        .toList();
+    if (steps.length != stepIds.length ||
+        [
+          for (var i = 0; i < steps.length; i++)
+            steps[i].id == stepIds[i] && steps[i].index == i,
+        ].any((valid) => !valid)) {
+      throw const ApiException(
+        'El servidor ha devuelto un orden de pasos inesperado.',
+      );
+    }
+    return steps;
   }
 
   @override

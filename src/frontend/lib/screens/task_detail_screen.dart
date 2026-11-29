@@ -7,15 +7,8 @@ import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'task_steps_screen.dart';
 
-/// La tarea, vista como la hace el alumno: se entra directamente en el primer
-/// paso y se avanza de uno en uno.
-///
-/// La lista completa de pasos no se enseña de entrada ---abruma--- sino detrás
-/// del botón «Ver los pasos». Cuando una tarea tiene un único paso, que es lo
-/// habitual, no hay navegación de pasos y la pantalla es la tarea entera.
-///
-/// El botón de escuchar va dentro de la tarjeta que lee, no arriba en la
-/// barra, donde se confundía con la navegación.
+/// Ejecución de la tarea: muestra un único paso, empezando por el primero.
+/// La consulta de todos los pasos y su gestión se abren de forma explícita.
 class TaskDetailScreen extends StatefulWidget {
   const TaskDetailScreen({
     super.key,
@@ -40,6 +33,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   int paso = 0;
   bool ocupado = false;
   String? error;
+  final contenidoKey = GlobalKey();
 
   @override
   void initState() {
@@ -66,7 +60,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// paso único con su descripción.
   List<TaskStep> get pasos => task.steps.isEmpty ? const [] : task.steps;
   bool get porPasos => pasos.length > 1;
-  TaskStep? get pasoActual => porPasos ? pasos[paso] : null;
+  TaskStep? get pasoActual => pasos.isEmpty ? null : pasos[paso];
 
   /// La tarea alternativa, si está puesta y es una de las del día.
   AgendaTask? get alternativa {
@@ -148,7 +142,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Future<void> verLosPasos() async {
     final elegido = await openPage<int>(
       context,
-      TaskStepsScreen(task: task, current: paso),
+      TaskStepsScreen.select(task: task, current: paso),
     );
     if (elegido != null && mounted) setState(() => paso = elegido);
   }
@@ -163,6 +157,26 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     await _operar((repositorio) async {
       await repositorio.deleteTask(widget.student.username, task);
       if (mounted) Navigator.pop(context, true);
+    });
+  }
+
+  Future<void> gestionarPasos() async {
+    final changed = await openPage<bool>(
+      context,
+      TaskStepsScreen(task: task, student: widget.student),
+    );
+    if (!mounted) return;
+    await _operar((repo) async {
+      final fresh = await repo.taskWithSteps(
+        task,
+        student: widget.student.username,
+      );
+      if (!mounted) return;
+      setState(() {
+        task = fresh;
+        paso = paso.clamp(0, fresh.steps.isEmpty ? 0 : fresh.steps.length - 1);
+      });
+      if (changed == true) AppScope.of(context).confirm('Pasos actualizados');
     });
   }
 
@@ -193,7 +207,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ),
           SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
           _contenido(state),
-          if (!esSuPropiaAgenda) const Notice(_loMarcaElAlumno),
+          if (!esSuPropiaAgenda && puedeCompletar)
+            const Notice(_loMarcaElAlumno),
           if (esDeAula) Notice(_seGestionaEnElAula(task.className!)),
           SizedBox(height: Pantalla.letraGrande(context) ? 12 : 24),
           _acciones(),
@@ -202,49 +217,49 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     );
   }
 
-  /// El paso actual entre sus flechas, o la tarea entera si no tiene pasos.
+  /// Se mantiene toda la anchura para la instrucción, también en móvil.
   Widget _contenido(AppState state) {
-    final conPictograma =
-        !esSuPropiaAgenda || state.access.flag('pictograms');
+    final conPictograma = !esSuPropiaAgenda || state.access.flag('pictograms');
     final puedeEscuchar = !esSuPropiaAgenda || state.access.flag('talkback');
-    final tarjeta = _TarjetaDeInstrucciones(
-      titulo: pasoActual == null
-          ? '¿Qué hay que hacer?'
-          : 'Paso ${paso + 1} de ${pasos.length}: ${pasoActual!.title}',
-      texto: _textoDelContenido,
-      imagen: pasoActual?.image ?? task.image,
-      icono: taskIcon(task.title),
-      conPictograma: conPictograma,
-      escuchar: puedeEscuchar ? _textoParaEscuchar : null,
-    );
-    if (!porPasos) return tarjeta;
-    // Las flechas de paso ocupan el mismo lugar que las de la lista de tareas.
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        _flechaDePaso(anterior: true),
-        Expanded(child: tarjeta),
-        _flechaDePaso(anterior: false),
-      ],
+    return Semantics(
+      key: contenidoKey,
+      container: true,
+      liveRegion: true,
+      child: _TarjetaDeInstrucciones(
+        contador: pasoActual == null
+            ? null
+            : 'Paso ${paso + 1} de ${pasos.length}',
+        titulo: _tituloDelPaso,
+        texto: _textoDelContenido,
+        imagen: pasoActual?.image ?? task.image,
+        icono: taskIcon(task.title),
+        conPictograma: conPictograma,
+        escuchar: puedeEscuchar ? _textoParaEscuchar : null,
+      ),
     );
   }
 
-  static const _anchoDeFlecha = 72.0;
+  String get _tituloDelPaso {
+    if (pasoActual == null) return '¿Qué hay que hacer?';
+    final titulo = pasoActual!.title.trim();
+    return titulo.isEmpty ? 'Paso ${paso + 1}' : titulo;
+  }
 
-  Widget _flechaDePaso({required bool anterior}) {
-    final puede = anterior ? paso > 0 : paso < pasos.length - 1;
-    return SizedBox(
-      width: _anchoDeFlecha,
-      child: Align(
-        child: IconAction(
-          icon: anterior ? Icons.chevron_left : Icons.chevron_right,
-          label: anterior ? 'Paso anterior' : 'Paso siguiente',
-          onPressed: puede
-              ? () => setState(() => anterior ? paso-- : paso++)
-              : null,
-        ),
-      ),
-    );
+  bool get hayPasoSiguiente => paso < pasos.length - 1;
+
+  void cambiarPaso(int destino) {
+    if (ocupado || destino < 0 || destino >= pasos.length) return;
+    setState(() => paso = destino);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final contenido = contenidoKey.currentContext;
+      if (mounted && contenido != null) {
+        Scrollable.ensureVisible(
+          contenido,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 180),
+        );
+      }
+    });
   }
 
   String get _textoDelContenido {
@@ -260,13 +275,27 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   String get _textoParaEscuchar {
-    final titulo = pasoActual == null ? task.title : pasoActual!.title;
+    final titulo = pasoActual == null ? task.title : _tituloDelPaso;
     return '$titulo. $_textoDelContenido';
   }
 
   Widget _acciones() => ScreenActions(
     topPadding: 0,
     secondary: [
+      if (porPasos)
+        OutlinedButton.icon(
+          onPressed: ocupado || paso == 0 ? null : () => cambiarPaso(paso - 1),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('Paso anterior'),
+        ),
+      if (AppScope.of(context).repository.canCreateTaskSteps(task) ||
+          AppScope.of(context).repository.canEditTaskSteps(task) ||
+          AppScope.of(context).repository.canDeleteTaskSteps(task))
+        OutlinedButton.icon(
+          onPressed: ocupado ? null : gestionarPasos,
+          icon: const Icon(Icons.edit_note),
+          label: const Text('Pasos de la tarea'),
+        ),
       if (porPasos)
         OutlinedButton.icon(
           onPressed: ocupado ? null : verLosPasos,
@@ -281,11 +310,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           label: const Text('Hacer la tarea alternativa'),
         ),
     ],
-    primary: esSuPropiaAgenda && !task.finished && puedeCompletar
+    primary: hayPasoSiguiente
+        ? FilledButton.icon(
+            onPressed: ocupado ? null : () => cambiarPaso(paso + 1),
+            icon: const Icon(Icons.arrow_forward),
+            label: const Text('Siguiente paso'),
+          )
+        : esSuPropiaAgenda && !task.finished && puedeCompletar
         ? FilledButton.icon(
             onPressed: ocupado ? null : darPorTerminada,
             icon: const Icon(Icons.check),
             label: const Text('He terminado la tarea'),
+          )
+        : pasoActual != null
+        ? FilledButton.icon(
+            onPressed: ocupado ? null : () => Navigator.maybePop(context),
+            icon: const Icon(Icons.check),
+            label: const Text('Volver a las tareas'),
           )
         : null,
     destructive: puedeEliminar
@@ -311,9 +352,11 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
     required this.conPictograma,
     this.imagen,
     this.escuchar,
+    this.contador,
   });
 
   final String titulo;
+  final String? contador;
   final String texto;
   final IconData icono;
   final bool conPictograma;
@@ -327,57 +370,88 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
     final escala = Pantalla.escalaDeTexto(context);
     final apretado = Pantalla.letraGrande(context);
     return Card(
-    child: Padding(
-      padding: EdgeInsets.all(apretado ? 16 : 24),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (conPictograma) ...[
-            ContentPicture(bytes: imagen, icon: icono, size: apretado ? 96 : 150),
-            SizedBox(width: apretado ? 14 : 22),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // El encabezado no crece tanto como el texto: lo que hay que
-                // poder leer es la explicación, no el rótulo.
-                Semantics(
-                  header: true,
-                  child: MediaQuery.withClampedTextScaling(
+      child: Padding(
+        padding: EdgeInsets.all(apretado ? 16 : 24),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (conPictograma) ...[
+              ContentPicture(
+                bytes: imagen,
+                icon: icono,
+                size: apretado ? 96 : 150,
+              ),
+              SizedBox(width: apretado ? 14 : 22),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // El encabezado no crece tanto como el texto: lo que hay que
+                  // poder leer es la explicación, no el rótulo.
+                  MediaQuery.withClampedTextScaling(
                     maxScaleFactor: 1.3,
-                    child: Text(
-                      titulo,
-                      style: Theme.of(context).textTheme.titleLarge,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final encabezado = Semantics(
+                          header: true,
+                          child: Text(
+                            titulo,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        );
+                        if (contador == null) return encabezado;
+                        final posicion = Text(
+                          contador!,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        );
+                        if (constraints.maxWidth >= 500) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: encabezado),
+                              const SizedBox(width: 16),
+                              posicion,
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            posicion,
+                            const SizedBox(height: 8),
+                            encabezado,
+                          ],
+                        );
+                      },
                     ),
                   ),
-                ),
-                SizedBox(height: apretado ? 6 : 10),
-                // El texto que lee el alumno no se estira a lo ancho de una
-                // tablet apaisada: una línea de cien caracteres se pierde al
-                // volver al renglón siguiente.
-                // El ancho cómodo de lectura se mide en caracteres, no en
-                // píxeles: si la letra es el doble de grande, la línea puede
-                // ser el doble de larga sin dejar de ser la misma frase.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: Pantalla.anchoDeLectura * escala,
+                  SizedBox(height: apretado ? 6 : 10),
+                  // El texto que lee el alumno no se estira a lo ancho de una
+                  // tablet apaisada: una línea de cien caracteres se pierde al
+                  // volver al renglón siguiente.
+                  // El ancho cómodo de lectura se mide en caracteres, no en
+                  // píxeles: si la letra es el doble de grande, la línea puede
+                  // ser el doble de larga sin dejar de ser la misma frase.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: Pantalla.anchoDeLectura * escala,
+                    ),
+                    child: Text(
+                      texto,
+                      style: const TextStyle(fontSize: 19, height: 1.6),
+                    ),
                   ),
-                  child: Text(
-                    texto,
-                    style: const TextStyle(fontSize: 19, height: 1.6),
-                  ),
-                ),
-                if (escuchar != null) ...[
-                  SizedBox(height: apretado ? 10 : 18),
-                  SpeechButton(text: escuchar!),
+                  if (escuchar != null) ...[
+                    SizedBox(height: apretado ? 10 : 18),
+                    SpeechButton(text: escuchar!),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
     );
   }
 }
