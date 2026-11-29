@@ -10,6 +10,9 @@ from ..task_schedule import validate_task_schedule
 
 SCHOOL_START = time(9, 0)
 SCHOOL_END = time(15, 0)
+# Zona horaria del centro. La base de datos trabaja en UTC, así que la hora
+# actual se pide siempre convertida a la hora de España.
+SCHOOL_TIMEZONE = "Europe/Madrid"
 
 # Una tarea cuenta como terminada cuando la han completado todos los alumnos que la tienen.
 # El estado de cada alumno está en stud_task.task_finished.
@@ -1137,7 +1140,11 @@ def start_student_task(db: Session, student_username: str, task_id: int, task_da
             {"student_username": student_username, "task_date": task_date, "task_index": task["task_index"]},
         ).mappings().first()
         clock = db.execute(
-            text("SELECT CURRENT_DATE AS today, LOCALTIME AS now_time")
+            text(
+                "SELECT local_now::date AS today, local_now::time AS now_time FROM "
+                "(SELECT date_trunc('second', now() AT TIME ZONE :timezone) AS local_now) AS clock"
+            ),
+            {"timezone": SCHOOL_TIMEZONE},
         ).mappings().one()
         # Para la agenda de hoy se parte de la hora real de reanudación; en otra
         # fecha, se usa la hora programada para que la replanificación sea estable.
