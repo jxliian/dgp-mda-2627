@@ -295,7 +295,38 @@ Las relaciones vigentes también controlan las tareas individuales. El tutor deb
 
 Prefijo `/student-tasks`. El personal (`staff`) puede crear tareas para alumnos inscritos en alguna clase que imparte; los tutores (`parent`) pueden hacerlo para alumnos enlazados mediante `par_stud`. El alumno puede crear y eliminar solo sus propias tareas mediante las rutas `/me`, si `stud_access_task_mod` está activado. El administrador no está autorizado por este router. Las rutas de edición de tareas alternativas siguen reservadas a `staff` y `parent`; también validan la relación actual con al menos un alumno asignado a la tarea.
 
-El estado de finalización se llama `task_finished` en la base de datos y en las respuestas (no `task_completed`). Se almacena por alumno en `stud_task`. La asignación también guarda `task_status` (`pending`, `in_progress` o `paused`), `task_remaining_seconds`, `task_started_at` y la hora reprogramada. El temporizador se calcula desde `task_started_at` y se detiene al pausar; la finalización (`task_finished`) sigue siendo independiente.
+El estado de finalización se llama `task_finished` en la base de datos y en las respuestas (no `task_completed`). Se almacena por alumno y día en `stud_task`, junto con `task_status` (`pending`, `in_progress`, `paused`, `completed` o `not_completed`), `task_remaining_seconds`, `task_started_at`, la hora reprogramada, `completed_date` y `carried_from_date`. El temporizador se calcula desde `task_started_at` y se detiene al pausar; el progreso individual de cada paso por alumno y día se almacena en `stud_step`. El alumno registra el progreso de pasos y marca tareas como completadas o no completadas mediante `PATCH /student-tasks/me/{task_id}/progress?task_date=AAAA-MM-DD`.
+
+### `PATCH /student-tasks/me/{task_id}/progress?task_date=AAAA-MM-DD` — Registrar progreso de pasos y marcar tarea como completada o no completada
+
+Requiere token de alumno (`student`). No requiere `stud_access_task_mod`, porque cualquier alumno puede completar o marcar como no completadas las tareas asignadas a su agenda (propias, de familia, de personal o de clase). Admite en el cuerpo JSON:
+
+- `step_id` y `step_finished` (ambos juntos): actualiza el progreso individual del paso para ese alumno y fecha.
+- `complete` (`true`/`false`) y/o `task_status` (`"completed"`/`"not_completed"`): marca la tarea como completada o no completada. Cuando se envía `step_id` junto a `complete: false` (compatibilidad con el cliente de progreso paso a paso), solo se actualiza el paso sin trasladar la tarea.
+
+Reglas funcionales:
+- Solo puede marcarse como completada cuando todos sus pasos asociados están completados por el alumno (`all_steps_completed: true`, `last_step_completed: true`, `can_complete: true`); en caso contrario responde `TASK_STEPS_INCOMPLETE` (`1045`, HTTP 400).
+- Al marcarse como completada, `task_finished` pasa a `true` y `task_status` a `"completed"`, quedando reflejado en las vistas del tutor (`GET /student-tasks/students/{student_username}`), del personal y de la clase (`GET /classes/{class_name}/tasks`). En la vista del alumno (`GET /student-tasks/me`) permanece visible el día en que se completó y desaparece de su lista al día siguiente (mientras tutores y personal siguen viendo el histórico completado). Si existía un traslado automático pendiente al día siguiente desde esa misma fecha, se elimina.
+- Al marcarse como no completada (`complete: false` sin `step_id`, o `task_status: "not_completed"`), `task_finished` pasa a `false`, `task_status` a `"not_completed"` y `moved_to_date` indica el día siguiente, creándose automáticamente la asignación pendiente en la agenda del alumno para `task_date + 1 día` (sin duplicarla si ya existe).
+- Si se desmarca un paso de una tarea que ya estaba completada, la tarea vuelve automáticamente a estado `pending` (`task_finished: false`).
+
+**JSON de entrada (marcar un paso):**
+```json
+{"step_id": 7, "step_finished": true}
+```
+
+**JSON de entrada (marcar tarea como completada o no completada):**
+```json
+{"complete": true}
+```
+```json
+{"complete": false}
+```
+
+**Respuesta JSON (ejemplo):**
+```json
+{"errorCode":0,"details":"successful","stud_usr_fk":"luis","task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","creator_role":"staff","task_finished":true,"task_status":"completed","task_remaining_seconds":null,"task_started_at":null,"carried_from_date":null,"moved_to_date":null,"alt_task_id_fk":null,"task_date":"2026-11-10","task_index":0,"class_name_fk":"Primero A","steps":[{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":true,"step_index":0}],"all_steps_completed":true,"last_step_completed":true,"can_complete":true}
+```
 
 ### `GET /student-tasks/students/{student_username}?task_date=AAAA-MM-DD` — Consultar tareas y pasos de un alumno por día
 

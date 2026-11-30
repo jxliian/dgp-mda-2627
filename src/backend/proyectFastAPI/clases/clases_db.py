@@ -354,17 +354,27 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
     rows = db.execute(
         text(
             "SELECT task.task_id, task.task_title, task.task_pictogram_id, task.task_start_hour, task.task_duration, "
-            "task.task_creator, COALESCE(bool_and(assigned.task_finished), FALSE) AS task_finished, "
+            "task.task_creator, "
+            "COALESCE(("
+            "SELECT bool_and(per_student.done) FROM ("
+            "SELECT bool_or(st.task_finished) AS done "
+            "FROM stud_task st "
+            "WHERE st.task_id_fk = linked.task_id_fk "
+            "AND st.class_name_fk = linked.class_name_fk "
+            "GROUP BY st.stud_usr_fk"
+            ") AS per_student"
+            "), FALSE) AS task_finished, "
             "task.alt_task_id_fk, linked.task_date, "
-            "COALESCE(array_agg(assigned.stud_usr_fk ORDER BY assigned.stud_usr_fk) "
+            "COALESCE(array_agg(DISTINCT assigned.stud_usr_fk ORDER BY assigned.stud_usr_fk) "
             "FILTER (WHERE assigned.stud_usr_fk IS NOT NULL), ARRAY[]::varchar[]) AS students, "
-            "COALESCE(array_agg(assigned.stud_usr_fk ORDER BY assigned.stud_usr_fk) "
+            "COALESCE(array_agg(DISTINCT assigned.stud_usr_fk ORDER BY assigned.stud_usr_fk) "
             "FILTER (WHERE assigned.task_finished), ARRAY[]::varchar[]) AS students_finished "
             "FROM class_task linked JOIN Tasks task ON task.task_id = linked.task_id_fk "
             "LEFT JOIN stud_task assigned ON assigned.task_id_fk = linked.task_id_fk "
             "AND assigned.class_name_fk = linked.class_name_fk "
             "WHERE linked.class_name_fk = :class_name "
-            "GROUP BY task.task_id, linked.task_date ORDER BY linked.task_date, task.task_start_hour NULLS LAST, task.task_id"
+            "GROUP BY task.task_id, linked.task_date, linked.task_id_fk, linked.class_name_fk "
+            "ORDER BY linked.task_date, task.task_start_hour NULLS LAST, task.task_id"
         ),
         {"class_name": class_name},
     ).mappings().all()
@@ -449,14 +459,24 @@ def update_class_task(
             text(
                 "DELETE FROM stud_task WHERE task_id_fk = :task_id "
                 "AND class_name_fk = :class_name "
-                "RETURNING stud_usr_fk, task_date, task_finished"
+                "RETURNING stud_usr_fk, task_date, task_finished, task_status, "
+                "task_remaining_seconds, task_started_at, task_scheduled_start_hour, "
+                "completed_date, carried_from_date"
             ),
             {"task_id": task_id, "class_name": class_name},
         ).mappings().all()
         # Al editar se conserva lo que cada alumno ya había completado, salvo que la
         # tarea cambie de día: entonces es una tarea nueva para ese día y empieza pendiente.
-        finished_before = {
-            row["stud_usr_fk"]: row["task_finished"]
+        state_before = {
+            row["stud_usr_fk"]: {
+                "task_finished": row["task_finished"],
+                "task_status": row["task_status"],
+                "task_remaining_seconds": row["task_remaining_seconds"],
+                "task_started_at": row["task_started_at"],
+                "task_scheduled_start_hour": row["task_scheduled_start_hour"],
+                "completed_date": row["completed_date"],
+                "carried_from_date": row["carried_from_date"],
+            }
             for row in removed
             if row["task_date"] == task_date
         }
@@ -483,13 +503,17 @@ def update_class_task(
         )
         task_indexes = {}
         for username in students:
+            previous = state_before.get(username)
             index = calculate_task_index(db, username, task_date, task_start_hour)
             db.execute(
                 text(
                     "INSERT INTO stud_task "
-                    "(stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk, task_finished) "
+                    "(stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk, "
+                    "task_finished, task_status, task_remaining_seconds, task_started_at, "
+                    "task_scheduled_start_hour, completed_date, carried_from_date) "
                     "VALUES (:student_username, :task_id, :task_index, :task_date, :class_name, "
-                    ":task_finished)"
+                    ":task_finished, :task_status, :task_remaining_seconds, :task_started_at, "
+                    ":task_scheduled_start_hour, :completed_date, :carried_from_date)"
                 ),
                 {
                     "student_username": username,
@@ -497,7 +521,13 @@ def update_class_task(
                     "task_index": index,
                     "task_date": task_date,
                     "class_name": class_name,
-                    "task_finished": finished_before.get(username, False),
+                    "task_finished": previous["task_finished"] if previous else False,
+                    "task_status": previous["task_status"] if previous else "pending",
+                    "task_remaining_seconds": previous["task_remaining_seconds"] if previous else None,
+                    "task_started_at": previous["task_started_at"] if previous else None,
+                    "task_scheduled_start_hour": previous["task_scheduled_start_hour"] if previous else None,
+                    "completed_date": previous["completed_date"] if previous else None,
+                    "carried_from_date": previous["carried_from_date"] if previous else None,
                 },
             )
             task_indexes[username] = index
@@ -505,7 +535,8 @@ def update_class_task(
         return success_response(
             **dict(task),
             task_finished=bool(students) and all(
-                finished_before.get(username, False) for username in students
+                bool(state_before.get(username, {}).get("task_finished", False))
+                for username in students
             ),
             class_name=class_name,
             task_date=task_date,
