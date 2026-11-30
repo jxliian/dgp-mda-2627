@@ -73,6 +73,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Los pasos se ven al poner la tarea en marcha.
+    final empezar = find.text('Empezar tarea');
+    if (empezar.evaluate().isNotEmpty) {
+      await tester.ensureVisible(empezar);
+      await tester.tap(empezar);
+      await tester.pumpAndSettle();
+    }
     return state;
   }
 
@@ -125,7 +132,8 @@ void main() {
       }
       final state = await abrirTarea(tester, repo, tarea);
 
-      expect(find.text('Pendiente'), findsOneWidget);
+      // Puesta en marcha por el guion de apertura.
+      expect(find.text('En curso'), findsOneWidget);
       await tester.ensureVisible(find.text('He terminado la tarea'));
       await tester.tap(find.text('He terminado la tarea'));
       await tester.pump();
@@ -162,7 +170,10 @@ void main() {
       await pulsar(tester, 'Hoy no he podido');
       expect(find.textContaining('se quedará sin terminar'), findsOneWidget);
       await pulsar(tester, 'Cancelar');
-      expect((await recargar(repo, tarea)).status, TaskStatus.pending);
+      expect(
+        (await recargar(repo, tarea)).status,
+        isNot(TaskStatus.notCompleted),
+      );
 
       await pulsar(tester, 'Hoy no he podido');
       await pulsar(tester, 'Dejarla para mañana');

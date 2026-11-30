@@ -45,7 +45,7 @@ class AccessSettings {
     'stud_access_filters': false,
     'stud_access_ndays_visible': 7,
     'stud_access_prof_mod': false,
-    'stud_access_timebar': false,
+    'stud_access_timebar': true,
     'stud_access_talkback': false,
     'stud_access_profile_mod': false,
     'stud_access_task_mod': false,
@@ -254,6 +254,7 @@ class AgendaTask {
     this.canComplete = true,
     this.movedToDate,
     this.carriedFromDate,
+    this.hasTimer,
   });
   final int id;
   final String title;
@@ -282,6 +283,11 @@ class AgendaTask {
   /// un traslado anterior.
   final DateTime? movedToDate;
   final DateTime? carriedFromDate;
+
+  /// Si la tarea lleva temporizador, según el servidor. Sin respuesta suya se
+  /// deduce de la duración, que es lo que de verdad decide que haya reloj.
+  final bool? hasTimer;
+  bool get timed => hasTimer ?? duration > 0;
   String get dateKey => isoDate(date);
 
   /// Marcada como no completada: se repite al día siguiente.
@@ -338,6 +344,7 @@ class AgendaTask {
         ),
     movedToDate: _fecha(json['moved_to_date']),
     carriedFromDate: _fecha(json['carried_from_date']),
+    hasTimer: json['has_timer'] as bool?,
   );
 
   static DateTime? _fecha(Object? value) =>
@@ -383,8 +390,40 @@ class AgendaTask {
       canComplete: todos,
       movedToDate: movedTo ?? movedToDate,
       carriedFromDate: carriedFromDate,
+      hasTimer: hasTimer,
     );
   }
+
+  /// La misma tarea con el reloj en otro estado. Lo demás no se toca: iniciar
+  /// o pausar no cambia ni los pasos ni la finalización.
+  AgendaTask copyWithTimer({
+    required TaskStatus status,
+    int? remainingSeconds,
+    DateTime? startedAt,
+  }) => AgendaTask(
+    id: id,
+    title: title,
+    date: date,
+    duration: duration,
+    creator: creator,
+    creatorRole: creatorRole,
+    startHour: startHour,
+    index: index,
+    finished: finished,
+    status: status,
+    remainingSeconds: remainingSeconds ?? this.remainingSeconds,
+    startedAt: startedAt,
+    alternativeId: alternativeId,
+    className: className,
+    steps: steps,
+    stepsLoaded: stepsLoaded,
+    image: image,
+    imageUrl: imageUrl,
+    canComplete: canComplete,
+    movedToDate: movedToDate,
+    carriedFromDate: carriedFromDate,
+    hasTimer: hasTimer,
+  );
 
   /// La misma tarea, pendiente y con los pasos sin hacer, en otro día: es el
   /// traslado que crea el servidor cuando el alumno no la ha podido terminar.
@@ -405,6 +444,7 @@ class AgendaTask {
     imageUrl: imageUrl,
     canComplete: steps.isEmpty,
     carriedFromDate: date,
+    hasTimer: hasTimer,
   );
 
   Json toJson() => {
@@ -429,6 +469,7 @@ class AgendaTask {
     'alt_task_id_fk': alternativeId,
     'class_name_fk': className,
     'can_complete': canComplete,
+    'has_timer': hasTimer,
     'moved_to_date': movedToDate == null ? null : isoDate(movedToDate!),
     'carried_from_date': carriedFromDate == null
         ? null

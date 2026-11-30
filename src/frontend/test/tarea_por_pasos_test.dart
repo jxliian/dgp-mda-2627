@@ -4,6 +4,7 @@ import 'package:autovida/services/demo_repository.dart';
 import 'package:autovida/state/app_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:autovida/ui/widgets/task_countdown.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Al abrir una tarea solo se muestra el primer paso; se avanza con botones.
@@ -93,8 +94,11 @@ void main() {
   ) async {
     final state = await abrir(tester, tareaConPasos('lucia'));
 
-    expect(find.textContaining('Paso 1 de 3'), findsOneWidget);
-    expect(find.text('Saca los platos'), findsOneWidget);
+    // Sin iniciar, lo que se ve es la tarea y el botón de empezar.
+    expect(find.text('¿Qué hay que hacer?'), findsOneWidget);
+    expect(find.textContaining('Paso 1 de 3'), findsNothing);
+    expect(find.text('Empezar tarea'), findsOneWidget);
+    expect(find.byType(TaskCountdown), findsOneWidget);
 
     // Recorrer y gestionar los pasos no es cosa suya: estorba.
     for (final sobra in [
@@ -103,13 +107,14 @@ void main() {
       'Ver los pasos',
       'Pasos de la tarea',
       'He terminado la tarea',
+      'He hecho este paso',
     ]) {
       expect(find.text(sobra), findsNothing, reason: '$sobra sigue ahí');
     }
 
     // Las dos que quedan, una al lado de la otra y del mismo tamaño: si una se
     // ve más grande, deja de ser una elección.
-    final hecho = find.widgetWithText(FilledButton, 'He hecho este paso');
+    final hecho = find.widgetWithText(FilledButton, 'Empezar tarea');
     final noPuedo = find.widgetWithText(OutlinedButton, 'Hoy no he podido');
     expect(hecho, findsOneWidget);
     expect(noPuedo, findsOneWidget);
@@ -181,9 +186,11 @@ void main() {
 
   testWidgets('un solo paso muestra su título y descripción', (tester) async {
     final multiple = tareaConPasos('lucia');
+    // Con la sesión de quien acompaña, que ve el paso sin iniciar la tarea.
     final state = await abrir(
       tester,
       multiple.withProgress([multiple.steps.first]),
+      role: UserRole.parent,
     );
     expect(find.text('Paso 1 de 1'), findsOneWidget);
     expect(find.text('Saca los platos'), findsOneWidget);
@@ -228,6 +235,13 @@ void main() {
           role: role,
           repository: _ReadOnlyStepsRepository(),
         );
+        if (role == UserRole.student) {
+          // El alumno ve el paso al poner la tarea en marcha.
+          expect(find.text('Paso 1'), findsNothing);
+          await tester.ensureVisible(find.text('Empezar tarea'));
+          await tester.tap(find.text('Empezar tarea'));
+          await tester.pumpAndSettle();
+        }
         expect(find.text('Paso 1'), findsOneWidget);
         expect(find.text('Preparar el material.'), findsOneWidget);
         expect(find.text('Guardar el material.'), findsNothing);
@@ -307,8 +321,11 @@ void main() {
   });
 }
 
-/// La navegación es de lectura y no depende de una ruta de progreso.
+/// Un servidor que solo lee: ni guarda progreso ni sabe de temporizadores, así
+/// que el reloj de la tarea vive en el propio dispositivo.
 class _ReadOnlyStepsRepository extends DemoRepository {
   @override
   bool get canTrackProgress => false;
+  @override
+  bool get canTimeTasks => false;
 }

@@ -109,16 +109,40 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   /// Marcar una tarea como hecha necesita que el servidor guarde el progreso.
   bool get puedeCompletar => AppScope.of(context).repository.canTrackProgress;
-  bool get puedePausar =>
-      esSuPropiaAgenda &&
-      !task.finished &&
-      AppScope.of(context).access.flag('timebar');
-  bool get pausada => puedePausar && task.status == TaskStatus.paused;
+
+  /// El servidor sabe poner tareas en marcha y pausarlas.
+  bool get relojEnElServidor =>
+      AppScope.of(context).repository.canTimeTasks && esSuPropiaAgenda;
+
+  /// La tarea ya se ha iniciado hoy: está corriendo o en pausa.
+  bool get iniciada =>
+      task.status == TaskStatus.inProgress || task.status == TaskStatus.paused;
+  bool get pausada => hayQueIniciar && task.status == TaskStatus.paused;
+
+  /// La tarea se pone en marcha desde esta pantalla. Hace falta que sea su
+  /// agenda, que el alumno tenga el temporizador puesto y que la tarea tenga
+  /// duración: sin duración no hay reloj y no hay nada que arrancar.
+  bool get hayQueIniciar =>
+      esSuPropiaAgenda && temporizadorDisponible && task.timed;
+
+  /// Queda por empezar: ni terminada, ni aplazada, ni ya en marcha.
+  bool get puedeArrancar =>
+      hayQueIniciar && !task.finished && !task.notCompleted && !iniciada;
+
+  /// El paso se enseña al poner la tarea en marcha. Donde no hay nada que
+  /// iniciar ---otra persona mirando, o un alumno sin temporizador--- se ve
+  /// desde el principio, que es como estaba antes.
+  bool get muestraElPaso => !hayQueIniciar || iniciada || task.finished;
+
+  /// El reloj solo aparece si la tarea tiene duración; antes de empezar
+  /// enseña el tiempo entero.
+  bool get relojVisible => hayQueIniciar && !task.finished;
 
   /// El alumno va diciendo qué pasos ha hecho, y solo cuando están todos
   /// aparece el botón de terminar. Una tarea de un solo paso es la tarea misma:
   /// ahí no se marca el paso por separado.
-  bool get marcaPasos => esSuPropiaAgenda && puedeCompletar && porPasos;
+  bool get marcaPasos =>
+      esSuPropiaAgenda && puedeCompletar && porPasos && muestraElPaso;
   bool get pasoActualHecho => pasoActual?.finished ?? true;
 
   /// Primer paso sin hacer. Si están todos, el último, que es donde aparece
@@ -196,20 +220,52 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
-  Future<void> cambiarEjecucion() => _operar((_) async {
+  /// Pone la tarea en marcha: arranca su temporizador y deja a la vista el
+  /// paso por el que el servidor dice que toca empezar.
+  Future<void> arrancar() => _operar((repositorio) async {
+    if (!relojEnElServidor) return _relojLocal(running: true);
+    final run = await repositorio.resumeTask(widget.student.username, task);
+    if (!mounted) return;
+    setState(() {
+      task = run.task;
+      final destino = pasos.indexWhere((p) => p.id == run.currentStepId);
+      paso = destino >= 0 ? destino : _pasoQueFalta;
+      // El servidor puede negarse a arrancarla si su tiempo se come la tarea
+      // siguiente: entonces sigue pendiente y hay que contárselo.
+      error = run.skipped ? _noDaTiempo : null;
+      _prepararReloj();
+    });
     _recordarPaso();
-    final enCurso = task.status == TaskStatus.inProgress;
-    if (enCurso) reloj!.pause();
-    final remaining = reloj!.remainingSeconds;
-    final actualizada = await AppScope.of(
-      context,
-    ).saveTaskTimer(task, running: !enCurso, remainingSeconds: remaining);
+  });
+
+  Future<void> pausar() => _operar((repositorio) async {
+    reloj!.pause();
+    if (!relojEnElServidor) return _relojLocal(running: false);
+    final actualizada = await repositorio.pauseTask(
+      widget.student.username,
+      task,
+    );
     if (!mounted) return;
     setState(() {
       task = actualizada;
       _prepararReloj();
     });
   });
+
+  /// Respaldo para un servidor que no sabe de temporizadores: el reloj vive en
+  /// el dispositivo y no altera el horario de nadie.
+  Future<void> _relojLocal({required bool running}) async {
+    final actualizada = await AppScope.of(context).saveTaskTimer(
+      task,
+      running: running,
+      remainingSeconds: reloj!.remainingSeconds,
+    );
+    if (!mounted) return;
+    setState(() {
+      task = actualizada;
+      _prepararReloj();
+    });
+  }
 
   /// Guarda que el alumno ha hecho el paso que tiene delante y le lleva al
   /// siguiente, si queda alguno.
@@ -356,14 +412,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       child: PageShell(
         title: task.title,
         subtitle: _cuando,
-        actions: [
-          if (puedePausar)
-            TaskCountdown(
-              timer: reloj!,
-              paused: pausada,
-              diameter: Pantalla.letraGrande(context) ? 96 : 112,
-            ),
-        ],
+        actions: const [],
         headerAvatar: esSuPropiaAgenda
             ? null
             : UserAvatar(user: widget.student, size: 56),
@@ -402,6 +451,27 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     );
   }
 
+  /// La cuenta atrás con su botón de pausa debajo: pausar es cosa del reloj,
+  /// no una de las dos salidas de la tarea.
+  Widget _reloj() => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      TaskCountdown(
+        timer: reloj!,
+        paused: pausada,
+        diameter: Pantalla.letraGrande(context) ? 96 : 112,
+      ),
+      if (task.status == TaskStatus.inProgress) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: ocupado || cargandoTemporizador ? null : pausar,
+          icon: const Icon(Icons.pause),
+          label: const Text('Pausar tarea'),
+        ),
+      ],
+    ],
+  );
+
   /// Se mantiene toda la anchura para la instrucción, también en móvil.
   Widget _contenido(AppState state) {
     final conPictograma = !esSuPropiaAgenda || state.access.flag('pictograms');
@@ -411,21 +481,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       container: true,
       liveRegion: true,
       child: _TarjetaDeInstrucciones(
-        contador: pasoActual == null
+        contador: pasoActual == null || !muestraElPaso
             ? null
             : 'Paso ${paso + 1} de ${pasos.length}',
         titulo: _tituloDelPaso,
         texto: _textoDelContenido,
-        imagen: pasoActual?.image ?? task.image,
+        imagen: (muestraElPaso ? pasoActual?.image : null) ?? task.image,
         icono: taskIcon(task.title),
         conPictograma: conPictograma,
         escuchar: puedeEscuchar ? _textoParaEscuchar : null,
+        reloj: relojVisible ? _reloj() : null,
       ),
     );
   }
 
   String get _tituloDelPaso {
-    if (pasoActual == null) return '¿Qué hay que hacer?';
+    if (pasoActual == null || !muestraElPaso) return '¿Qué hay que hacer?';
     final titulo = pasoActual!.title.trim();
     return titulo.isEmpty ? 'Paso ${paso + 1}' : titulo;
   }
@@ -449,7 +520,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   String get _textoDelContenido {
-    final texto = pasoActual?.description ?? task.description;
+    final texto = muestraElPaso
+        ? (pasoActual?.description ?? task.description)
+        : task.description;
     if (texto.trim().isNotEmpty) return texto;
     return 'Realiza la actividad indicada en el título: ${task.title}.';
   }
@@ -474,20 +547,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     topPadding: 0,
     symmetric: esSuPropiaAgenda,
     secondary: [
-      if (puedePausar && !pausada)
-        OutlinedButton.icon(
-          onPressed: ocupado || cargandoTemporizador ? null : cambiarEjecucion,
-          icon: Icon(
-            task.status == TaskStatus.inProgress
-                ? Icons.pause
-                : Icons.play_arrow,
-          ),
-          label: Text(
-            task.status == TaskStatus.inProgress
-                ? 'Pausar tarea'
-                : 'Empezar tarea',
-          ),
-        ),
       // Recorrer y gestionar los pasos es cosa de quien acompaña. En la
       // pantalla del alumno estorba: con cuatro botones más alrededor, decir
       // «he hecho este paso» deja de ser lo evidente que tiene que ser.
@@ -529,13 +588,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           label: const Text('Hacer la tarea alternativa'),
         ),
     ],
-    primary: puedePausar && pausada
+    primary: puedeArrancar
         ? FilledButton.icon(
-            onPressed: ocupado || cargandoTemporizador
-                ? null
-                : cambiarEjecucion,
+            onPressed: ocupado || cargandoTemporizador ? null : arrancar,
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Empezar tarea'),
+            style: FilledButton.styleFrom(minimumSize: Size(0, _altoBoton)),
+          )
+        : pausada
+        ? FilledButton.icon(
+            onPressed: ocupado || cargandoTemporizador ? null : arrancar,
             icon: const Icon(Icons.play_arrow),
             label: const Text('Reanudar tarea'),
+            style: FilledButton.styleFrom(minimumSize: Size(0, _altoBoton)),
           )
         : marcaPasos && !pasoActualHecho && !task.finished
         ? FilledButton.icon(
@@ -573,6 +638,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         : null,
   );
 
+  static const _noDaTiempo =
+      'Ahora no da tiempo de hacerla: te toca la siguiente tarea. Esta se '
+      'queda pendiente.';
   static const _yaEstaHecha =
       'Ya la has terminado. Mañana ya no te aparecerá en tus tareas.';
   static const _seQuedaParaManana =
@@ -593,6 +661,7 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
     this.imagen,
     this.escuchar,
     this.contador,
+    this.reloj,
   });
 
   final String titulo;
@@ -605,6 +674,10 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
   /// Texto que lee el botón de escuchar; `null` si la sesión no lo tiene.
   final String? escuchar;
 
+  /// Cuenta atrás de la tarea, en la esquina de la tarjeta: el tiempo que
+  /// queda se lee a la vez que lo que hay que hacer.
+  final Widget? reloj;
+
   @override
   Widget build(BuildContext context) {
     final escala = Pantalla.escalaDeTexto(context);
@@ -615,11 +688,20 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (conPictograma) ...[
-              ContentPicture(
-                bytes: imagen,
-                icon: icono,
-                size: apretado ? 96 : 150,
+            if (reloj != null || conPictograma) ...[
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ?reloj,
+                  if (reloj != null && conPictograma)
+                    SizedBox(height: apretado ? 10 : 16),
+                  if (conPictograma)
+                    ContentPicture(
+                      bytes: imagen,
+                      icon: icono,
+                      size: apretado ? 96 : 150,
+                    ),
+                ],
               ),
               SizedBox(width: apretado ? 14 : 22),
             ],

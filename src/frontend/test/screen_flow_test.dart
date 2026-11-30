@@ -4,6 +4,7 @@ import 'package:autovida/app.dart';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/services/demo_repository.dart';
 import 'package:autovida/state/app_state.dart';
+import 'package:autovida/ui/widgets/task_countdown.dart';
 
 import 'apoyo/servidor_con_dibujos.dart';
 
@@ -130,8 +131,15 @@ void main() {
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
 
-    // Una tarea de un solo paso también muestra su título, descripción y posición.
+    // La tarea se abre sin paso: primero hay que ponerla en marcha.
     await tester.tap(find.text('Preparar la mochila').first);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Qué hay que hacer?'), findsOneWidget);
+    expect(find.text('Paso 1 de 1'), findsNothing);
+    expect(find.byType(TaskCountdown), findsOneWidget);
+
+    // Al iniciarla aparece el primer paso, con su título y su posición.
+    await tester.tap(find.text('Empezar tarea'));
     await tester.pumpAndSettle();
     expect(find.text('¿Qué hay que hacer?'), findsNothing);
     expect(find.textContaining('Cierra la cremallera'), findsOneWidget);
@@ -303,7 +311,6 @@ void main() {
       'pictograms',
       'contrast',
       'filters',
-      'timebar',
       'talkback',
       'prof_mod',
       'profile_mod',
@@ -315,6 +322,11 @@ void main() {
         reason: '$apoyo debería nacer apagado',
       );
     }
+    // El temporizador es la excepción, y no es de este cliente: el servidor
+    // crea a cada alumno con `stud_access_timebar` en true
+    // (users_mng_backend.py). El respaldo local decía lo contrario y dejaba la
+    // tarea sin reloj justo cuando se queda sin conexión.
+    expect(ajustes.flag('timebar'), true);
   });
 
   test('demo group progress stays independent between students', () async {

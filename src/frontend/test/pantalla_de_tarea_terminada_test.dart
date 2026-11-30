@@ -168,6 +168,9 @@ void main() {
 
       await tester.tap(find.text(primera.title).first);
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Empezar tarea'));
+      await tester.tap(find.text('Empezar tarea'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('He terminado la tarea'));
       await tester.tap(find.text('He terminado la tarea'));
       await tester.pump();
@@ -225,6 +228,9 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text(ultima.title).first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Empezar tarea'));
+      await tester.tap(find.text('Empezar tarea'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('He terminado la tarea'));
       await tester.tap(find.text('He terminado la tarea'));

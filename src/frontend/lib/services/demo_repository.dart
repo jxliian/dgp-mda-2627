@@ -20,6 +20,8 @@ class DemoRepository implements AutovidaRepository {
   @override
   bool get canTrackProgress => true;
   @override
+  bool get canTimeTasks => true;
+  @override
   bool get hasCompleteTaskSteps => true;
   @override
   bool canCreateTaskSteps(AgendaTask task) => mayAddTaskStep(task);
@@ -877,6 +879,69 @@ class DemoRepository implements AutovidaRepository {
       list.add(stored.carriedTo(manana));
     }
     return trasladada;
+  }
+
+  @override
+  Future<TaskRun> resumeTask(String student, AgendaTask task) async {
+    final stored = _paraElReloj(student, task);
+    if (stored.finished || stored.notCompleted) {
+      throw const ApiException('Esta tarea ya está cerrada por hoy.');
+    }
+    if (stored.status == TaskStatus.inProgress) {
+      throw const ApiException('Esta tarea ya está en marcha.');
+    }
+    final enMarcha = stored.copyWithTimer(
+      status: TaskStatus.inProgress,
+      remainingSeconds: stored.remainingSeconds ?? stored.duration * 60,
+      startedAt: DateTime.now(),
+    );
+    _guardarReloj(student, enMarcha);
+    final actual = enMarcha.pendingSteps.isEmpty
+        ? (enMarcha.steps.isEmpty ? null : enMarcha.steps.first)
+        : enMarcha.pendingSteps.first;
+    return TaskRun(task: enMarcha, currentStepId: actual?.id);
+  }
+
+  @override
+  Future<AgendaTask> pauseTask(String student, AgendaTask task) async {
+    final stored = _paraElReloj(student, task);
+    if (stored.status != TaskStatus.inProgress) {
+      throw const ApiException('Esta tarea no está en marcha.');
+    }
+    final consumido = stored.startedAt == null
+        ? 0
+        : DateTime.now().difference(stored.startedAt!).inSeconds;
+    final quedan =
+        ((stored.remainingSeconds ?? stored.duration * 60) - consumido).clamp(
+          0,
+          stored.duration * 60,
+        );
+    final pausada = stored.copyWithTimer(
+      status: TaskStatus.paused,
+      remainingSeconds: quedan,
+    );
+    _guardarReloj(student, pausada);
+    return pausada;
+  }
+
+  AgendaTask _paraElReloj(String student, AgendaTask task) {
+    _canAccess(student);
+    if (_current!.role != UserRole.student) {
+      throw const ApiException('El alumno maneja su propio temporizador.');
+    }
+    final list = _tasks[student]!;
+    final index = list.indexWhere(
+      (t) => t.id == task.id && sameDay(t.date, task.date),
+    );
+    return _withRecordedSteps(list[index]);
+  }
+
+  void _guardarReloj(String student, AgendaTask task) {
+    final list = _tasks[student]!;
+    final index = list.indexWhere(
+      (t) => t.id == task.id && sameDay(t.date, task.date),
+    );
+    list[index] = task;
   }
 
   @override

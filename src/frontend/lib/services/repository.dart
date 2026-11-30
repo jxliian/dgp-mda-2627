@@ -23,6 +23,9 @@ abstract class AutovidaRepository {
   /// Registra que el alumno ha terminado una tarea.
   bool get canTrackProgress;
 
+  /// Inicia y pausa tareas en el servidor, con su temporizador.
+  bool get canTimeTasks;
+
   /// Alta disponible para la ruta y los permisos del tipo de tarea.
   bool canCreateTaskSteps(AgendaTask task);
 
@@ -108,6 +111,13 @@ abstract class AutovidaRepository {
     bool? finished,
     bool complete = false,
   });
+
+  /// Pone en marcha la tarea: arranca su temporizador y devuelve el paso por
+  /// el que empezar.
+  Future<TaskRun> resumeTask(String student, AgendaTask task);
+
+  /// Detiene el temporizador guardando el tiempo que quedaba.
+  Future<AgendaTask> pauseTask(String student, AgendaTask task);
   Future<Uint8List?> avatar(AppUser user);
 
   /// Sube la foto de la propia sesión.
@@ -116,6 +126,20 @@ abstract class AutovidaRepository {
   /// Sube la foto de otra persona, desde administración.
   Future<void> uploadAvatarOf(AppUser user, Uint8List image, String filename);
   void close();
+}
+
+/// Lo que contesta el servidor al poner una tarea en marcha.
+class TaskRun {
+  const TaskRun({required this.task, this.skipped = false, this.currentStepId});
+
+  final AgendaTask task;
+
+  /// El servidor no la ha arrancado porque su tiempo se solapaba con la tarea
+  /// siguiente: sigue pendiente y al alumno le toca la otra.
+  final bool skipped;
+
+  /// Paso por el que continuar: el primero que el alumno no ha cumplido.
+  final int? currentStepId;
 }
 
 extension AutovidaRepositoryActions on AutovidaRepository {
@@ -237,6 +261,10 @@ class LiveRepository implements AutovidaRepository {
   @override
   bool get canTrackProgress =>
       supports('patch', '/student-tasks/me/{task_id}/progress');
+  @override
+  bool get canTimeTasks =>
+      supports('post', '/student-tasks/me/{task_id}/resume') &&
+      supports('post', '/student-tasks/me/{task_id}/pause');
   @override
   bool get hasCompleteTaskSteps => true;
   @override
@@ -990,10 +1018,7 @@ class LiveRepository implements AutovidaRepository {
     final data = await api.request(
       'PUT',
       '${_stepPath(task)}/$stepId',
-      body: {
-        'step_description': ?text,
-        'step_index': ?index,
-      },
+      body: {'step_description': ?text, 'step_index': ?index},
     );
     if (data['step_id'] != stepId ||
         data['generic_task_id_fk'] != task.id ||
@@ -1171,6 +1196,62 @@ class LiveRepository implements AutovidaRepository {
       await _persist();
       return updated;
     }
+  }
+
+  @override
+  Future<TaskRun> resumeTask(String student, AgendaTask task) async {
+    requireFeature(
+      'post',
+      '/student-tasks/me/{task_id}/resume',
+      'El temporizador de las tareas',
+    );
+    final data = await api.request(
+      'POST',
+      '/student-tasks/me/${task.id}/resume',
+      query: {'task_date': task.dateKey},
+    );
+    final run = _enMarcha(task, data);
+    _replaceCached(student, run.task);
+    await _persist();
+    return run;
+  }
+
+  @override
+  Future<AgendaTask> pauseTask(String student, AgendaTask task) async {
+    requireFeature(
+      'post',
+      '/student-tasks/me/{task_id}/pause',
+      'El temporizador de las tareas',
+    );
+    final data = await api.request(
+      'POST',
+      '/student-tasks/me/${task.id}/pause',
+      query: {'task_date': task.dateKey},
+    );
+    final actualizada = _enMarcha(task, data).task;
+    _replaceCached(student, actualizada);
+    await _persist();
+    return actualizada;
+  }
+
+  /// La respuesta de iniciar o pausar trae el reloj y los pasos con el
+  /// progreso del alumno, pero con otros nombres que la agenda.
+  TaskRun _enMarcha(AgendaTask task, Json data) {
+    final actual = data['current_step'] ?? data['first_step'];
+    return TaskRun(
+      task: AgendaTask.fromJson({
+        ...task.toJson(),
+        'task_status': data['task_status'] ?? task.toJson()['task_status'],
+        'task_finished': data['task_finished'] ?? task.finished,
+        'task_remaining_seconds':
+            data['remaining_seconds'] ?? task.remainingSeconds,
+        'task_started_at': data['task_started_at'],
+        'has_timer': data['has_timer'],
+        if (data['steps'] is List) 'steps': data['steps'],
+      }),
+      skipped: data['skipped'] == true,
+      currentStepId: actual is Map ? actual['step_id'] as int? : null,
+    );
   }
 
   void _replaceCached(String student, AgendaTask task) {
