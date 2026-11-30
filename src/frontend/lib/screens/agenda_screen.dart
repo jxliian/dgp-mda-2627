@@ -286,8 +286,16 @@ class _AgendaScreenState extends State<AgendaScreen> {
 
   Widget _listaDeTareas(AppState state) => LoadPanel<List<AgendaTask>>(
     key: ValueKey('$revision/${isoDate(dia)}/${filtros.toQuery()}'),
-    load: () =>
-        state.repository.agenda(widget.student.username, dia, filters: filtros),
+    load: () async {
+      final tasks = await state.repository.agenda(
+        widget.student.username,
+        dia,
+        filters: filtros,
+      );
+      return esSuPropiaAgenda
+          ? Future.wait(tasks.map(state.savedTaskTimer))
+          : tasks;
+    },
     builder: (tareas) {
       final visibles = _filtrar(tareas);
       return PagedItems<AgendaTask>(

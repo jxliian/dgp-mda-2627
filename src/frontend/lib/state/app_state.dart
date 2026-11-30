@@ -38,6 +38,88 @@ class AppState extends ChangeNotifier {
       user != null && (!student || access.flag('profile_mod'));
   AccessSettings get access => user?.access ?? AccessSettings();
 
+  final Map<String, int> _taskSteps = {};
+  final Map<String, Json> _taskTimers = {};
+  String _taskStepKey(AgendaTask task) {
+    final repo = repository;
+    final server = repo is LiveRepository
+        ? repo.api.baseUri.toString()
+        : 'demo';
+    return 'autovida.task_step/$server/${user?.username}/${task.dateKey}/${task.id}';
+  }
+
+  /// El contrato no guarda el paso abierto: se recuerda en este dispositivo.
+  Future<int?> savedTaskStep(AgendaTask task) async {
+    final key = _taskStepKey(task);
+    if (_taskSteps.containsKey(key) || repository is DemoRepository) {
+      return _taskSteps[key];
+    }
+    try {
+      return (await SharedPreferences.getInstance()).getInt(key);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> saveTaskStep(AgendaTask task, int stepId) async {
+    final key = _taskStepKey(task);
+    _taskSteps[key] = stepId;
+    if (repository is DemoRepository) return;
+    try {
+      await (await SharedPreferences.getInstance()).setInt(key, stepId);
+    } on Object {
+      // Conserva el paso en la sesión si no hay almacenamiento disponible.
+    }
+  }
+
+  /// Estado local del reloj. No escribe progreso ni modifica horarios en la API.
+  Future<AgendaTask> savedTaskTimer(AgendaTask task) async {
+    final key = _taskStepKey(task).replaceFirst('task_step/', 'task_timer/');
+    var saved = _taskTimers[key];
+    if (saved == null && repository is! DemoRepository) {
+      try {
+        final value = (await SharedPreferences.getInstance()).getString(key);
+        if (value != null) {
+          saved = Map<String, dynamic>.from(jsonDecode(value) as Map);
+        }
+      } on Object {
+        // Sin almacenamiento se conserva el estado recibido de la tarea.
+      }
+    }
+    try {
+      return AgendaTask.fromJson({...task.toJson(), ...?saved});
+    } on Object {
+      return task;
+    }
+  }
+
+  Future<AgendaTask> saveTaskTimer(
+    AgendaTask task, {
+    required bool running,
+    required int remainingSeconds,
+  }) async {
+    final key = _taskStepKey(task).replaceFirst('task_step/', 'task_timer/');
+    final saved = <String, dynamic>{
+      'task_status': running ? 'in_progress' : 'paused',
+      'task_remaining_seconds': remainingSeconds,
+      'task_started_at': running
+          ? DateTime.now().toUtc().toIso8601String()
+          : null,
+    };
+    _taskTimers[key] = saved;
+    if (repository is! DemoRepository) {
+      try {
+        await (await SharedPreferences.getInstance()).setString(
+          key,
+          jsonEncode(saved),
+        );
+      } on Object {
+        // El reloj sigue funcionando en esta sesión si no se puede persistir.
+      }
+    }
+    return AgendaTask.fromJson({...task.toJson(), ...saved});
+  }
+
   /// Ajustes de visualización del profesorado, las familias y administración.
   ///
   /// El servidor solo guarda los del alumnado, así que estos viven en el
@@ -92,6 +174,8 @@ class AppState extends ChangeNotifier {
   }
 
   void setDemo(bool value) {
+    _taskSteps.clear();
+    _taskTimers.clear();
     repository.close();
     user = null;
     repository = value ? DemoRepository() : _live();

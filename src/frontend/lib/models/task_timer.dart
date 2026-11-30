@@ -3,8 +3,21 @@ import 'package:flutter/foundation.dart';
 
 /// Uses elapsed wall time so delayed frames do not slow the countdown.
 class TaskTimer extends ChangeNotifier {
-  TaskTimer(this.totalSeconds, {DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  TaskTimer(
+    this.totalSeconds, {
+    DateTime Function()? now,
+    int? remainingSeconds,
+    DateTime? startedAt,
+  }) : _now = now ?? DateTime.now {
+    _elapsedMilliseconds =
+        (totalSeconds -
+            (remainingSeconds ?? totalSeconds).clamp(0, totalSeconds)) *
+        1000;
+    if (startedAt != null) {
+      _startedAt = startedAt;
+      _startTicker();
+    }
+  }
   final int totalSeconds;
   final DateTime Function() _now;
   int _elapsedMilliseconds = 0;
@@ -31,6 +44,11 @@ class TaskTimer extends ChangeNotifier {
   void start() {
     if (running || remainingSeconds == 0) return;
     _startedAt = _now();
+    _startTicker();
+    notifyListeners();
+  }
+
+  void _startTicker() {
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (remainingSeconds == 0) {
         pause();
@@ -38,7 +56,6 @@ class TaskTimer extends ChangeNotifier {
         notifyListeners();
       }
     });
-    notifyListeners();
   }
 
   void pause() {

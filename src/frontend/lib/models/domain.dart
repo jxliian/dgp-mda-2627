@@ -227,6 +227,8 @@ class AgendaFilters {
       .toList();
 }
 
+enum TaskStatus { pending, inProgress, paused }
+
 class AgendaTask {
   AgendaTask({
     required this.id,
@@ -238,6 +240,9 @@ class AgendaTask {
     this.startHour,
     this.index = 0,
     this.finished = false,
+    this.status = TaskStatus.pending,
+    this.remainingSeconds,
+    this.startedAt,
     this.alternativeId,
     this.className,
     this.steps = const [],
@@ -254,6 +259,9 @@ class AgendaTask {
   final String? startHour;
   final int index;
   final bool finished;
+  final TaskStatus status;
+  final int? remainingSeconds;
+  final DateTime? startedAt;
   final int? alternativeId;
   final String? className;
   final List<TaskStep> steps;
@@ -280,6 +288,15 @@ class AgendaTask {
     startHour: json['task_start_hour'] as String?,
     index: json['task_index'] as int? ?? 0,
     finished: json['task_finished'] == true,
+    status: switch (json['task_status']) {
+      'in_progress' => TaskStatus.inProgress,
+      'paused' => TaskStatus.paused,
+      _ => TaskStatus.pending,
+    },
+    remainingSeconds: json['task_remaining_seconds'] as int?,
+    startedAt: json['task_started_at'] == null
+        ? null
+        : DateTime.parse(json['task_started_at'] as String),
     alternativeId: json['alt_task_id_fk'] as int?,
     className:
         json['class_name_fk'] as String? ?? json['class_name'] as String?,
@@ -302,6 +319,9 @@ class AgendaTask {
     startHour: startHour,
     index: index,
     finished: done ?? finished,
+    status: status,
+    remainingSeconds: remainingSeconds,
+    startedAt: startedAt,
     alternativeId: alternativeId,
     className: className,
     steps: newSteps,
@@ -319,6 +339,13 @@ class AgendaTask {
     'task_start_hour': startHour,
     'task_index': index,
     'task_finished': finished,
+    'task_status': switch (status) {
+      TaskStatus.pending => 'pending',
+      TaskStatus.inProgress => 'in_progress',
+      TaskStatus.paused => 'paused',
+    },
+    'task_remaining_seconds': remainingSeconds,
+    'task_started_at': startedAt?.toIso8601String(),
     'alt_task_id_fk': alternativeId,
     'class_name_fk': className,
     if (stepsLoaded) 'steps': steps.map((e) => e.toJson()).toList(),

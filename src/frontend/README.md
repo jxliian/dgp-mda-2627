@@ -225,6 +225,27 @@ Sin filtros adicionales se envía únicamente la fecha. Una respuesta vacía mue
 
 La agenda propia del alumno sigue usando `GET /student-tasks/me?task_date=...`: su filtro de estado es local, ya que esa ruta no admite los filtros de la consulta de acompañantes. La demostración aplica los mismos filtros a sus datos ficticios.
 
+### Temporizador visual y pausa (solo frontend)
+
+En **Accesibilidad → Apoyos → Temporizador** se activa o desactiva el reloj
+de cada alumno. Se guarda mediante el campo existente `stud_access_timebar`,
+con los mismos permisos que el resto de ajustes de accesibilidad. Desactivado,
+se ocultan el círculo y sus controles y se puede recorrer la tarea normalmente.
+
+El detalle del alumno incluye un círculo que se vacía según el tiempo restante,
+con el contador `MM:SS` en su interior. **Empezar tarea**, **Pausar tarea** y
+**Reanudar tarea** controlan únicamente ese temporizador. Durante la pausa se
+conservan el tiempo y el paso abierto. Al volver a la tarea se recuperan en este
+dispositivo, separados por servidor, alumno, fecha y tarea. El estado local
+**En curso** o **Pausada** también se muestra en la agenda del alumno.
+
+El reloj funciona en el frontend y guarda su estado en el dispositivo; en la
+demostración se conserva en memoria. No llama a los endpoints de pausa o
+reanudación, porque la reanudación actual del servidor también reprograma
+horarios. No se aplazan tareas ni se abre una pantalla de conflicto o se salta
+a otra tarea al usar el reloj. La sincronización del temporizador y del paso
+entre dispositivos queda pendiente de un contrato específico de backend.
+
 ### Pasos de tareas: consulta, alta, edición, borrado y orden
 
 Al entrar en una tarea se muestra directamente el primer paso, con su título, descripción y el contador «Paso 1 de N». El botón **Siguiente paso** avanza de uno en uno y **Paso anterior** permite volver. La lista completa solo se abre con **Ver los pasos**; no aparece al entrar. Selección y gestión reutilizan `TaskStepsScreen`, conservando los controles y el aspecto de cada recorrido. Una tarea con un único paso también muestra su título y descripción. Al llegar al último paso se ofrece completar la tarea únicamente cuando el servidor permite guardar progreso; en caso contrario se permite volver a las tareas sin cambiar su estado.

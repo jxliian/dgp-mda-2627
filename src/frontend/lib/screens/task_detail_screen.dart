@@ -2,6 +2,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
+import '../models/task_timer.dart';
+import '../ui/widgets/task_countdown.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
@@ -30,6 +32,10 @@ class TaskDetailScreen extends StatefulWidget {
 
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
   late AgendaTask task;
+  TaskTimer? reloj;
+  bool pasoRecuperado = false;
+  bool cargandoTemporizador = true;
+  bool temporizadorDisponible = false;
   int paso = 0;
   bool ocupado = false;
   String? error;
@@ -39,6 +45,60 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   void initState() {
     super.initState();
     task = widget.task;
+    _prepararReloj();
+  }
+
+  void _prepararReloj() {
+    reloj?.dispose();
+    reloj = TaskTimer(
+      task.duration * 60,
+      remainingSeconds: task.remainingSeconds,
+      startedAt:
+          temporizadorDisponible &&
+              !task.finished &&
+              task.status == TaskStatus.inProgress
+          ? task.startedAt
+          : null,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final habilitado =
+        esSuPropiaAgenda && AppScope.of(context).access.flag('timebar');
+    if (habilitado != temporizadorDisponible) {
+      temporizadorDisponible = habilitado;
+      _prepararReloj();
+    }
+    if (pasoRecuperado) return;
+    pasoRecuperado = true;
+    if (!esSuPropiaAgenda) return;
+    final state = AppScope.of(context);
+    Future.wait([state.savedTaskStep(task), state.savedTaskTimer(task)]).then((
+      saved,
+    ) {
+      if (!mounted) return;
+      setState(() {
+        task = saved[1] as AgendaTask;
+        final encontrado = pasos.indexWhere((step) => step.id == saved[0]);
+        if (encontrado >= 0) paso = encontrado;
+        cargandoTemporizador = false;
+        _prepararReloj();
+      });
+    });
+  }
+
+  void _recordarPaso() {
+    if (esSuPropiaAgenda && pasoActual != null) {
+      AppScope.of(context).saveTaskStep(task, pasoActual!.id);
+    }
+  }
+
+  @override
+  void dispose() {
+    reloj?.dispose();
+    super.dispose();
   }
 
   bool get esSuPropiaAgenda => AppScope.of(context).student;
@@ -47,6 +107,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   /// Marcar una tarea como hecha necesita que el servidor guarde el progreso.
   bool get puedeCompletar => AppScope.of(context).repository.canTrackProgress;
+  bool get puedePausar =>
+      esSuPropiaAgenda &&
+      !task.finished &&
+      AppScope.of(context).access.flag('timebar');
+  bool get pausada => puedePausar && task.status == TaskStatus.paused;
 
   /// Las tareas de aula se gestionan desde el aula. Las individuales las
   /// elimina su alumno (si tiene permiso) o quien le acompaña.
@@ -88,6 +153,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Future<void> _operar(
     Future<void> Function(AutovidaRepository repositorio) accion,
   ) async {
+    if (ocupado) return;
     setState(() {
       ocupado = true;
       error = null;
@@ -101,13 +167,31 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
+  Future<void> cambiarEjecucion() => _operar((_) async {
+    _recordarPaso();
+    final enCurso = task.status == TaskStatus.inProgress;
+    if (enCurso) reloj!.pause();
+    final remaining = reloj!.remainingSeconds;
+    final actualizada = await AppScope.of(
+      context,
+    ).saveTaskTimer(task, running: !enCurso, remainingSeconds: remaining);
+    if (!mounted) return;
+    setState(() {
+      task = actualizada;
+      _prepararReloj();
+    });
+  });
+
   Future<void> darPorTerminada() => _operar((repositorio) async {
     final actualizada = await repositorio.completeTask(
       widget.student.username,
       task,
     );
     if (!mounted) return;
-    setState(() => task = actualizada);
+    setState(() {
+      task = actualizada;
+      _prepararReloj();
+    });
     final siguiente = siguientePendiente;
     await showCelebration(
       context,
@@ -144,7 +228,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       context,
       TaskStepsScreen.select(task: task, current: paso),
     );
-    if (elegido != null && mounted) setState(() => paso = elegido);
+    if (elegido != null && mounted) {
+      setState(() => paso = elegido);
+      _recordarPaso();
+    }
   }
 
   Future<void> eliminar() async {
@@ -166,15 +253,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       TaskStepsScreen(task: task, student: widget.student),
     );
     if (!mounted) return;
+    final repoState = AppScope.of(context);
     await _operar((repo) async {
       final fresh = await repo.taskWithSteps(
         task,
         student: widget.student.username,
       );
+      final actualizada = esSuPropiaAgenda
+          ? await repoState.savedTaskTimer(fresh)
+          : fresh;
       if (!mounted) return;
       setState(() {
-        task = fresh;
+        task = actualizada;
         paso = paso.clamp(0, fresh.steps.isEmpty ? 0 : fresh.steps.length - 1);
+        _prepararReloj();
       });
       if (changed == true) AppScope.of(context).confirm('Pasos actualizados');
     });
@@ -183,36 +275,49 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    return PageShell(
-      title: task.title,
-      subtitle: _cuando,
-      headerAvatar: esSuPropiaAgenda
-          ? null
-          : UserAvatar(user: widget.student, size: 56),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (error != null) Notice(error!, error: true),
-          MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.4,
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: taskBadges(
-                task,
-                own: laCreoElAlumno,
-                viewerIsStudent: esSuPropiaAgenda,
+    return PopScope(
+      canPop: !ocupado,
+      child: PageShell(
+        title: task.title,
+        subtitle: _cuando,
+        actions: [
+          if (puedePausar)
+            TaskCountdown(
+              timer: reloj!,
+              paused: pausada,
+              diameter: Pantalla.letraGrande(context) ? 96 : 112,
+            ),
+        ],
+        headerAvatar: esSuPropiaAgenda
+            ? null
+            : UserAvatar(user: widget.student, size: 56),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (error != null) Notice(error!, error: true),
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.4,
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  ...taskBadges(
+                    task,
+                    own: laCreoElAlumno,
+                    viewerIsStudent: esSuPropiaAgenda,
+                  ),
+                ],
               ),
             ),
-          ),
-          SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
-          _contenido(state),
-          if (!esSuPropiaAgenda && puedeCompletar)
-            const Notice(_loMarcaElAlumno),
-          if (esDeAula) Notice(_seGestionaEnElAula(task.className!)),
-          SizedBox(height: Pantalla.letraGrande(context) ? 12 : 24),
-          _acciones(),
-        ],
+            SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
+            _contenido(state),
+            if (!esSuPropiaAgenda && puedeCompletar)
+              const Notice(_loMarcaElAlumno),
+            if (esDeAula) Notice(_seGestionaEnElAula(task.className!)),
+            SizedBox(height: Pantalla.letraGrande(context) ? 12 : 24),
+            _acciones(),
+          ],
+        ),
       ),
     );
   }
@@ -248,8 +353,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool get hayPasoSiguiente => paso < pasos.length - 1;
 
   void cambiarPaso(int destino) {
-    if (ocupado || destino < 0 || destino >= pasos.length) return;
+    if (ocupado || pausada || destino < 0 || destino >= pasos.length) return;
     setState(() => paso = destino);
+    _recordarPaso();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final contenido = contenidoKey.currentContext;
       if (mounted && contenido != null) {
@@ -282,9 +388,25 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   Widget _acciones() => ScreenActions(
     topPadding: 0,
     secondary: [
+      if (puedePausar && !pausada)
+        OutlinedButton.icon(
+          onPressed: ocupado || cargandoTemporizador ? null : cambiarEjecucion,
+          icon: Icon(
+            task.status == TaskStatus.inProgress
+                ? Icons.pause
+                : Icons.play_arrow,
+          ),
+          label: Text(
+            task.status == TaskStatus.inProgress
+                ? 'Pausar tarea'
+                : 'Empezar tarea',
+          ),
+        ),
       if (porPasos)
         OutlinedButton.icon(
-          onPressed: ocupado || paso == 0 ? null : () => cambiarPaso(paso - 1),
+          onPressed: ocupado || pausada || paso == 0
+              ? null
+              : () => cambiarPaso(paso - 1),
           icon: const Icon(Icons.arrow_back),
           label: const Text('Paso anterior'),
         ),
@@ -298,7 +420,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ),
       if (porPasos)
         OutlinedButton.icon(
-          onPressed: ocupado ? null : verLosPasos,
+          onPressed: ocupado || pausada ? null : verLosPasos,
           icon: const Icon(Icons.list_alt_outlined),
           label: const Text('Ver los pasos'),
         ),
@@ -310,7 +432,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           label: const Text('Hacer la tarea alternativa'),
         ),
     ],
-    primary: hayPasoSiguiente
+    primary: puedePausar && pausada
+        ? FilledButton.icon(
+            onPressed: ocupado || cargandoTemporizador
+                ? null
+                : cambiarEjecucion,
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Reanudar tarea'),
+          )
+        : hayPasoSiguiente
         ? FilledButton.icon(
             onPressed: ocupado ? null : () => cambiarPaso(paso + 1),
             icon: const Icon(Icons.arrow_forward),

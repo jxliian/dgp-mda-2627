@@ -44,10 +44,24 @@ List<Widget> taskBadges(
       icon: Icons.person_outline,
     ),
   StatusBadge(
-    task.finished ? 'Completada' : 'Pendiente',
-    tone: task.finished ? BadgeTone.done : BadgeTone.neutral,
+    task.finished
+        ? 'Completada'
+        : switch (task.status) {
+            TaskStatus.paused => 'Pausada',
+            TaskStatus.inProgress => 'En curso',
+            TaskStatus.pending => 'Pendiente',
+          },
+    tone: task.finished
+        ? BadgeTone.done
+        : task.status == TaskStatus.paused
+        ? BadgeTone.warm
+        : BadgeTone.neutral,
     icon: task.finished
         ? Icons.check_circle_outline
-        : Icons.radio_button_unchecked,
+        : switch (task.status) {
+            TaskStatus.paused => Icons.pause_circle_outline,
+            TaskStatus.inProgress => Icons.play_circle_outline,
+            TaskStatus.pending => Icons.radio_button_unchecked,
+          },
   ),
 ];
