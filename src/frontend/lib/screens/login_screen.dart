@@ -69,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool get esAlumno => role == UserRole.student;
   bool get _puedeEnviar =>
       !esAlumno ||
-      (_modoAlumnoCargado &&
+      ((_modoAlumnoCargado || widget.student == null) &&
           _errorModoAlumno == null &&
           password.text.isNotEmpty &&
           password.text.length >= minContrasenaAlumno &&
@@ -95,16 +95,17 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _cargarModoAccesoAlumno() async {
+  /// Consulta si el alumno entra con dibujos. Sin `usuario` se usa el de la
+  /// ficha que se ha pulsado; quien escribe su nombre lo pasa al enviar.
+  Future<void> _cargarModoAccesoAlumno([String? usuario]) async {
+    final nombre = usuario ?? widget.student!.username;
     setState(() {
       _cargandoModoAlumno = true;
       _errorModoAlumno = null;
     });
     try {
       final repositorio = AppScope.of(context).repository;
-      final usaImagenes = await repositorio.usesImagePassword(
-        widget.student!.username,
-      );
+      final usaImagenes = await repositorio.usesImagePassword(nombre);
       final imagenes = usaImagenes
           ? await repositorio.passwordImages()
           : const <PasswordLoginImage>[];
@@ -137,6 +138,21 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> entrar() async {
+    // El alumno que escribe su nombre no ha pasado por su foto, así que el modo
+    // de acceso no se ha consultado todavía: sin esto la pantalla se quedaba
+    // girando y no se podía entrar nunca en un servidor sin fotos de clase.
+    if (esAlumno && widget.student == null && !_modoAlumnoCargado) {
+      if (!form.currentState!.validate()) return;
+      await _cargarModoAccesoAlumno(username.text.trim());
+      if (!mounted || _errorModoAlumno != null) return;
+      if (_alumnoUsaImagenes) {
+        setState(() {
+          password.clear();
+          error = 'Entras con dibujos: elige tus animales.';
+        });
+        return;
+      }
+    }
     if (esAlumno && !_modoAlumnoCargado) return;
     if (esAlumno && password.text.isEmpty) {
       setState(() => error = 'Introduce tu contraseña.');
@@ -242,7 +258,9 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
             if (esAlumno && _errorModoAlumno != null)
               Notice(_errorModoAlumno!, error: true)
-            else if (esAlumno && (!_modoAlumnoCargado || _cargandoModoAlumno))
+            else if (esAlumno &&
+                (_cargandoModoAlumno ||
+                    (widget.student != null && !_modoAlumnoCargado)))
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),
@@ -595,9 +613,7 @@ class _TecladoDeDibujos extends StatelessWidget {
       button: true,
       excludeSemantics: true,
       child: OutlinedButton(
-        onPressed: habilitado && !_completa
-            ? () => _escribir(image.id)
-            : null,
+        onPressed: habilitado && !_completa ? () => _escribir(image.id) : null,
         style: OutlinedButton.styleFrom(
           padding: EdgeInsets.all(bajo ? 4 : 8),
           minimumSize: Size(0, bajo ? 132 : 160),
