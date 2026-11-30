@@ -229,6 +229,11 @@ finally:
 PY
 }
 
+cargar_imagenes_contrasena() {
+  paso 'Cargando las imágenes iniciales de contraseña (si el catálogo está vacío)'
+  "$VENV/bin/python" "$RAIZ/scripts/cargar_imagenes_contrasena.py"
+}
+
 arrancar_api() {
   paso "API en http://127.0.0.1:$PUERTO_API  (documentación en /docs)"
   (cd "$BACKEND" && exec "$VENV/bin/python" -m uvicorn proyectFastAPI.main:app \
@@ -290,6 +295,7 @@ main() {
   instalar_dependencias_si_faltan
   arrancar_base_de_datos
   preparar_datos
+  cargar_imagenes_contrasena
   if [[ "$CON_WEB" == true ]]; then
     arrancar_frontend
   fi
