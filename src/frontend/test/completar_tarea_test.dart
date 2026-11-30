@@ -1,6 +1,7 @@
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/screens/agenda_screen.dart';
 import 'package:autovida/screens/task_detail_screen.dart';
+import 'package:autovida/screens/task_done_screen.dart';
 import 'package:autovida/services/api_client.dart';
 import 'package:autovida/services/demo_repository.dart';
 import 'package:autovida/services/repository.dart';
@@ -125,12 +126,20 @@ void main() {
       final state = await abrirTarea(tester, repo, tarea);
 
       expect(find.text('Pendiente'), findsOneWidget);
-      await pulsar(tester, 'He terminado la tarea');
+      await tester.ensureVisible(find.text('He terminado la tarea'));
+      await tester.tap(find.text('He terminado la tarea'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
+      // El refuerzo va en su propia pantalla, no en una ventana emergente.
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('¡Tarea terminada!'), findsOneWidget);
       expect(
         find.textContaining('Has terminado «Poner la mesa»'),
         findsOneWidget,
       );
+      await tester.pump(TaskDoneScreen.espera);
+      await tester.pumpAndSettle();
       final guardada = await recargar(repo, tarea);
       expect(guardada.finished, true);
       expect(guardada.status, TaskStatus.completed);

@@ -19,6 +19,7 @@ class PagedItems<T> extends StatefulWidget {
     this.grid = false,
     this.maxColumns = 4,
     this.empty = 'No hay elementos para mostrar.',
+    this.focus,
   });
 
   final List<T> items;
@@ -30,12 +31,18 @@ class PagedItems<T> extends StatefulWidget {
   final int maxColumns;
   final String empty;
 
+  /// Posición de un elemento al que hay que asomarse: la lista se abre en la
+  /// página que lo contiene. Sirve para volver de una tarea terminada a la
+  /// siguiente sin obligar a buscarla.
+  final int? focus;
+
   @override
   State<PagedItems<T>> createState() => _PagedItemsState<T>();
 }
 
 class _PagedItemsState<T> extends State<PagedItems<T>> {
   int page = 0;
+  int? _focoAtendido;
 
   /// Ancho reservado a cada flecha, ocupada o no.
   static const _columnaDeFlecha = 72.0;
@@ -56,6 +63,12 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
   @override
   Widget build(BuildContext context) {
     if (widget.items.isEmpty) return Notice(widget.empty);
+    // Cuántos caben depende de la escala del texto, que solo se sabe aquí.
+    final foco = widget.focus;
+    if (foco != null && foco != _focoAtendido && foco < widget.items.length) {
+      _focoAtendido = foco;
+      page = foco ~/ _porPagina;
+    }
     if (page >= _paginas) page = _paginas - 1;
     final visibles = widget.items
         .skip(page * _porPagina)
@@ -86,10 +99,7 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
               if (!aLosLados)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _flecha(anterior: true),
-                    _flecha(anterior: false),
-                  ],
+                  children: [_flecha(anterior: true), _flecha(anterior: false)],
                 ),
               const SizedBox(height: 8),
               Semantics(

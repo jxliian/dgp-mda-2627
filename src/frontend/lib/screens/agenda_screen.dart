@@ -38,6 +38,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
   int revision = 0;
   String? aviso;
   String? aula;
+
+  /// Tarea que se acaba de abrir. Si vuelve terminada, la lista se coloca en
+  /// la siguiente sin completar en lugar de quedarse donde estaba.
+  int? ultimaAbierta;
   bool aulaPedida = false;
 
   AgendaFilters get filtros => AgendaFilters(
@@ -94,7 +98,27 @@ class _AgendaScreenState extends State<AgendaScreen> {
       context,
       TaskDetailScreen(student: widget.student, task: tarea, dayTasks: delDia),
     );
-    if (mounted) _recargar();
+    if (mounted) {
+      ultimaAbierta = tarea.id;
+      _recargar();
+    }
+  }
+
+  /// Posición de la siguiente tarea sin completar después de la que se acaba
+  /// de terminar. Si no queda ninguna por detrás, se mira desde el principio;
+  /// si la tarea abierta no se terminó, no se mueve nada.
+  int? _posicionDeLaSiguiente(List<AgendaTask> visibles) {
+    final id = ultimaAbierta;
+    if (id == null) return null;
+    final abierta = visibles.indexWhere((t) => t.id == id);
+    if (abierta < 0 || !visibles[abierta].finished) return null;
+    for (var i = abierta + 1; i < visibles.length; i++) {
+      if (!visibles[i].finished) return i;
+    }
+    for (var i = 0; i < abierta; i++) {
+      if (!visibles[i].finished) return i;
+    }
+    return null;
   }
 
   Future<void> modificarTarea(AgendaTask tarea) async {
@@ -306,13 +330,19 @@ class _AgendaScreenState extends State<AgendaScreen> {
     },
     builder: (tareas) {
       final visibles = _filtrar(tareas);
+      final siguiente = _posicionDeLaSiguiente(visibles);
       return PagedItems<AgendaTask>(
         items: visibles,
+        focus: siguiente,
         pageSize: _tareasPorPagina(visibles.length),
         empty: !filtros.isEmpty || filtro != _filtros.first
             ? 'No hay tareas con estos filtros.'
             : 'No hay actividades para esta fecha.',
-        builder: (tarea) => _ficha(tarea, tareas),
+        builder: (tarea) => _ficha(
+          tarea,
+          tareas,
+          destacada: siguiente != null && visibles[siguiente].id == tarea.id,
+        ),
       );
     },
   );
@@ -323,9 +353,13 @@ class _AgendaScreenState extends State<AgendaScreen> {
     return total == 0 ? 1 : total;
   }
 
-  Widget _ficha(AgendaTask tarea, List<AgendaTask> delDia) {
+  Widget _ficha(
+    AgendaTask tarea,
+    List<AgendaTask> delDia, {
+    bool destacada = false,
+  }) {
     final esSuya = tarea.creator == widget.student.username;
-    return ActionTile(
+    final ficha = ActionTile(
       title: tarea.title,
       subtitle:
           '${tarea.startHour?.substring(0, 5) ?? 'Sin hora fija'} · ${tarea.duration} min',
@@ -350,6 +384,21 @@ class _AgendaScreenState extends State<AgendaScreen> {
           : null,
       trailing: _puedeModificar(tarea) ? _botonModificar(tarea) : null,
       onTap: () => abrirTarea(tarea, delDia),
+    );
+    if (!destacada) return ficha;
+    // La que toca ahora va señalada, que es lo que se le promete al alumno al
+    // devolverle a la lista después de terminar una tarea.
+    return Semantics(
+      label: 'Tu siguiente tarea',
+      container: true,
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Medidas.radioTarjeta + 4),
+          border: Border.all(color: Paleta.bosque, width: Medidas.trazoGrueso),
+        ),
+        child: ficha,
+      ),
     );
   }
 

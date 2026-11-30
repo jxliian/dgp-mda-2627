@@ -2,40 +2,27 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import '../theme.dart';
 
-/// Refuerzo positivo al terminar una tarea: confeti, un icono grande y una
-/// frase corta.
+/// Confeti de refuerzo: cae una vez, de arriba abajo, y se queda quieto.
 ///
-/// La celebración no se cierra sola: el alumno decide cuándo continuar, y el
-/// botón dice a dónde va a ir. Si el sistema tiene las animaciones reducidas,
-/// el confeti se dibuja quieto en lugar de caer.
-Future<void> showCelebration(
-  BuildContext context, {
-  required String message,
-  required String continueLabel,
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (context) =>
-      _Celebracion(message: message, continueLabel: continueLabel),
-);
+/// Ocupa todo el espacio que le den y no atiende a pulsaciones, así que se pone
+/// detrás del contenido. Si el sistema tiene las animaciones reducidas, se
+/// dibuja parado a media caída en lugar de moverse.
+class Confetti extends StatefulWidget {
+  const Confetti({super.key, this.papeles = 44});
 
-class _Celebracion extends StatefulWidget {
-  const _Celebracion({required this.message, required this.continueLabel});
-
-  final String message;
-  final String continueLabel;
+  final int papeles;
 
   @override
-  State<_Celebracion> createState() => _CelebracionState();
+  State<Confetti> createState() => _ConfettiState();
 }
 
-class _CelebracionState extends State<_Celebracion>
+class _ConfettiState extends State<Confetti>
     with SingleTickerProviderStateMixin {
   late final AnimationController control = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2600),
   );
-  final List<_Papelito> papelitos = _Papelito.generar(44);
+  late final List<_Papelito> papelitos = _Papelito.generar(widget.papeles);
 
   @override
   void initState() {
@@ -52,70 +39,21 @@ class _CelebracionState extends State<_Celebracion>
   @override
   Widget build(BuildContext context) {
     final sinMovimiento = MediaQuery.of(context).disableAnimations;
-    return Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      backgroundColor: Colors.transparent,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: control,
-                builder: (context, _) => CustomPaint(
-                  painter: _ConfetiPainter(
-                    papelitos,
-                    avance: sinMovimiento ? .35 : control.value,
-                  ),
-                ),
-              ),
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: control,
+          builder: (context, _) => CustomPaint(
+            size: Size.infinite,
+            painter: _ConfetiPainter(
+              papelitos,
+              avance: sinMovimiento ? .35 : control.value,
             ),
           ),
-          _tarjeta(context),
-        ],
+        ),
       ),
     );
   }
-
-  Widget _tarjeta(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 560),
-    child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.emoji_events_outlined,
-              size: 96,
-              color: Paleta.ambar,
-            ),
-            const SizedBox(height: 18),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                '¡Muy bien!',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              widget.message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 19, height: 1.5),
-            ),
-            const SizedBox(height: 28),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.arrow_forward),
-              label: Text(widget.continueLabel),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 /// Un papelito de confeti con su trayectoria ya sorteada.

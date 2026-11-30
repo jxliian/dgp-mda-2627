@@ -7,6 +7,7 @@ import '../ui/widgets/task_countdown.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
+import 'task_done_screen.dart';
 import 'task_steps_screen.dart';
 
 /// Ejecución de la tarea: muestra un único paso, empezando por el primero.
@@ -266,24 +267,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       task = actualizada;
       _prepararReloj();
     });
+    // El refuerzo va en su propia pantalla, no en una ventana emergente.
     final siguiente = siguientePendiente;
-    await showCelebration(
+    await openPage<void>(
       context,
-      message: siguiente == null
-          ? 'Has terminado «${task.title}». No te queda ninguna tarea para este día.'
-          : 'Has terminado «${task.title}». Ahora toca «${siguiente.title}».',
-      continueLabel: siguiente == null
-          ? 'Volver a mis tareas'
-          : 'Ir a la siguiente tarea',
+      TaskDoneScreen(task: task.title, next: siguiente?.title),
     );
     if (!mounted) return;
-    // Al terminar, el alumno va derecho a donde está la siguiente tarea en
-    // lugar de volver a la lista y tener que buscarla.
-    if (siguiente == null) {
-      Navigator.pop(context, true);
-    } else {
-      _irA(siguiente);
-    }
+    // Y de ahí se vuelve a la lista de tareas, que es la que se coloca en la
+    // siguiente sin completar; entrar derecho en ella saltaba ese paso.
+    Navigator.pop(context, true);
   });
 
   void _irA(AgendaTask otra) => Navigator.pushReplacement(

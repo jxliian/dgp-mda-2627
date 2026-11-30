@@ -10,7 +10,7 @@ export 'widgets/session_actions.dart';
 export 'widgets/avatar_editor.dart';
 export 'widgets/bar_action.dart';
 export 'widgets/brand.dart';
-export 'widgets/celebration.dart';
+export 'widgets/confetti.dart';
 export 'widgets/content_picture.dart';
 export 'widgets/enrollment_transfer.dart';
 export 'widgets/form_actions.dart';

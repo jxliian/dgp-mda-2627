@@ -140,16 +140,17 @@ void main() {
     expect(find.text('Ver los pasos'), findsNothing);
     expect(find.text('He terminado la tarea'), findsOneWidget);
 
-    // Al terminar hay refuerzo positivo y se sale hacia la tarea siguiente.
+    // Al terminar, el refuerzo ocupa su propia pantalla, y de ahí se vuelve a
+    // la lista de tareas colocada en la siguiente sin completar.
     await tester.tap(find.text('He terminado la tarea'));
-    await tester.pumpAndSettle();
-    expect(find.text('¡Muy bien!'), findsOneWidget);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('¡Tarea terminada!'), findsOneWidget);
     expect(find.textContaining('Regar las plantas'), findsOneWidget);
-    await tester.tap(find.text('Ir a la siguiente tarea'));
+    await tester.tap(find.text('Ir a mis tareas'));
     await tester.pumpAndSettle();
+    expect(find.text('Mis tareas'), findsOneWidget);
     expect(find.text('Regar las plantas'), findsWidgets);
-    await tester.tap(find.text('Volver'));
-    await tester.pumpAndSettle();
 
     // La creación empieza por los datos y continúa con los pasos opcionales.
     await tester.ensureVisible(find.text('Añadir mi tarea'));
