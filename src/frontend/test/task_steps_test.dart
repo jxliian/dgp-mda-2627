@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/screens/class_tasks_screen.dart';
 import 'package:autovida/screens/task_detail_screen.dart';
+import 'package:autovida/screens/task_steps_screen.dart';
 import 'package:autovida/services/api_client.dart';
 import 'package:autovida/services/demo_repository.dart';
 import 'package:autovida/services/repository.dart';
@@ -323,6 +324,15 @@ Future<void> _mount(
     tester.platformDispatcher.textScaleFactorTestValue = 1.4;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
+  final alumno = AppUser(
+    username: 'pablo',
+    fullName: 'Pablo',
+    role: UserRole.student,
+  );
+  // La pantalla de la tarea del alumno se ha quedado con dos botones y ya no
+  // lleva el de gestionar pasos: con sesión de alumno, la gestión se abre
+  // directamente, que es lo que esta prueba mide.
+  final esAlumno = state.repository.currentUser?.role == UserRole.student;
   await tester.pumpWidget(
     AppScope(
       state: state,
@@ -333,14 +343,9 @@ Future<void> _mount(
               onPressed: () => Navigator.push<void>(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => TaskDetailScreen(
-                    student: AppUser(
-                      username: 'pablo',
-                      fullName: 'Pablo',
-                      role: UserRole.student,
-                    ),
-                    task: task,
-                  ),
+                  builder: (_) => esAlumno
+                      ? TaskStepsScreen(task: task, student: alumno)
+                      : TaskDetailScreen(student: alumno, task: task),
                 ),
               ),
               child: const Text('Abrir tarea'),
@@ -351,7 +356,7 @@ Future<void> _mount(
     ),
   );
   await _tap(tester, 'Abrir tarea');
-  await _tap(tester, 'Pasos de la tarea');
+  if (!esAlumno) await _tap(tester, 'Pasos de la tarea');
 }
 
 Future<void> _tap(WidgetTester tester, String text) async {
@@ -581,10 +586,12 @@ void main() {
         expect(find.text('Eliminar paso'), findsOneWidget);
         expect(find.byTooltip('Subir paso 1'), findsOneWidget);
         expect(api.posts, hasLength(1));
-        await _tap(tester, 'Cerrar pasos');
-        expect(find.text('Leer el enunciado'), findsOneWidget);
-        await _tap(tester, 'Pasos de la tarea');
-        expect(find.text('Leer el enunciado'), findsOneWidget);
+        if (role != UserRole.student) {
+          await _tap(tester, 'Cerrar pasos');
+          expect(find.text('Leer el enunciado'), findsOneWidget);
+          await _tap(tester, 'Pasos de la tarea');
+          expect(find.text('Leer el enunciado'), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
         await _close(tester, state);
       });

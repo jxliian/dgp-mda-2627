@@ -88,10 +88,52 @@ void main() {
     return state;
   }
 
-  testWidgets('se entra por el primer paso y la lista está detrás del botón', (
+  testWidgets('el alumno solo tiene dos botones, del mismo tamaño', (
     tester,
   ) async {
     final state = await abrir(tester, tareaConPasos('lucia'));
+
+    expect(find.textContaining('Paso 1 de 3'), findsOneWidget);
+    expect(find.text('Saca los platos'), findsOneWidget);
+
+    // Recorrer y gestionar los pasos no es cosa suya: estorba.
+    for (final sobra in [
+      'Paso anterior',
+      'Siguiente paso',
+      'Ver los pasos',
+      'Pasos de la tarea',
+      'He terminado la tarea',
+    ]) {
+      expect(find.text(sobra), findsNothing, reason: '$sobra sigue ahí');
+    }
+
+    // Las dos que quedan, una al lado de la otra y del mismo tamaño: si una se
+    // ve más grande, deja de ser una elección.
+    final hecho = find.widgetWithText(FilledButton, 'He hecho este paso');
+    final noPuedo = find.widgetWithText(OutlinedButton, 'Hoy no he podido');
+    expect(hecho, findsOneWidget);
+    expect(noPuedo, findsOneWidget);
+    expect(tester.getSize(hecho), tester.getSize(noPuedo));
+    expect(tester.getSize(hecho).height, greaterThanOrEqualTo(72));
+    expect(tester.getTopLeft(hecho).dy, tester.getTopLeft(noPuedo).dy);
+    expect(
+      tester.getTopLeft(noPuedo).dx,
+      lessThan(tester.getTopLeft(hecho).dx),
+    );
+
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    state.dispose();
+  });
+
+  testWidgets('quien acompaña recorre los pasos y abre la lista', (
+    tester,
+  ) async {
+    final state = await abrir(
+      tester,
+      tareaConPasos('lucia'),
+      role: UserRole.parent,
+    );
 
     expect(find.textContaining('Paso 1 de 3'), findsOneWidget);
     expect(find.text('Saca los platos'), findsOneWidget);
@@ -104,10 +146,10 @@ void main() {
           .onPressed,
       isNull,
     );
-    // Terminar la tarea no se ofrece hasta cumplir todos los pasos: lo que
-    // hay en cada paso es decir que ese paso ya está hecho.
+    // Marcar los pasos y terminar la tarea son cosa del alumno.
     expect(find.text('He terminado la tarea'), findsNothing);
-    expect(find.text('He hecho este paso'), findsOneWidget);
+    expect(find.text('He hecho este paso'), findsNothing);
+    expect(find.text('Hoy no he podido'), findsNothing);
     // Los demás pasos no se enseñan de entrada.
     expect(find.textContaining('Tenedor a la izquierda'), findsNothing);
     expect(find.text('Ver los pasos'), findsOneWidget);
@@ -129,9 +171,8 @@ void main() {
     expect(find.textContaining('Paso 3 de 3'), findsOneWidget);
     expect(find.text('Pon los vasos'), findsOneWidget);
     expect(find.text('Siguiente paso'), findsNothing);
-    // Ni en el último paso: quedan los dos primeros sin cumplir.
     expect(find.text('He terminado la tarea'), findsNothing);
-    expect(find.text('He hecho este paso'), findsOneWidget);
+    expect(find.text('Volver a las tareas'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -202,10 +243,15 @@ void main() {
         expect(find.text('He terminado la tarea'), findsNothing);
         expect(find.text('Volver a las tareas'), findsOneWidget);
         final previous = find.text('Paso anterior');
-        await tester.ensureVisible(previous);
-        await tester.tap(previous);
-        await tester.pumpAndSettle();
-        expect(find.text('Preparar el material.'), findsOneWidget);
+        if (role == UserRole.student) {
+          // Sin flechas en la pantalla del alumno: para atrás no se vuelve.
+          expect(previous, findsNothing);
+        } else {
+          await tester.ensureVisible(previous);
+          await tester.tap(previous);
+          await tester.pumpAndSettle();
+          expect(find.text('Preparar el material.'), findsOneWidget);
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         state.dispose();
@@ -219,10 +265,18 @@ void main() {
   for (final tamano in [const Size(1280, 800), const Size(800, 1280)]) {
     final nombre = '${tamano.width.toInt()}x${tamano.height.toInt()}';
     testWidgets('los pasos caben en una tablet de $nombre', (tester) async {
-      final state = await abrir(tester, tareaConPasos('lucia'), tamano: tamano);
+      var state = await abrir(tester, tareaConPasos('lucia'), tamano: tamano);
       expect(tester.takeException(), isNull);
       expect(desplazamiento(tester), 0, reason: 'El paso 1 no cabe en $nombre');
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
 
+      state = await abrir(
+        tester,
+        tareaConPasos('lucia'),
+        tamano: tamano,
+        role: UserRole.parent,
+      );
       await tester.tap(find.text('Ver los pasos'));
       await tester.pumpAndSettle();
       expect(find.text('Pasos de la tarea'), findsOneWidget);

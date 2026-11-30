@@ -84,6 +84,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         task = saved[1] as AgendaTask;
         final encontrado = pasos.indexWhere((step) => step.id == saved[0]);
         if (encontrado >= 0) paso = encontrado;
+        if (pasos.isNotEmpty && pasos[paso].finished) paso = _pasoQueFalta;
         cargandoTemporizador = false;
         _prepararReloj();
       });
@@ -119,6 +120,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// ahí no se marca el paso por separado.
   bool get marcaPasos => esSuPropiaAgenda && puedeCompletar && porPasos;
   bool get pasoActualHecho => pasoActual?.finished ?? true;
+
+  /// Primer paso sin hacer. Si están todos, el último, que es donde aparece
+  /// el botón de terminar la tarea.
+  int get _pasoQueFalta {
+    if (pasos.isEmpty) return 0;
+    final falta = pasos.indexWhere((step) => !step.finished);
+    return falta >= 0 ? falta : pasos.length - 1;
+  }
+
   bool get puedeDarPorTerminada =>
       esSuPropiaAgenda &&
       puedeCompletar &&
@@ -214,10 +224,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (!mounted) return;
     // El avance va aquí dentro: `cambiarPaso` no se mueve mientras la pantalla
     // está ocupada guardando, que es justo este momento.
-    final siguiente = paso < actualizada.steps.length - 1 ? paso + 1 : paso;
     setState(() {
       task = actualizada;
-      paso = siguiente;
+      paso = _pasoQueFalta;
     });
     _recordarPaso();
   });
@@ -456,8 +465,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return '$titulo. $_textoDelContenido';
   }
 
+  /// Alto de los dos botones del alumno: el mismo para los dos, que es lo que
+  /// los vuelve una elección y no una sugerencia con una salida de emergencia.
+  double get _altoBoton =>
+      MediaQuery.of(context).size.height < Pantalla.altoHolgado ? 72 : 88;
+
   Widget _acciones() => ScreenActions(
     topPadding: 0,
+    symmetric: esSuPropiaAgenda,
     secondary: [
       if (puedePausar && !pausada)
         OutlinedButton.icon(
@@ -473,7 +488,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 : 'Empezar tarea',
           ),
         ),
-      if (porPasos)
+      // Recorrer y gestionar los pasos es cosa de quien acompaña. En la
+      // pantalla del alumno estorba: con cuatro botones más alrededor, decir
+      // «he hecho este paso» deja de ser lo evidente que tiene que ser.
+      if (porPasos && !esSuPropiaAgenda)
         OutlinedButton.icon(
           onPressed: ocupado || pausada || paso == 0
               ? null
@@ -481,26 +499,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           icon: const Icon(Icons.arrow_back),
           label: const Text('Paso anterior'),
         ),
-      // Cuando el paso aún no está marcado, el botón principal es «He hecho
-      // este paso»; avanzar sigue a mano para poder ojear lo que viene sin
-      // tener que decir que ya está hecho.
-      if (hayPasoSiguiente &&
-          marcaPasos &&
-          (!pasoActualHecho || puedeDarPorTerminada))
-        OutlinedButton.icon(
-          onPressed: ocupado || pausada ? null : () => cambiarPaso(paso + 1),
-          icon: const Icon(Icons.arrow_forward),
-          label: const Text('Siguiente paso'),
-        ),
-      if (AppScope.of(context).repository.canCreateTaskSteps(task) ||
-          AppScope.of(context).repository.canEditTaskSteps(task) ||
-          AppScope.of(context).repository.canDeleteTaskSteps(task))
+      if (!esSuPropiaAgenda &&
+          (AppScope.of(context).repository.canCreateTaskSteps(task) ||
+              AppScope.of(context).repository.canEditTaskSteps(task) ||
+              AppScope.of(context).repository.canDeleteTaskSteps(task)))
         OutlinedButton.icon(
           onPressed: ocupado ? null : gestionarPasos,
           icon: const Icon(Icons.edit_note),
           label: const Text('Pasos de la tarea'),
         ),
-      if (porPasos)
+      if (porPasos && !esSuPropiaAgenda)
         OutlinedButton.icon(
           onPressed: ocupado || pausada ? null : verLosPasos,
           icon: const Icon(Icons.list_alt_outlined),
@@ -511,6 +519,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           onPressed: ocupado ? null : marcarNoCompletada,
           icon: const Icon(Icons.event_repeat_outlined),
           label: const Text('Hoy no he podido'),
+          style: OutlinedButton.styleFrom(minimumSize: Size(0, _altoBoton)),
         ),
       // La alternativa es de la tarea, no de cada paso: por eso vive aquí.
       if (alternativa != null)
@@ -533,12 +542,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             onPressed: ocupado ? null : marcarPasoHecho,
             icon: const Icon(Icons.check),
             label: const Text('He hecho este paso'),
+            style: FilledButton.styleFrom(minimumSize: Size(0, _altoBoton)),
           )
         : puedeDarPorTerminada
         ? FilledButton.icon(
             onPressed: ocupado ? null : darPorTerminada,
             icon: const Icon(Icons.check),
             label: const Text('He terminado la tarea'),
+            style: FilledButton.styleFrom(minimumSize: Size(0, _altoBoton)),
           )
         : hayPasoSiguiente
         ? FilledButton.icon(
