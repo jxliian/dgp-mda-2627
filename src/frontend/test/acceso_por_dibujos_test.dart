@@ -106,16 +106,21 @@ void main() {
     await pulsar(tester, [5, 6, 7, 8]);
     await iniciarSesion(tester);
 
+    // El fallo se cuenta en color y en voz, no con un mensaje de texto: la
+    // secuencia se vacía y el teclado se bloquea unos segundos.
     expect(
-      find.textContaining('Vuelve a seleccionar tus animales'),
+      find.bySemanticsLabel('Contraseña incorrecta. La secuencia se ha '
+          'borrado.'),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel(puestas(0)), findsOneWidget);
-    final borrar = find.widgetWithText(
-      OutlinedButton,
-      'Borrar el último dibujo',
-    );
+    final borrar = find.widgetWithText(OutlinedButton, 'Borrar');
     expect(tester.widget<OutlinedButton>(borrar).onPressed, isNull);
+    expect(botonDe(tester, tecla(1)).onPressed, isNull);
+
+    // Pasado el bloqueo, el teclado vuelve vacío y se puede reintentar.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(puestas(0)), findsOneWidget);
 
     // Y con la correcta se entra sin tener que borrar nada antes.
     await pulsar(tester, [1, 2, 3, 4]);

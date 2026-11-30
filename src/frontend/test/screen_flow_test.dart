@@ -81,12 +81,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Escribir la contraseña con el teclado'), findsNothing);
-      final erase = find.widgetWithText(
-        OutlinedButton,
-        'Borrar el último dibujo',
-      );
+      // «Borrar» comparte fila con «Iniciar sesión» y mide lo mismo que él:
+      // objetivo táctil de tablet para los dos.
+      final erase = find.widgetWithText(OutlinedButton, 'Borrar');
+      final entrar = find.widgetWithText(FilledButton, 'Iniciar sesión');
       expect(tester.getSize(erase).height, greaterThanOrEqualTo(88));
-      expect(tester.getSize(erase).width, greaterThan(900));
+      expect(tester.getSize(erase).width, greaterThan(300));
+      expect(tester.getSize(erase).width, tester.getSize(entrar).width);
       await tester.tap(find.bySemanticsLabel('Seleccionar imagen de animal 1'));
       await tester.pump();
       await tester.ensureVisible(erase);

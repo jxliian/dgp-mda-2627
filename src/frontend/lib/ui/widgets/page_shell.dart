@@ -80,8 +80,8 @@ class PageShell extends StatelessWidget {
                 Expanded(
                   child: _Contenido(
                     header: fija ? null : barra,
-                    child: child,
                     maxContentWidth: maxContentWidth,
+                    child: child,
                   ),
                 ),
               ],
