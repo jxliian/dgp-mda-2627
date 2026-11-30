@@ -83,10 +83,14 @@ def _load_steps_for_student(
 
 
 def _enrich_task_progress_fields(task: dict, steps: list[dict]) -> dict:
-    """Añade pasos e indicadores de progreso/traslado a una tarea de agenda."""
+    """Añade pasos e indicadores de progreso, temporizador y traslado a una tarea."""
     all_steps_completed = all(step["step_finished"] for step in steps)
     last_step_completed = True if not steps else bool(steps[-1]["step_finished"])
     task["steps"] = steps
+    task["first_step"] = steps[0] if steps else None
+    task["has_timer"] = bool(
+        task.get("task_duration") is not None and task["task_duration"] > 0
+    )
     task["all_steps_completed"] = all_steps_completed
     task["last_step_completed"] = last_step_completed
     task["can_complete"] = all_steps_completed and last_step_completed
@@ -1544,7 +1548,7 @@ def start_student_task(db: Session, student_username: str, task_id: int, task_da
 
     try:
         task = _lock_student_task(db, student_username, task_id, task_date)
-        if task["task_finished"] or task["task_status"] == "in_progress":
+        if task["task_finished"] or task["task_status"] in {"in_progress", "not_completed"}:
             raise CatalogError(ErrorCode.INVALID_REQUEST)
         remaining = task["task_remaining_seconds"]
         if remaining is None:
@@ -1691,10 +1695,28 @@ def start_student_task(db: Session, student_username: str, task_id: int, task_da
             ),
             {"remaining": remaining, "student_username": student_username, "task_id": task_id, "task_date": task_date},
         ).scalar_one()
+        steps = _load_steps_for_student(db, student_username, task_date, [task_id]).get(
+            task_id, []
+        )
+        first_step = steps[0] if steps else None
+        current_step = next(
+            (step for step in steps if not step["step_finished"]),
+            first_step,
+        )
+        has_timer = bool(task["task_duration"] is not None and task["task_duration"] > 0)
         db.commit()
         return success_response(
-            task_id=task_id, task_status="in_progress", task_finished=False,
-            skipped=False, remaining_seconds=remaining, task_started_at=started_at,
+            task_id=task_id,
+            task_status="in_progress",
+            task_finished=False,
+            skipped=False,
+            task_duration=task["task_duration"],
+            has_timer=has_timer,
+            remaining_seconds=remaining,
+            task_started_at=started_at,
+            steps=steps,
+            first_step=first_step,
+            current_step=current_step,
         )
     except Exception:
         db.rollback()

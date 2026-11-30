@@ -349,7 +349,9 @@ Requiere token de alumno. Todos los alumnos pueden consultar su agenda, independ
 
 ### `POST /student-tasks/me/{task_id}/resume?task_date=AAAA-MM-DD` — Iniciar o reanudar una tarea
 
-Requiere token de alumno y una asignación de su agenda para esa fecha. Inicia una tarea pendiente o reanuda una pausada desde `task_remaining_seconds`. Si la tarea activa tiene hora y su tiempo restante se solapa con la siguiente, queda pendiente y no completada; el alumno continúa con la siguiente. Si el reajuste desplazara una tarea del personal fuera de 09:00–15:00, la tarea que se intentaba reanudar también queda pendiente y sin cambios de horario. En otro caso, se inicia el temporizador y las horas posteriores se desplazan para evitar solapamientos. La respuesta incluye `task_status`, `remaining_seconds`, `task_started_at` y `skipped`.
+Requiere token de alumno y una asignación de su agenda para esa fecha (no requiere `stud_access_task_mod`). Inicia una tarea pendiente o reanuda una pausada desde `task_remaining_seconds`; rechaza tareas ya completadas, ya en curso o marcadas como no completadas. Si la tarea activa tiene hora y su tiempo restante se solapa con la siguiente, queda pendiente y no completada; el alumno continúa con la siguiente. Si el reajuste desplazara una tarea del personal fuera de 09:00–15:00, la tarea que se intentaba reanudar también queda pendiente y sin cambios de horario. En otro caso, se inicia el temporizador y las horas posteriores se desplazan para evitar solapamientos.
+
+Todas las tareas tienen duración positiva obligatoria (`task_duration > 0`), por lo que el temporizador se activa siempre que se inicia una tarea (`has_timer: true`). Además de `task_status`, `task_finished`, `skipped`, `task_duration`, `has_timer`, `remaining_seconds` y `task_started_at`, la respuesta devuelve los pasos ordenados con el progreso individual del alumno (`steps`), el primer paso de la lista (`first_step`, o `null` si la tarea no tiene pasos) y el paso actual pendiente (`current_step`, que coincide con `first_step` al iniciar la tarea).
 
 ### `POST /student-tasks/me/{task_id}/pause?task_date=AAAA-MM-DD` — Pausar una tarea
 
