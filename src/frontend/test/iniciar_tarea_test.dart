@@ -90,9 +90,31 @@ void main() {
     expect(find.text('Empezar tarea'), findsOneWidget);
 
     // Y el temporizador, con los quince minutos sin gastar.
-    expect(find.byType(TaskCountdown), findsOneWidget);
+    final aro = find.byType(TaskCountdown);
+    expect(aro, findsOneWidget);
+    expect(tester.widget<TaskCountdown>(aro).showTime, true);
     expect(find.text('15:00'), findsOneWidget);
     expect(find.text('Pausar tarea'), findsNothing);
+
+    await cerrar(tester, state);
+  });
+
+  testWidgets('el aro está aunque el alumno no lleve el tiempo en números', (
+    tester,
+  ) async {
+    final repo = DemoRepository();
+    addTearDown(repo.close);
+    final tarea = await tareaDePasos(repo);
+    repo.currentUser!.access.values['stud_access_timebar'] = false;
+    final state = await abrir(tester, repo, tarea);
+
+    // Toda tarea tiene duración, así que el aro no depende del ajuste: lo que
+    // el ajuste quita es la cifra de dentro.
+    final aro = find.byType(TaskCountdown);
+    expect(aro, findsOneWidget);
+    expect(tester.widget<TaskCountdown>(aro).showTime, false);
+    expect(find.text('15:00'), findsNothing);
+    expect(find.text('Empezar tarea'), findsOneWidget);
 
     await cerrar(tester, state);
   });

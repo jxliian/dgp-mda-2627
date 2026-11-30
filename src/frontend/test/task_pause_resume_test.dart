@@ -137,10 +137,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final toggle = find.widgetWithText(SwitchListTile, 'Temporizador');
+        final toggle = find.widgetWithText(SwitchListTile, 'Tiempo en números');
         await tester.ensureVisible(toggle);
         expect(tester.widget<SwitchListTile>(toggle).value, !enabled);
-        await tester.tap(find.text('Temporizador'));
+        await tester.tap(find.text('Tiempo en números'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Guardar'));
         await tester.tap(find.text('Guardar'));
@@ -149,21 +149,22 @@ void main() {
         expect(state.access.flag('timebar'), enabled);
         expect(server.requests.where((r) => r.method == 'PUT'), hasLength(1));
         await _show(tester, state, _task());
+        // El aro está siempre, porque toda tarea tiene duración; lo que
+        // enciende el ajuste es el tiempo escrito dentro de él.
+        expect(find.byType(TaskCountdown), findsOneWidget);
         expect(
-          find.byType(TaskCountdown),
-          enabled ? findsOneWidget : findsNothing,
+          tester.widget<TaskCountdown>(find.byType(TaskCountdown)).showTime,
+          enabled,
         );
-        expect(
-          find.text('Empezar tarea'),
-          enabled ? findsOneWidget : findsNothing,
-        );
+        expect(find.text('01:00'), enabled ? findsOneWidget : findsNothing);
+        expect(find.text('Empezar tarea'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
         state.dispose();
       },
     );
   }
 
-  testWidgets('disabled timer does not block a task with a saved pause', (
+  testWidgets('a task with a saved pause works without the written time', (
     tester,
   ) async {
     final server = _Server()..timerEnabled = false;
@@ -171,9 +172,14 @@ void main() {
     final task = _task();
     await state.saveTaskTimer(task, running: false, remainingSeconds: 43);
     await _show(tester, state, task);
-    expect(find.byType(TaskCountdown), findsNothing);
-    expect(find.text('Reanudar tarea'), findsNothing);
+    // El aro y los mandos siguen; lo único que falta es la cifra.
+    expect(find.byType(TaskCountdown), findsOneWidget);
+    expect(find.text('00:43'), findsNothing);
+    expect(find.text('En pausa'), findsOneWidget);
+    expect(find.text('Reanudar tarea'), findsOneWidget);
     expect(find.text('Pausar tarea'), findsNothing);
+    await tester.tap(find.text('Reanudar tarea'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Siguiente paso'));
     await tester.pumpAndSettle();
     expect(find.text('Paso 2 de 2'), findsOneWidget);
@@ -189,7 +195,9 @@ void main() {
       timer.start();
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: TaskCountdown(timer: timer, paused: false)),
+          home: Scaffold(
+            body: TaskCountdown(timer: timer, paused: false, showTime: true),
+          ),
         ),
       );
       expect(find.text('02:00'), findsOneWidget);
@@ -206,7 +214,9 @@ void main() {
       timer.pause();
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: TaskCountdown(timer: timer, paused: true)),
+          home: Scaffold(
+            body: TaskCountdown(timer: timer, paused: true, showTime: true),
+          ),
         ),
       );
       expect(find.text('01:30'), findsOneWidget);

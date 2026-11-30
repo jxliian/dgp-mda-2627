@@ -36,7 +36,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   TaskTimer? reloj;
   bool pasoRecuperado = false;
   bool cargandoTemporizador = true;
-  bool temporizadorDisponible = false;
+
+  /// El ajuste «Temporizador» del alumno: escribe el tiempo dentro del aro.
+  bool tiempoEnNumeros = false;
   int paso = 0;
   bool ocupado = false;
   String? error;
@@ -54,10 +56,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     reloj = TaskTimer(
       task.duration * 60,
       remainingSeconds: task.remainingSeconds,
-      startedAt:
-          temporizadorDisponible &&
-              !task.finished &&
-              task.status == TaskStatus.inProgress
+      startedAt: !task.finished && task.status == TaskStatus.inProgress
           ? task.startedAt
           : null,
     );
@@ -66,12 +65,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final habilitado =
+    final conNumeros =
         esSuPropiaAgenda && AppScope.of(context).access.flag('timebar');
-    if (habilitado != temporizadorDisponible) {
-      temporizadorDisponible = habilitado;
-      _prepararReloj();
-    }
+    tiempoEnNumeros = conNumeros;
     if (pasoRecuperado) return;
     pasoRecuperado = true;
     if (!esSuPropiaAgenda) return;
@@ -120,10 +116,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool get pausada => hayQueIniciar && task.status == TaskStatus.paused;
 
   /// La tarea se pone en marcha desde esta pantalla. Hace falta que sea su
-  /// agenda, que el alumno tenga el temporizador puesto y que la tarea tenga
-  /// duración: sin duración no hay reloj y no hay nada que arrancar.
-  bool get hayQueIniciar =>
-      esSuPropiaAgenda && temporizadorDisponible && task.timed;
+  /// agenda y que la tarea tenga duración: sin duración no hay reloj y no hay
+  /// nada que arrancar. El ajuste del alumno no decide esto, solo si el aro
+  /// lleva el tiempo escrito dentro.
+  bool get hayQueIniciar => esSuPropiaAgenda && task.timed;
 
   /// Queda por empezar: ni terminada, ni aplazada, ni ya en marcha.
   bool get puedeArrancar =>
@@ -459,6 +455,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       TaskCountdown(
         timer: reloj!,
         paused: pausada,
+        showTime: tiempoEnNumeros,
         diameter: Pantalla.letraGrande(context) ? 96 : 112,
       ),
       if (task.status == TaskStatus.inProgress) ...[

@@ -53,7 +53,7 @@ class _AccessEditorState extends State<AccessEditor> {
     'pictograms': ('Apoyos visuales', Icons.image_outlined),
     'contrast': ('Alto contraste', Icons.contrast),
     'talkback': ('Botones para escuchar', Icons.volume_up_outlined),
-    'timebar': ('Temporizador', Icons.timer_outlined),
+    'timebar': ('Tiempo en números', Icons.timer_outlined),
   };
   static const _permisos = {
     'prof_mod': ('Personalización avanzada', Icons.tune),

@@ -41,7 +41,9 @@ AJUSTES_DE_ALUMNO = {
     'stud_access_filters': False,
     'stud_access_ndays_visible': 7,
     'stud_access_prof_mod': False,
-    'stud_access_timebar': False,
+    # El servidor crea a cada alumno con el temporizador puesto: los datos de
+    # prueba decían lo contrario y dejaban la tarea sin reloj.
+    'stud_access_timebar': True,
     'stud_access_talkback': False,
     'stud_access_profile_mod': True,
     'stud_access_task_mod': True,
