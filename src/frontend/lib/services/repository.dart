@@ -481,8 +481,8 @@ class LiveRepository implements AutovidaRepository {
   /// Aulas con sus alumnos para que el alumno se busque antes de entrar.
   ///
   /// Sin sesión, `/classes` devuelve solo los nombres y hay que pedir cada
-  /// aula por separado para obtener su alumnado. Si el servidor exige sesión,
-  /// la llamada falla y la pantalla ofrece entrar escribiendo el usuario.
+  /// aula por separado para obtener su alumnado. Los errores de la carga se
+  /// propagan a la pantalla para poder explicar el fallo al alumno.
   @override
   Future<List<Classroom>> directory() async {
     final data = await api.request('GET', '/classes', protected: false);
@@ -490,7 +490,13 @@ class LiveRepository implements AutovidaRepository {
         .map((aula) => (aula as Map)['class_name'] as String)
         .toList();
     final aulas = await Future.wait(nombres.map(_aulaPublica));
-    return aulas.nonNulls.toList();
+    final disponibles = aulas.nonNulls.toList();
+    if (nombres.isNotEmpty && disponibles.isEmpty) {
+      throw const ApiException(
+        'No se ha podido cargar la información de las aulas. Comprueba la conexión e inténtalo de nuevo.',
+      );
+    }
+    return disponibles;
   }
 
   /// Un aula con su alumnado, o `null` si deja de estar disponible mientras

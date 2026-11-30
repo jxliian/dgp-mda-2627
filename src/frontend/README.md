@@ -54,7 +54,7 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ENABLE_STUDENT_DIRECTORY=true
 ```
 
-El directorio anterior al login muestra aulas, nombres de pila, identificadores de acceso y fotos de alumnos matriculados. No expone tareas, preferencias ni contraseñas. Puede desactivarse con `ENABLE_STUDENT_DIRECTORY=false`; permanece el acceso con usuario y contraseña.
+El directorio anterior al login muestra aulas, nombres de pila, identificadores de acceso y fotos de alumnos matriculados. No expone tareas, preferencias ni contraseñas. Puede desactivarse con `ENABLE_STUDENT_DIRECTORY=false`; si el directorio no está disponible, el recorrido del alumno muestra un error y vuelve a la portada. El login por usuario se reserva a personal, familias y administración.
 
 Para crear una **base separada de datos ficticios**, configura `DB_NAME=autovida_demo` y ejecuta desde `src/backend`:
 
@@ -316,4 +316,4 @@ Estas pruebas crean exclusivamente `autovida_test` con el esquema y la migració
 
 Capturas de Chrome con datos ficticios: [portada](previews/portada.png), [administración](previews/administracion.png), [editor de tareas](previews/crear_tarea.png) y [ejecución de un paso](previews/paso.png).
 
-Validación realizada: `flutter analyze` sin incidencias; 15 pruebas Flutter superadas; compilación web completada; 158 pruebas PostgreSQL superadas y cuatro fallos esperados anteriores. También se recorrieron en Chrome el acceso visual, la finalización de pasos/tarea, la creación de una cuenta y de una tarea con un paso, y el envío de progreso después de desconectar y recuperar la red. No se ha validado Android ni el uso con alumnado real.
+Evidencia de una validación histórica: `flutter analyze` sin incidencias; 15 pruebas Flutter superadas; compilación web completada; 158 pruebas PostgreSQL superadas y cuatro fallos esperados anteriores. También se recorrieron en Chrome el acceso visual, la finalización de pasos/tarea, la creación de una cuenta y de una tarea con un paso, y el envío de progreso después de desconectar y recuperar la red. Esta evidencia no valida el árbol actual: en esta revisión hay 22 archivos de prueba Flutter y no se han podido ejecutar porque Flutter y Dart no están disponibles en PowerShell. No se ha validado Android ni el uso con alumnado real.

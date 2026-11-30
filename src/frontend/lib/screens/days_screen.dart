@@ -94,41 +94,51 @@ class _DaysScreenState extends State<DaysScreen> {
       ? Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            IconAction(
-              icon: Icons.chevron_left,
+            NavigationArrowButton(
+              previous: true,
               label: 'Semana anterior',
               onPressed: () => cambiarSemana(-7),
+              size: 64,
+              iconSize: 32,
             ),
             OutlinedButton(
               onPressed: () => Navigator.pop(context, DateTime.now()),
               child: const Text('Hoy'),
             ),
-            IconAction(
-              icon: Icons.chevron_right,
+            NavigationArrowButton(
+              previous: false,
               label: 'Semana siguiente',
               onPressed: () => cambiarSemana(7),
+              size: 64,
+              iconSize: 32,
             ),
           ],
         )
       : Wrap(
-    spacing: 24,
-    runSpacing: 14,
-    alignment: WrapAlignment.center,
-    children: [
-      OutlinedButton.icon(
-        onPressed: () => cambiarSemana(-7),
-        icon: const Icon(Icons.chevron_left),
-        label: const Text('Semana anterior'),
-      ),
-      OutlinedButton(
-        onPressed: () => Navigator.pop(context, DateTime.now()),
-        child: const Text('Hoy'),
-      ),
-      OutlinedButton.icon(
-        onPressed: () => cambiarSemana(7),
-        icon: const Icon(Icons.chevron_right),
-        label: const Text('Semana siguiente'),
-      ),
-    ],
-  );
+          spacing: 24,
+          runSpacing: 14,
+          alignment: WrapAlignment.center,
+          children: [
+            NavigationArrowButton(
+              previous: true,
+              label: 'Semana anterior',
+              onPressed: () => cambiarSemana(-7),
+              size: 64,
+              iconSize: 32,
+              showLabel: true,
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.pop(context, DateTime.now()),
+              child: const Text('Hoy'),
+            ),
+            NavigationArrowButton(
+              previous: false,
+              label: 'Semana siguiente',
+              onPressed: () => cambiarSemana(7),
+              size: 64,
+              iconSize: 32,
+              showLabel: true,
+            ),
+          ],
+        );
 }

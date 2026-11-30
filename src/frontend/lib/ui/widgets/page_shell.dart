@@ -26,6 +26,9 @@ class PageShell extends StatelessWidget {
     this.actions = const [],
     this.session = true,
     this.maxContentWidth = Medidas.anchoMaximo,
+    this.backButtonHeight = 76,
+    this.backButtonIconSize = 34,
+    this.backButtonFontSize = 22,
   });
 
   final String title;
@@ -50,6 +53,11 @@ class PageShell extends StatelessWidget {
   /// máximo común y los teclados de tablet pueden aprovechar más espacio.
   final double maxContentWidth;
 
+  /// Tamaño compartido del botón de volver, su flecha y su etiqueta.
+  final double backButtonHeight;
+  final double backButtonIconSize;
+  final double backButtonFontSize;
+
   /// Por debajo de [Pantalla.media] la barra viaja con el contenido: en un
   /// móvil con la letra muy ampliada, una barra fija con título y acciones se
   /// comería la pantalla entera.
@@ -64,6 +72,9 @@ class PageShell extends StatelessWidget {
       centerHeader: centerHeader,
       actions: actions,
       session: session && state.user != null,
+      backButtonHeight: backButtonHeight,
+      backButtonIconSize: backButtonIconSize,
+      backButtonFontSize: backButtonFontSize,
     );
     return Scaffold(
       body: SafeArea(
@@ -107,6 +118,9 @@ class _Barra extends StatelessWidget {
     this.headerAvatar,
     this.centerHeader = false,
     this.actions = const [],
+    required this.backButtonHeight,
+    required this.backButtonIconSize,
+    required this.backButtonFontSize,
   });
 
   final String title;
@@ -114,11 +128,25 @@ class _Barra extends StatelessWidget {
   final Widget? headerAvatar;
   final bool centerHeader;
   final List<Widget> actions;
+  final double backButtonHeight;
+  final double backButtonIconSize;
+  final double backButtonFontSize;
   final bool session;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tamanoPantalla = MediaQuery.sizeOf(context);
+    final barraCompacta =
+        tamanoPantalla.width < Pantalla.media || Pantalla.letraGrande(context);
+    final margenVertical = tamanoPantalla.height < Pantalla.altoHolgado
+        ? 6.0
+        : barraCompacta
+        ? 8.0
+        : 12.0;
+    final margenHorizontal = tamanoPantalla.width < Pantalla.compacta
+        ? 12.0
+        : 16.0;
     return Container(
       key: barraDePagina,
       decoration: BoxDecoration(
@@ -130,7 +158,10 @@ class _Barra extends StatelessWidget {
           ),
         ),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: EdgeInsets.symmetric(
+        horizontal: margenHorizontal,
+        vertical: margenVertical,
+      ),
       child: LayoutBuilder(
         builder: (context, restricciones) {
           // Con la letra muy grande los botones de la barra con texto
@@ -139,45 +170,93 @@ class _Barra extends StatelessWidget {
           final estrecha =
               restricciones.maxWidth < Pantalla.media ||
               Pantalla.letraGrande(context);
+          final alturaBaja =
+              MediaQuery.sizeOf(context).height < Pantalla.altoHolgado;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              if (Navigator.canPop(context)) ...[
-                _volver(context, estrecha),
-                const SizedBox(width: 14),
-              ],
               if (centerHeader)
                 Expanded(
-                  child: Center(child: _cabecera(context, estrecha)),
+                  child: _cabeceraCentrada(
+                    context,
+                    estrecha,
+                    alturaBaja: alturaBaja,
+                  ),
                 )
               else ...[
-              Expanded(flex: 4, child: _cabecera(context, estrecha)),
-              // Las acciones se reparten en varias líneas antes que
-              // estrecharse: con la letra muy ampliada no caben todas en una
-              // sola fila.
-              Flexible(
-                flex: 6,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (session) const SessionAvatar(),
-                      ...actions,
-                      if (session) SessionActions(compact: estrecha),
-                    ],
+                if (Navigator.canPop(context)) ...[
+                  _volver(context, estrecha, alturaBaja: alturaBaja),
+                  const SizedBox(width: 14),
+                ],
+                Expanded(flex: 4, child: _cabecera(context, estrecha)),
+                // Las acciones se reparten en varias líneas antes que
+                // estrecharse: con la letra muy ampliada no caben todas en
+                // una sola fila.
+                Flexible(
+                  flex: 6,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (session) const SessionAvatar(),
+                        ...actions,
+                        if (session) SessionActions(compact: estrecha),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               ],
             ],
           );
         },
       ),
     );
+  }
+
+  Widget _cabeceraCentrada(
+    BuildContext context,
+    bool estrecha, {
+    required bool alturaBaja,
+  }) {
+    final puedeVolver = Navigator.canPop(context);
+    final compactar = estrecha || alturaBaja;
+    final alturaBoton = _alturaVolver(compactar);
+    final reservaLateral = !puedeVolver
+        ? 0.0
+        : estrecha
+        ? alturaBoton + 12
+        : 168.0;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: puedeVolver ? alturaBoton : 0,
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: reservaLateral),
+            child: Center(child: _cabecera(context, estrecha)),
+          ),
+        ),
+        if (puedeVolver)
+          Positioned(
+            left: 0,
+            child: _volver(context, estrecha, alturaBaja: alturaBaja),
+          ),
+      ],
+    );
+  }
+
+  double _alturaVolver(bool compactar) {
+    if (!compactar) return backButtonHeight;
+    final minimo = backButtonHeight < 64 ? backButtonHeight : 64.0;
+    return (backButtonHeight * .84)
+        .clamp(minimo, backButtonHeight)
+        .toDouble();
   }
 
   Widget _cabecera(BuildContext context, bool estrecha) {
@@ -213,17 +292,42 @@ class _Barra extends StatelessWidget {
     );
   }
 
-  Widget _volver(BuildContext context, bool estrecha) => estrecha
-      ? IconAction(
-          icon: Icons.arrow_back,
-          label: 'Volver',
-          onPressed: () => Navigator.maybePop(context),
-        )
-      : BarAction(
-          icon: Icons.arrow_back,
-          label: 'Volver',
-          onPressed: () => Navigator.maybePop(context),
-        );
+  Widget _volver(
+    BuildContext context,
+    bool estrecha, {
+    required bool alturaBaja,
+  }) {
+    final compactar = estrecha || alturaBaja;
+    final flechaMinima = backButtonIconSize < 28 ? backButtonIconSize : 28.0;
+    final textoMinimo = backButtonFontSize < 18 ? backButtonFontSize : 18.0;
+    final alto = _alturaVolver(compactar);
+    final tamanoFlecha = compactar
+        ? (backButtonIconSize * .88)
+              .clamp(flechaMinima, backButtonIconSize)
+              .toDouble()
+        : backButtonIconSize;
+    final tamanoTexto = compactar
+        ? (backButtonFontSize * .82)
+              .clamp(textoMinimo, backButtonFontSize)
+              .toDouble()
+        : backButtonFontSize;
+    return estrecha
+        ? IconAction(
+            icon: Icons.arrow_back,
+            label: 'Volver',
+            onPressed: () => Navigator.maybePop(context),
+            size: alto,
+            iconSize: tamanoFlecha,
+          )
+        : BarAction(
+            icon: Icons.arrow_back,
+            label: 'Volver',
+            onPressed: () => Navigator.maybePop(context),
+            height: alto,
+            iconSize: tamanoFlecha,
+            fontSize: tamanoTexto,
+          );
+  }
 
   /// El título crece menos que el contenido. Quien agranda la letra lo hace
   /// para leer sus tareas, no el rótulo de la pantalla: dejarlo crecer igual

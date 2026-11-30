@@ -12,22 +12,23 @@ class IconAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.size = Medidas.alturaBotonMenor,
+    this.iconSize = 24,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+  final double size;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) => IconButton.outlined(
     tooltip: label,
     onPressed: onPressed,
-    icon: Icon(icon),
+    icon: Icon(icon, size: iconSize),
     style: IconButton.styleFrom(
-      minimumSize: const Size(
-        Medidas.alturaBotonMenor,
-        Medidas.alturaBotonMenor,
-      ),
+      minimumSize: Size(size, size),
       side: const BorderSide(
         color: Paleta.trazoControl,
         width: Medidas.trazoGrueso,

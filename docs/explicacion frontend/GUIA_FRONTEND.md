@@ -696,7 +696,7 @@ flowchart TD
 5. `AppState.login()` recibe el perfil completo del repositorio y notifica.
 6. La agenda se convierte en inicio de sesión y `goHome()` retira las pantallas de acceso.
 
-Si no se carga el directorio, se ofrece escribir el nombre de usuario. El flujo numérico usa cifras; el flujo gráfico utiliza imágenes y sus identificadores entregados por el backend. Ambos modos admiten exactamente cuatro selecciones y permiten repetir cifras o imágenes. El marcador tiene cuatro casillas y muestra cada selección (cifra o imagen, sin puntos de ocultación).
+Si no se carga el directorio de aulas, se muestra un diálogo accesible con el error y una acción para volver a la portada; este recorrido no ofrece acceso alternativo por nombre de usuario. El flujo numérico usa cifras; el flujo gráfico utiliza imágenes y sus identificadores entregados por el backend. Ambos modos admiten exactamente cuatro selecciones y permiten repetir cifras o imágenes. El marcador tiene cuatro casillas y muestra cada selección (cifra o imagen, sin puntos de ocultación).
 
 La pantalla comparte el flujo de entrada, borrado, validación y envío. La presentación del teclado y del marcador cambia según el modo. El modo gráfico carga bytes e identificadores mediante `passwordImages()`; la interfaz no muestra la asociación interna entre imagen e identificador. Las reglas viven en `models/validation.dart`; no se mantiene una tabla de dibujos codificada en el frontend.
 

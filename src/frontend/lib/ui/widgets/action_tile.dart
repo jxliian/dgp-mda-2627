@@ -92,7 +92,7 @@ class ActionTile extends StatelessWidget {
       const SizedBox(width: 20),
       Expanded(child: _textos(context)),
       if (trailing == null && onTap != null)
-        Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+        Icon(Icons.chevron_right, color: scheme.primary),
     ],
   );
 

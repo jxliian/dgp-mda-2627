@@ -580,23 +580,27 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          IconButton(
-            tooltip: 'Paso anterior',
+          NavigationArrowButton(
+            previous: true,
+            label: 'Paso anterior',
             onPressed: guardando || pasoActual == 0
                 ? null
                 : () => cambiarPaso(pasoActual - 1),
-            icon: const Icon(Icons.chevron_left),
+            size: 64,
+            iconSize: 32,
           ),
           StatusBadge(
             'Paso ${pasoActual + 1} de ${pasos.length}',
             tone: BadgeTone.main,
           ),
-          IconButton(
-            tooltip: 'Siguiente paso',
+          NavigationArrowButton(
+            previous: false,
+            label: 'Siguiente paso',
             onPressed: guardando || pasoActual == pasos.length - 1
                 ? null
                 : () => cambiarPaso(pasoActual + 1),
-            icon: const Icon(Icons.chevron_right),
+            size: 64,
+            iconSize: 32,
           ),
         ],
       ),

@@ -16,21 +16,27 @@ class BarAction extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.height = Medidas.alturaBotonMenor,
+    this.iconSize = 24,
+    this.fontSize = 16,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+  final double height;
+  final double iconSize;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
     onPressed: onPressed,
-    icon: Icon(icon),
+    icon: Icon(icon, size: iconSize),
     label: Text(label),
     style: OutlinedButton.styleFrom(
-      minimumSize: const Size(0, Medidas.alturaBotonMenor),
+      minimumSize: Size(0, height),
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      textStyle: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
     ),
   );
 }
