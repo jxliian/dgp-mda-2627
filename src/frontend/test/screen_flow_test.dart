@@ -5,6 +5,8 @@ import 'package:autovida/models/domain.dart';
 import 'package:autovida/services/demo_repository.dart';
 import 'package:autovida/state/app_state.dart';
 
+import 'apoyo/servidor_con_dibujos.dart';
+
 void main() {
   testWidgets('the welcome screen offers the two ways in', (tester) async {
     tester.view.physicalSize = const Size(1366, 1024);
@@ -68,7 +70,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final state = AppState(repository: DemoRepository());
+      final state = AppState(repository: ServidorConDibujos());
       await tester.pumpWidget(AutovidaApp(state: state));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Soy alumno'));
@@ -85,19 +87,20 @@ void main() {
       );
       expect(tester.getSize(erase).height, greaterThanOrEqualTo(88));
       expect(tester.getSize(erase).width, greaterThan(900));
-      await tester.tap(find.text('Sol · 0'));
+      await tester.tap(find.bySemanticsLabel('Seleccionar imagen de animal 1'));
       await tester.pump();
       await tester.ensureVisible(erase);
       await tester.tap(erase);
       await tester.pump();
       expect(tester.widget<OutlinedButton>(erase).onPressed, isNull);
-      for (final label in [
-        'Corazón · 1',
-        'Estrella · 2',
-        'Animal · 3',
-        'Flor · 4',
-      ]) {
-        await tester.tap(find.text(label));
+      // La contraseña «1234» del alumno de prueba son las imágenes 1 a 4, que
+      // ocupan las posiciones 2 a 5 del catálogo.
+      for (var posicion = 2; posicion <= 5; posicion++) {
+        final tecla = find.bySemanticsLabel(
+          'Seleccionar imagen de animal $posicion',
+        );
+        await tester.ensureVisible(tecla);
+        await tester.tap(tecla);
         await tester.pump();
       }
       await tester.ensureVisible(find.text('Iniciar sesión'));

@@ -113,11 +113,7 @@ class _MainApi {
     } else if (path == '/student-links/students/pablo') {
       data = {
         'staff': [
-          if (staffAssigned)
-            {
-              'username': 'lucia',
-              'full_name': 'Lucía',
-            },
+          if (staffAssigned) {'username': 'lucia', 'full_name': 'Lucía'},
         ],
       };
     } else if (path == '/student-links/staff/lucia/students') {
@@ -356,10 +352,7 @@ void main() {
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
-      expect(
-        find.text('Usa solo números del 0 al 9 para el acceso con dibujos.'),
-        findsOneWidget,
-      );
+      expect(find.text('Usa solo números del 0 al 9.'), findsOneWidget);
       expect(server.requests.where((r) => r.method == 'PUT'), isEmpty);
       await _close(tester, state);
     },

@@ -1,17 +1,38 @@
 import 'package:autovida/app.dart';
-import 'package:autovida/services/demo_repository.dart';
+import 'package:autovida/models/validation.dart';
 import 'package:autovida/state/app_state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// La contraseña de dibujos son cuatro, y si falla se vacía sola.
+import 'apoyo/servidor_con_dibujos.dart';
+
+/// La contraseña de dibujos del alumnado: exactamente cuatro imágenes, que se
+/// pueden repetir —como valida el backend—, y que se vacían solas al fallar.
 void main() {
+  /// Las teclas no llevan texto, solo la imagen; se buscan por su etiqueta.
+  Finder tecla(int id) =>
+      find.bySemanticsLabel('Seleccionar imagen de animal ${id + 1}');
+
+  Finder marcadorDeDibujos() =>
+      find.bySemanticsLabel(RegExp(r'imágenes seleccionadas; máximo'));
+
+  String puestas(int cuantas) =>
+      '$cuantas imágenes seleccionadas; máximo $maxImagenesContrasena';
+
+  OutlinedButton botonDe(WidgetTester tester, Finder teclaBuscada) =>
+      tester.widget<OutlinedButton>(
+        find.descendant(
+          of: teclaBuscada,
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+
   Future<AppState> abrirTeclado(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1366, 1024);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final state = AppState(repository: DemoRepository());
+    final state = AppState(repository: ServidorConDibujos());
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Soy alumno'));
@@ -23,56 +44,73 @@ void main() {
     return state;
   }
 
-  Future<void> pulsar(WidgetTester tester, List<String> dibujos) async {
-    for (final dibujo in dibujos) {
-      await tester.ensureVisible(find.text(dibujo));
-      await tester.tap(find.text(dibujo));
+  Future<void> pulsar(WidgetTester tester, List<int> ids) async {
+    for (final id in ids) {
+      await tester.ensureVisible(tecla(id));
+      await tester.tap(tecla(id));
       await tester.pump();
     }
   }
 
-  testWidgets('no se pueden pulsar más de cuatro dibujos', (tester) async {
-    final state = await abrirTeclado(tester);
-    await pulsar(tester, [
-      'Corazón · 1',
-      'Estrella · 2',
-      'Animal · 3',
-      'Flor · 4',
-    ]);
-    expect(
-      find.bySemanticsLabel('4 de 4 dibujos introducidos'),
-      findsOneWidget,
-    );
-    expect(find.text('Ya están tus cuatro dibujos.'), findsOneWidget);
+  Future<void> iniciarSesion(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Iniciar sesión'));
+    await tester.tap(find.text('Iniciar sesión'));
+    await tester.pumpAndSettle();
+  }
 
-    // El quinto dibujo ya no se puede pulsar.
-    final quinto = find.widgetWithText(OutlinedButton, 'Coche · 5');
-    expect(tester.widget<OutlinedButton>(quinto).onPressed, isNull);
-    await pulsar(tester, ['Sol · 0']);
-    expect(
-      find.bySemanticsLabel('4 de 4 dibujos introducidos'),
-      findsOneWidget,
-    );
-
+  Future<void> cerrar(WidgetTester tester, AppState state) async {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
+  }
+
+  testWidgets('la contraseña son cuatro dibujos y no caben más', (
+    tester,
+  ) async {
+    final state = await abrirTeclado(tester);
+    expect(marcadorDeDibujos(), findsOneWidget);
+
+    await pulsar(tester, [1, 2, 3]);
+    expect(find.bySemanticsLabel(puestas(3)), findsOneWidget);
+
+    await pulsar(tester, [4]);
+    expect(find.bySemanticsLabel(puestas(4)), findsOneWidget);
+
+    // Con las cuatro puestas, el teclado entero queda deshabilitado.
+    expect(botonDe(tester, tecla(5)).onPressed, isNull);
+    await pulsar(tester, [5]);
+    expect(find.bySemanticsLabel(puestas(4)), findsOneWidget);
+
+    await cerrar(tester, state);
+  });
+
+  testWidgets('se puede repetir una imagen, como acepta el backend', (
+    tester,
+  ) async {
+    final state = await abrirTeclado(tester);
+    await pulsar(tester, [7]);
+    expect(botonDe(tester, tecla(7)).onPressed, isNotNull);
+    await pulsar(tester, [7, 7, 7]);
+    expect(find.bySemanticsLabel(puestas(4)), findsOneWidget);
+
+    final entrar = find.widgetWithText(FilledButton, 'Iniciar sesión');
+    expect(tester.widget<FilledButton>(entrar).onPressed, isNotNull);
+
+    await cerrar(tester, state);
   });
 
   testWidgets('al equivocarse se vacían los dibujos y se puede reintentar', (
     tester,
   ) async {
     final state = await abrirTeclado(tester);
-    await pulsar(tester, ['Sol · 0', 'Sol · 0', 'Sol · 0', 'Sol · 0']);
-    await tester.ensureVisible(find.text('Iniciar sesión'));
-    await tester.tap(find.text('Iniciar sesión'));
-    await tester.pumpAndSettle();
+    await pulsar(tester, [5, 6, 7, 8]);
+    await iniciarSesion(tester);
 
-    expect(find.textContaining('Vuelve a pulsar tus dibujos'), findsOneWidget);
     expect(
-      find.bySemanticsLabel('0 de 4 dibujos introducidos'),
+      find.textContaining('Vuelve a seleccionar tus animales'),
       findsOneWidget,
     );
+    expect(find.bySemanticsLabel(puestas(0)), findsOneWidget);
     final borrar = find.widgetWithText(
       OutlinedButton,
       'Borrar el último dibujo',
@@ -80,19 +118,23 @@ void main() {
     expect(tester.widget<OutlinedButton>(borrar).onPressed, isNull);
 
     // Y con la correcta se entra sin tener que borrar nada antes.
-    await pulsar(tester, [
-      'Corazón · 1',
-      'Estrella · 2',
-      'Animal · 3',
-      'Flor · 4',
-    ]);
-    await tester.ensureVisible(find.text('Iniciar sesión'));
-    await tester.tap(find.text('Iniciar sesión'));
-    await tester.pumpAndSettle();
+    await pulsar(tester, [1, 2, 3, 4]);
+    await iniciarSesion(tester);
     expect(find.text('Mis tareas'), findsOneWidget);
 
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    state.dispose();
+    await cerrar(tester, state);
+  });
+
+  testWidgets('con menos de cuatro dibujos no se puede entrar', (tester) async {
+    final state = await abrirTeclado(tester);
+    final entrar = find.widgetWithText(FilledButton, 'Iniciar sesión');
+
+    await pulsar(tester, [1, 2, 3]);
+    expect(tester.widget<FilledButton>(entrar).onPressed, isNull);
+
+    await pulsar(tester, [4]);
+    expect(tester.widget<FilledButton>(entrar).onPressed, isNotNull);
+
+    await cerrar(tester, state);
   });
 }
