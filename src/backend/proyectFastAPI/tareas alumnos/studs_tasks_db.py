@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 
 from sqlalchemy import bindparam, text
 from sqlalchemy.exc import IntegrityError
@@ -14,9 +14,84 @@ SCHOOL_END = time(15, 0)
 # Una tarea cuenta como terminada cuando la han completado todos los alumnos que la tienen.
 # El estado de cada alumno está en stud_task.task_finished.
 TASK_FINISHED_SQL = (
-    "COALESCE((SELECT bool_and(progress.task_finished) FROM stud_task progress "
-    "WHERE progress.task_id_fk = Tasks.task_id), FALSE)"
+    "COALESCE((SELECT bool_and(per_student.done) FROM ("
+    "SELECT bool_or(progress.task_finished) AS done "
+    "FROM stud_task progress "
+    "WHERE progress.task_id_fk = Tasks.task_id "
+    "GROUP BY progress.stud_usr_fk"
+    ") AS per_student), FALSE)"
 )
+
+# Estado efectivo de una asignación de alumno, compatible con actualizaciones directas de task_finished.
+EFFECTIVE_TASK_STATUS_SQL = (
+    "CASE "
+    "WHEN assigned.task_finished THEN 'completed' "
+    "WHEN assigned.task_status = 'not_completed' THEN 'not_completed' "
+    "ELSE 'pending' "
+    "END"
+)
+
+
+def _today() -> date:
+    """Devuelve la fecha actual; se encapsula para facilitar pruebas deterministas."""
+    return date.today()
+
+
+def _load_steps_for_student(
+    db: Session,
+    student_username: str,
+    task_date: date,
+    task_ids: list[int],
+) -> dict[int, list[dict]]:
+    """Carga los pasos ordenados con el progreso individual del alumno para esa fecha."""
+    if not task_ids:
+        return {}
+    step_rows = db.execute(
+        text(
+            "SELECT step.step_id, step.step_description, "
+            "COALESCE(progress.step_finished, step.step_finished, FALSE) AS step_finished, "
+            "step.step_index, step.generic_task_id_fk "
+            "FROM Steps step "
+            "LEFT JOIN stud_step progress "
+            "ON progress.step_id_fk = step.step_id "
+            "AND progress.stud_usr_fk = :student_username "
+            "AND progress.task_date = :task_date "
+            "WHERE step.generic_task_id_fk IN :task_ids "
+            "ORDER BY step.generic_task_id_fk, step.step_index NULLS LAST, step.step_id"
+        ).bindparams(bindparam("task_ids", expanding=True)),
+        {
+            "task_ids": task_ids,
+            "student_username": student_username,
+            "task_date": task_date,
+        },
+    ).mappings().all()
+    steps_by_task: dict[int, list[dict]] = {task_id: [] for task_id in task_ids}
+    for step in step_rows:
+        steps_by_task[step["generic_task_id_fk"]].append(
+            {
+                "step_id": step["step_id"],
+                "step_description": step["step_description"],
+                "step_finished": bool(step["step_finished"]),
+                "step_index": step["step_index"],
+            }
+        )
+    return steps_by_task
+
+
+def _enrich_task_progress_fields(task: dict, steps: list[dict]) -> dict:
+    """Añade pasos e indicadores de progreso/traslado a una tarea de agenda."""
+    all_steps_completed = all(step["step_finished"] for step in steps)
+    last_step_completed = True if not steps else bool(steps[-1]["step_finished"])
+    task["steps"] = steps
+    task["all_steps_completed"] = all_steps_completed
+    task["last_step_completed"] = last_step_completed
+    task["can_complete"] = all_steps_completed and last_step_completed
+    task["moved_to_date"] = (
+        task["task_date"] + timedelta(days=1)
+        if task["task_status"] == "not_completed"
+        else None
+    )
+    return task
 
 # Rol de quien creó la tarea, deducido de la tabla de especialización en la que está.
 # Si la cuenta ya no existe, el rol queda vacío (NULL).
@@ -115,7 +190,15 @@ def list_student_tasks(
 
     # Filtros opcionales (SCRUM-692). Solo se añaden a la consulta los que se piden.
     conditions = []
-    parameters = {"student_username": student_username, "task_date": task_date}
+    parameters: dict = {"student_username": student_username, "task_date": task_date}
+    student_visibility_filter = ""
+    if requester_role == "student":
+        parameters["current_date"] = _today()
+        student_visibility_filter = (
+            " AND NOT (assigned.task_finished "
+            "AND assigned.completed_date IS NOT NULL "
+            "AND GREATEST(assigned.task_date, assigned.completed_date) < :current_date)"
+        )
     if class_name is not None:
         conditions.append("listed.class_name_fk = :class_name")
         parameters["class_name"] = class_name
@@ -132,6 +215,8 @@ def list_student_tasks(
             "SELECT * FROM ("
             "SELECT task.task_id, task.task_title, task.task_start_hour, "
             "task.task_duration, task.task_creator, assigned.task_finished, "
+            f"{EFFECTIVE_TASK_STATUS_SQL} AS task_status, "
+            "assigned.carried_from_date, "
             "task.alt_task_id_fk, assigned.task_date, assigned.task_index, "
             "assigned.class_name_fk, "
             f"{CREATOR_ROLE_SQL} AS creator_role "
@@ -139,6 +224,7 @@ def list_student_tasks(
             "ON task.task_id = assigned.task_id_fk "
             "WHERE assigned.stud_usr_fk = :student_username "
             "AND assigned.task_date = :task_date"
+            f"{student_visibility_filter}"
             ") AS listed "
             f"WHERE TRUE{filters} "
             "ORDER BY listed.task_index, listed.task_id"
@@ -147,33 +233,283 @@ def list_student_tasks(
     ).mappings().all()
     tasks = [dict(row) for row in rows]
     task_ids = [task["task_id"] for task in tasks]
-    if task_ids:
-        step_rows = db.execute(
-            text(
-                "SELECT step_id, step_description, step_finished, step_index, "
-                "generic_task_id_fk FROM Steps "
-                "WHERE generic_task_id_fk IN :task_ids "
-                "ORDER BY generic_task_id_fk, step_index NULLS LAST, step_id"
-            ).bindparams(bindparam("task_ids", expanding=True)),
-            {"task_ids": task_ids},
-        ).mappings().all()
-        steps_by_task: dict[int, list[dict]] = {task_id: [] for task_id in task_ids}
-        for step in step_rows:
-            steps_by_task[step["generic_task_id_fk"]].append(
-                {
-                    "step_id": step["step_id"],
-                    "step_description": step["step_description"],
-                    "step_finished": step["step_finished"],
-                    "step_index": step["step_index"],
-                }
-            )
-        for task in tasks:
-            task["steps"] = steps_by_task[task["task_id"]]
+    steps_by_task = _load_steps_for_student(db, student_username, task_date, task_ids)
+    for task in tasks:
+        _enrich_task_progress_fields(task, steps_by_task.get(task["task_id"], []))
     return success_response(
         stud_usr_fk=student_username,
         task_date=task_date,
         tasks=tasks,
     )
+
+
+def update_student_task_progress(
+    db: Session,
+    student_username: str,
+    task_id: int,
+    task_date: date,
+    step_id: int | None = None,
+    step_finished: bool | None = None,
+    complete: bool | None = None,
+    task_status: str | None = None,
+) -> dict:
+    """Actualiza el progreso de pasos y el estado completada/no completada del alumno."""
+    if (step_id is None) != (step_finished is None):
+        raise CatalogError(ErrorCode.INVALID_REQUEST)
+    if complete is not None and task_status is not None:
+        if (complete is True and task_status != "completed") or (
+            complete is False and task_status != "not_completed"
+        ):
+            raise CatalogError(ErrorCode.INVALID_REQUEST)
+
+    target_status: str | None
+    if task_status is not None:
+        target_status = task_status
+    elif complete is True:
+        target_status = "completed"
+    elif complete is False and step_id is None:
+        target_status = "not_completed"
+    else:
+        target_status = None
+
+    if step_id is None and target_status is None:
+        raise CatalogError(ErrorCode.NO_UPDATE_FIELDS)
+
+    try:
+        student_exists = db.execute(
+            text("SELECT stud_usr FROM Student WHERE stud_usr = :username FOR UPDATE"),
+            {"username": student_username},
+        ).scalar_one_or_none()
+        if student_exists is None:
+            raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
+
+        existing = db.execute(
+            text(
+                "SELECT task.task_id, task.task_title, task.task_start_hour, "
+                "task.task_duration, task.task_creator, task.alt_task_id_fk, "
+                "assigned.task_date, assigned.task_index, assigned.class_name_fk, "
+                "assigned.task_finished, "
+                f"{EFFECTIVE_TASK_STATUS_SQL} AS task_status, "
+                "assigned.completed_date, assigned.carried_from_date, "
+                f"{CREATOR_ROLE_SQL} AS creator_role "
+                "FROM stud_task assigned "
+                "JOIN Tasks task ON task.task_id = assigned.task_id_fk "
+                "WHERE assigned.stud_usr_fk = :student_username "
+                "AND assigned.task_id_fk = :task_id "
+                "AND assigned.task_date = :task_date "
+                "ORDER BY assigned.task_index LIMIT 1 "
+                "FOR UPDATE OF assigned, task"
+            ),
+            {
+                "student_username": student_username,
+                "task_id": task_id,
+                "task_date": task_date,
+            },
+        ).mappings().first()
+        if existing is None:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+        today = _today()
+        if (
+            existing["task_finished"]
+            and existing["completed_date"] is not None
+            and max(existing["task_date"], existing["completed_date"]) < today
+        ):
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+        if step_id is not None:
+            step_exists = db.execute(
+                text(
+                    "SELECT step_id FROM Steps "
+                    "WHERE step_id = :step_id AND generic_task_id_fk = :task_id"
+                ),
+                {"step_id": step_id, "task_id": task_id},
+            ).scalar_one_or_none()
+            if step_exists is None:
+                raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+            db.execute(
+                text(
+                    "INSERT INTO stud_step (stud_usr_fk, step_id_fk, task_date, step_finished) "
+                    "VALUES (:student_username, :step_id, :task_date, :step_finished) "
+                    "ON CONFLICT (stud_usr_fk, step_id_fk, task_date) "
+                    "DO UPDATE SET step_finished = EXCLUDED.step_finished"
+                ),
+                {
+                    "student_username": student_username,
+                    "step_id": step_id,
+                    "task_date": task_date,
+                    "step_finished": step_finished,
+                },
+            )
+
+        steps = _load_steps_for_student(db, student_username, task_date, [task_id]).get(
+            task_id, []
+        )
+        all_steps_completed = all(step["step_finished"] for step in steps)
+
+        new_finished = bool(existing["task_finished"])
+        new_status = existing["task_status"]
+        new_completed_date = existing["completed_date"]
+        next_date = task_date + timedelta(days=1)
+
+        if target_status == "completed":
+            if not all_steps_completed:
+                raise CatalogError(ErrorCode.TASK_STEPS_INCOMPLETE)
+            new_finished = True
+            new_status = "completed"
+            new_completed_date = today
+            db.execute(
+                text(
+                    "UPDATE stud_task "
+                    "SET task_finished = TRUE, task_status = 'completed', "
+                    "completed_date = :completed_date "
+                    "WHERE stud_usr_fk = :student_username "
+                    "AND task_id_fk = :task_id "
+                    "AND task_date = :task_date "
+                    "AND task_index = :task_index"
+                ),
+                {
+                    "completed_date": new_completed_date,
+                    "student_username": student_username,
+                    "task_id": task_id,
+                    "task_date": task_date,
+                    "task_index": existing["task_index"],
+                },
+            )
+            removed_rollover = db.execute(
+                text(
+                    "DELETE FROM stud_task "
+                    "WHERE stud_usr_fk = :student_username "
+                    "AND task_id_fk = :task_id "
+                    "AND task_date = :next_date "
+                    "AND carried_from_date = :task_date "
+                    "AND task_finished IS FALSE"
+                ),
+                {
+                    "student_username": student_username,
+                    "task_id": task_id,
+                    "next_date": next_date,
+                    "task_date": task_date,
+                },
+            )
+            if removed_rollover.rowcount:
+                db.execute(
+                    text(
+                        "DELETE FROM stud_step "
+                        "WHERE stud_usr_fk = :student_username "
+                        "AND task_date = :next_date "
+                        "AND step_id_fk IN ("
+                        "SELECT step_id FROM Steps WHERE generic_task_id_fk = :task_id"
+                        ")"
+                    ),
+                    {
+                        "student_username": student_username,
+                        "next_date": next_date,
+                        "task_id": task_id,
+                    },
+                )
+        elif target_status == "not_completed":
+            new_finished = False
+            new_status = "not_completed"
+            new_completed_date = None
+            db.execute(
+                text(
+                    "UPDATE stud_task "
+                    "SET task_finished = FALSE, task_status = 'not_completed', "
+                    "completed_date = NULL "
+                    "WHERE stud_usr_fk = :student_username "
+                    "AND task_id_fk = :task_id "
+                    "AND task_date = :task_date "
+                    "AND task_index = :task_index"
+                ),
+                {
+                    "student_username": student_username,
+                    "task_id": task_id,
+                    "task_date": task_date,
+                    "task_index": existing["task_index"],
+                },
+            )
+            already_scheduled = db.execute(
+                text(
+                    "SELECT 1 FROM stud_task "
+                    "WHERE stud_usr_fk = :student_username "
+                    "AND task_id_fk = :task_id "
+                    "AND task_date = :next_date "
+                    "LIMIT 1"
+                ),
+                {
+                    "student_username": student_username,
+                    "task_id": task_id,
+                    "next_date": next_date,
+                },
+            ).scalar_one_or_none()
+            if already_scheduled is None:
+                next_index = calculate_task_index(
+                    db, student_username, next_date, existing["task_start_hour"]
+                )
+                db.execute(
+                    text(
+                        "INSERT INTO stud_task "
+                        "(stud_usr_fk, task_id_fk, task_index, task_date, "
+                        "class_name_fk, task_finished, task_status, completed_date, carried_from_date) "
+                        "VALUES (:student_username, :task_id, :task_index, :task_date, "
+                        ":class_name_fk, FALSE, 'pending', NULL, :carried_from_date)"
+                    ),
+                    {
+                        "student_username": student_username,
+                        "task_id": task_id,
+                        "task_index": next_index,
+                        "task_date": next_date,
+                        "class_name_fk": existing["class_name_fk"],
+                        "carried_from_date": task_date,
+                    },
+                )
+        elif new_finished and not all_steps_completed:
+            new_finished = False
+            new_status = "pending"
+            new_completed_date = None
+            db.execute(
+                text(
+                    "UPDATE stud_task "
+                    "SET task_finished = FALSE, task_status = 'pending', "
+                    "completed_date = NULL "
+                    "WHERE stud_usr_fk = :student_username "
+                    "AND task_id_fk = :task_id "
+                    "AND task_date = :task_date "
+                    "AND task_index = :task_index"
+                ),
+                {
+                    "student_username": student_username,
+                    "task_id": task_id,
+                    "task_date": task_date,
+                    "task_index": existing["task_index"],
+                },
+            )
+
+        task_payload = {
+            "task_id": existing["task_id"],
+            "task_title": existing["task_title"],
+            "task_start_hour": existing["task_start_hour"],
+            "task_duration": existing["task_duration"],
+            "task_creator": existing["task_creator"],
+            "creator_role": existing["creator_role"],
+            "task_finished": new_finished,
+            "task_status": new_status,
+            "carried_from_date": existing["carried_from_date"],
+            "alt_task_id_fk": existing["alt_task_id_fk"],
+            "task_date": existing["task_date"],
+            "task_index": existing["task_index"],
+            "class_name_fk": existing["class_name_fk"],
+        }
+        _enrich_task_progress_fields(task_payload, steps)
+        db.commit()
+        return success_response(stud_usr_fk=student_username, **task_payload)
+    except CatalogError:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
 
 
 def create_task(
@@ -844,7 +1180,8 @@ def update_student_task(
                 "SELECT task.task_start_hour, task.task_duration, task.task_creator, "
                 "EXISTS (SELECT 1 FROM Staff staff_member "
                 "WHERE staff_member.staff_usr = task.task_creator) AS created_by_staff, "
-                "assigned.task_index, assigned.class_name_fk, assigned.task_finished "
+                "assigned.task_index, assigned.class_name_fk, assigned.task_finished, "
+                "assigned.task_status, assigned.completed_date, assigned.carried_from_date "
                 "FROM Tasks task "
                 "JOIN stud_task assigned ON assigned.task_id_fk = task.task_id "
                 "WHERE task.task_id = :task_id AND assigned.stud_usr_fk = :student_username "
@@ -893,9 +1230,11 @@ def update_student_task(
         if not deleted.rowcount:
             raise CatalogError(ErrorCode.TASK_NOT_FOUND)
 
-        preserved_finished = (
-            existing["task_finished"] if new_task_date == original_task_date else False
-        )
+        same_day = new_task_date == original_task_date
+        preserved_finished = existing["task_finished"] if same_day else False
+        preserved_status = existing["task_status"] if same_day else "pending"
+        preserved_completed_date = existing["completed_date"] if same_day else None
+        preserved_carried_from = existing["carried_from_date"] if same_day else None
 
         updated_task = db.execute(
             text(
@@ -921,8 +1260,10 @@ def update_student_task(
         db.execute(
             text(
                 "INSERT INTO stud_task "
-                "(stud_usr_fk, task_id_fk, task_index, task_date, task_finished) "
-                "VALUES (:student_username, :task_id, :task_index, :task_date, :task_finished)"
+                "(stud_usr_fk, task_id_fk, task_index, task_date, task_finished, "
+                "task_status, completed_date, carried_from_date) "
+                "VALUES (:student_username, :task_id, :task_index, :task_date, "
+                ":task_finished, :task_status, :completed_date, :carried_from_date)"
             ),
             {
                 "student_username": student_username,
@@ -930,6 +1271,9 @@ def update_student_task(
                 "task_index": new_task_index,
                 "task_date": new_task_date,
                 "task_finished": preserved_finished,
+                "task_status": preserved_status,
+                "completed_date": preserved_completed_date,
+                "carried_from_date": preserved_carried_from,
             },
         )
         db.commit()
@@ -1039,6 +1383,22 @@ def delete_student_task(
     if not result.rowcount:
         db.rollback()
         raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+    db.execute(
+        text(
+            "DELETE FROM stud_step "
+            "WHERE stud_usr_fk = :student_username "
+            "AND task_date = :task_date "
+            "AND step_id_fk IN ("
+            "SELECT step_id FROM Steps WHERE generic_task_id_fk = :task_id"
+            ")"
+        ),
+        {
+            "student_username": student_username,
+            "task_date": task_date,
+            "task_id": task_id,
+        },
+    )
 
     if creator_role == "student":
         db.execute(

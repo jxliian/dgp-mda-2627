@@ -3,7 +3,7 @@ from importlib import import_module
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 from sqlalchemy.orm import Session
 
 from ..DB.database import get_db
@@ -97,6 +97,15 @@ class UpdateTaskStepRequest(BaseModel):
         if not value:
             raise ValueError("La descripción del paso no puede estar vacía")
         return value
+
+
+class UpdateTaskProgressRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    step_id: StrictInt | None = Field(default=None, gt=0)
+    step_finished: StrictBool | None = None
+    complete: StrictBool | None = None
+    task_status: Literal["completed", "not_completed"] | None = None
 
 
 @router.post("/{task_id}/steps", status_code=201)
@@ -340,6 +349,31 @@ def update_my_task(
         payload.task_start_hour,
         payload.task_duration,
         payload.alt_task_id_fk,
+    )
+
+
+@router.patch("/me/{task_id}/progress")
+def update_my_task_progress(
+    task_id: Annotated[int, Path(gt=0)],
+    task_date: date,
+    payload: UpdateTaskProgressRequest,
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Marca pasos como completados y marca una tarea como completada o no completada."""
+    if user["role"] != "student":
+        raise_api_error(ErrorCode.TASK_CREATOR_REQUIRED)
+
+    return _run_db_operation(
+        tasks_db.update_student_task_progress,
+        db,
+        user["username"],
+        task_id,
+        task_date,
+        payload.step_id,
+        payload.step_finished,
+        payload.complete,
+        payload.task_status,
     )
 
 

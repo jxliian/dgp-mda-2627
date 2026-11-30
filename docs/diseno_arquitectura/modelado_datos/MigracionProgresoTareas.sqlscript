@@ -1,0 +1,44 @@
+-- Migración: añade estado detallado y traslado al día siguiente en stud_task,
+-- además de progreso individual de pasos por alumno y día en stud_step.
+-- Es segura de ejecutar sobre una base existente y conserva los datos actuales.
+
+BEGIN;
+
+ALTER TABLE stud_task
+    ADD COLUMN IF NOT EXISTS task_status VARCHAR(20) NOT NULL DEFAULT 'pending';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'chk_stud_task_status'
+    ) THEN
+        ALTER TABLE stud_task
+            ADD CONSTRAINT chk_stud_task_status
+            CHECK (task_status IN ('pending', 'completed', 'not_completed'));
+    END IF;
+END $$;
+
+ALTER TABLE stud_task
+    ADD COLUMN IF NOT EXISTS completed_date DATE NULL;
+
+ALTER TABLE stud_task
+    ADD COLUMN IF NOT EXISTS carried_from_date DATE NULL;
+
+UPDATE stud_task
+SET task_status = 'completed'
+WHERE task_finished IS TRUE
+  AND task_status = 'pending';
+
+CREATE TABLE IF NOT EXISTS stud_step (
+    stud_usr_fk VARCHAR(50) NOT NULL,
+    step_id_fk INT NOT NULL,
+    task_date DATE NOT NULL,
+    step_finished BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (stud_usr_fk, step_id_fk, task_date),
+    CONSTRAINT fk_stud_step_student FOREIGN KEY (stud_usr_fk) REFERENCES Student(stud_usr) ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT fk_stud_step_step FOREIGN KEY (step_id_fk) REFERENCES Steps(step_id) ON DELETE CASCADE
+);
+
+COMMIT;
