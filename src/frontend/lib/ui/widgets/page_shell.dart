@@ -22,8 +22,10 @@ class PageShell extends StatelessWidget {
     required this.child,
     this.subtitle,
     this.headerAvatar,
+    this.centerHeader = false,
     this.actions = const [],
     this.session = true,
+    this.maxContentWidth = Medidas.anchoMaximo,
   });
 
   final String title;
@@ -34,12 +36,19 @@ class PageShell extends StatelessWidget {
   /// otra persona consulta su agenda).
   final Widget? headerAvatar;
 
+  /// Centra el avatar y el título en la barra, respetando la acción de volver.
+  final bool centerHeader;
+
   /// Acciones propias de la pantalla. Van en la barra, antes de las de sesión.
   final List<Widget> actions;
 
   /// Si la barra incluye foto/ajustes, inicio y salir. Se apaga en las
   /// pantallas que todavía no tienen sesión iniciada.
   final bool session;
+
+  /// Ancho opcional del contenido; las pantallas habituales conservan el
+  /// máximo común y los teclados de tablet pueden aprovechar más espacio.
+  final double maxContentWidth;
 
   /// Por debajo de [Pantalla.media] la barra viaja con el contenido: en un
   /// móvil con la letra muy ampliada, una barra fija con título y acciones se
@@ -52,6 +61,7 @@ class PageShell extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       headerAvatar: headerAvatar,
+      centerHeader: centerHeader,
       actions: actions,
       session: session && state.user != null,
     );
@@ -68,7 +78,11 @@ class PageShell extends StatelessWidget {
                   const SyncBanner(),
                 if (fija) barra,
                 Expanded(
-                  child: _Contenido(header: fija ? null : barra, child: child),
+                  child: _Contenido(
+                    header: fija ? null : barra,
+                    child: child,
+                    maxContentWidth: maxContentWidth,
+                  ),
                 ),
               ],
             );
@@ -91,12 +105,14 @@ class _Barra extends StatelessWidget {
     required this.session,
     this.subtitle,
     this.headerAvatar,
+    this.centerHeader = false,
     this.actions = const [],
   });
 
   final String title;
   final String? subtitle;
   final Widget? headerAvatar;
+  final bool centerHeader;
   final List<Widget> actions;
   final bool session;
 
@@ -130,6 +146,11 @@ class _Barra extends StatelessWidget {
                 _volver(context, estrecha),
                 const SizedBox(width: 14),
               ],
+              if (centerHeader)
+                Expanded(
+                  child: Center(child: _cabecera(context, estrecha)),
+                )
+              else ...[
               Expanded(flex: 4, child: _cabecera(context, estrecha)),
               // Las acciones se reparten en varias líneas antes que
               // estrecharse: con la letra muy ampliada no caben todas en una
@@ -151,6 +172,7 @@ class _Barra extends StatelessWidget {
                   ),
                 ),
               ),
+              ],
             ],
           );
         },
@@ -161,6 +183,19 @@ class _Barra extends StatelessWidget {
   Widget _cabecera(BuildContext context, bool estrecha) {
     final texto = _titulo(context);
     if (headerAvatar == null) return texto;
+    if (centerHeader) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            headerAvatar!,
+            const SizedBox(width: 14),
+            Flexible(child: texto),
+          ],
+        ),
+      );
+    }
     if (estrecha) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -224,9 +259,14 @@ class _Barra extends StatelessWidget {
 }
 
 class _Contenido extends StatelessWidget {
-  const _Contenido({required this.child, this.header});
+  const _Contenido({
+    required this.child,
+    required this.maxContentWidth,
+    this.header,
+  });
 
   final Widget child;
+  final double maxContentWidth;
 
   /// Barra que viaja con el contenido cuando no cabe fija.
   final Widget? header;
@@ -258,7 +298,7 @@ class _Contenido extends StatelessWidget {
           ),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: Medidas.anchoMaximo),
+              constraints: BoxConstraints(maxWidth: maxContentWidth),
               child: child,
             ),
           ),
