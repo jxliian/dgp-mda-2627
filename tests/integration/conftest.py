@@ -123,6 +123,10 @@ def _add_parent(conn, username):
 def _add_student(conn, username):
     _add_account(conn, username, "Persona Alumna")
     conn.execute(
+        text("UPDATE users SET password = :password WHERE username = :username"),
+        {"password": pwd_context.hash("1234"), "username": username},
+    )
+    conn.execute(
         text(
             "INSERT INTO Student (stud_usr, stud_access_main_col, stud_access_sec_col, "
             "stud_access_ntasks_visible, stud_access_pictograms, stud_access_contrast, "

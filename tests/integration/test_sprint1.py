@@ -81,9 +81,9 @@ def crear_tarea_de_clase(client, usuario="lucia"):
 # ---------------------------------------------------------- crear usuarios
 
 def test_admin_crea_un_alumno_que_puede_entrar(client):
-    body = {"username": "luis", "full_name": "Luis Perez", "password": "Clave", "role": "student", **AJUSTES_ALUMNO}
+    body = {"username": "luis", "full_name": "Luis Perez", "password": "1234", "role": "student", **AJUSTES_ALUMNO}
     assert client.post("/users", json=body, headers=as_user("admin")).status_code == 200
-    datos = {"username": "luis", "password": "Clave", "role": "student"}
+    datos = {"username": "luis", "password": "1234", "role": "student"}
     assert client.post("/auth/login", json=datos).status_code == 200
 
 
@@ -368,7 +368,7 @@ def test_un_usuario_puede_cambiar_su_foto_propia(client):
 def test_alumno_ve_companeros_tutor_y_profesor_de_su_clase(client, engine):
     client.post(
         "/users",
-        json={"username": "compa", "full_name": "Compañera", "password": "Clave", "role": "student", **AJUSTES_ALUMNO},
+        json={"username": "compa", "full_name": "Compañera", "password": "1234", "role": "student", **AJUSTES_ALUMNO},
         headers=as_user("admin"),
     )
     with engine.begin() as conn:

@@ -96,11 +96,11 @@ bash ./scripts/levantar_backend.sh --con-web
 
 El nombre informal `./levantar_backend` corresponde a ese archivo. `--borrar` implica `--con-web`; no hay selector de dispositivo ni de puerto.
 
-Sus fases son comprobación de herramientas, configuración local, preparación de `src/backend/.venv`, arranque del contenedor, preparación de la base y ejecución de la API. Con `--borrar`, ejecuta en orden `EliminacionTablas.sqlscript`, `CreacionTablas.sqlscript` y `RellenarTablas.sqlscript`. `--borrar` también arranca Flutter, igual que `--con-web`.
+Sus fases son comprobación de herramientas, configuración local, preparación de `src/backend/.venv`, arranque del contenedor, preparación de la base y ejecución de la API. Con `--borrar`, ejecuta en orden `EliminacionTablas.sqlscript`, `CreacionTablas.sqlscript` y `RellenarTablas.sqlscript`. Después, `levantar_backend.sh` ejecuta `cargar_imagenes_contrasena.py`, que lee los diez PNG de `scripts/assets/password_animals` y los inserta en el catálogo vacío con IDs `0`–`9`. `--borrar` también arranca Flutter, igual que `--con-web`.
 
 Puertos utilizados: servicio HTTP `8000`, frontend web `5174` y contenedor de datos `5432`. La comprobación inicial de escritorio es parcial; `flutter doctor` y la compilación pueden detectar requisitos adicionales.
 
-El script no instala Flutter. Si no lo encuentra, avisa y continúa levantando el servicio. En modo normal, la creación de datos de prueba se omite cuando ya existen cuentas, por lo que volver a ejecutar el script no restablece contraseñas ni genera de nuevo tareas para hoy. Con `--borrar`, el lanzador elimina las tablas, las crea de nuevo y las carga desde los tres scripts indicados arriba. Esta operación borra los datos actuales y arranca la API junto con Flutter.
+El script no instala Flutter. Si no lo encuentra, avisa y continúa levantando el servicio. En modo normal, la creación de datos de prueba se omite cuando ya existen cuentas, por lo que volver a ejecutar el script no restablece contraseñas ni genera de nuevo tareas para hoy. Con `--borrar`, el lanzador elimina las tablas, las crea de nuevo y carga cuentas y tareas desde el SQL y después inicializa las imágenes de contraseña desde la carpeta de assets. Esta operación borra los datos actuales y arranca la API junto con Flutter.
 
 El arranque está completo cuando la terminal confirma que la API ha terminado de inicializarse y Flutter muestra la portada. Como ambos procesos arrancan por separado, la ventana puede abrirse antes de que la API esté lista. Si la primera consulta falla, esperar a la confirmación del servicio y utilizar «Volver a intentar».
 

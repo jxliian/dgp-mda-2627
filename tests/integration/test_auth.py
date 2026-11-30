@@ -15,11 +15,16 @@ def bearer(response) -> dict:
 
 
 @pytest.mark.parametrize(
-    "username, role",
-    [("admin", "admin"), ("lucia", "staff"), ("madre", "parent"), ("pablo", "student")],
+    "username, role, password",
+    [
+        ("admin", "admin", PASSWORD),
+        ("lucia", "staff", PASSWORD),
+        ("madre", "parent", PASSWORD),
+        ("pablo", "student", "1234"),
+    ],
 )
-def test_login_correcto_devuelve_token_y_rol(client, username, role):
-    r = login(client, username, role)
+def test_login_correcto_devuelve_token_y_rol(client, username, role, password):
+    r = login(client, username, role, password)
     assert r.status_code == 200
     assert r.json()["token_type"] == "bearer"
     assert r.json()["user"] == {"username": username, "role": role}

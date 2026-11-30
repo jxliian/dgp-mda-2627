@@ -44,12 +44,16 @@ DEFAULT_AVATAR = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 12
 <path d="M22 113c4-25 19-38 42-38s38 13 42 38" fill="#9ca3af"/>
 </svg>'''
 
-MIN_IMAGE_PASSWORD_IMAGES = 4
-MAX_IMAGE_PASSWORD_IMAGES = 8
+STUDENT_PASSWORD_DIGITS = 4
 
 
 class ImagePasswordError(ValueError):
     """La secuencia gráfica no cumple el formato o contiene imágenes inactivas."""
+
+
+def valid_student_password(value: str) -> bool:
+    """Las contraseñas del alumnado son siempre cuatro dígitos ASCII."""
+    return len(value) == STUDENT_PASSWORD_DIGITS and value.isascii() and value.isdecimal()
 
 
 def canonical_image_password(value: str) -> tuple[str, list[int]]:
@@ -57,11 +61,9 @@ def canonical_image_password(value: str) -> tuple[str, list[int]]:
     if not value.isascii() or not value.isdecimal():
         raise ImagePasswordError("La contraseña gráfica solo puede contener los IDs 0–9")
     image_count = len(value)
-    if not MIN_IMAGE_PASSWORD_IMAGES <= image_count <= MAX_IMAGE_PASSWORD_IMAGES:
-        raise ImagePasswordError("La contraseña gráfica debe contener entre 4 y 8 imágenes")
+    if image_count != STUDENT_PASSWORD_DIGITS:
+        raise ImagePasswordError("La contraseña gráfica debe contener exactamente 4 imágenes")
     ids = [int(character) for character in value]
-    if len(set(ids)) != len(ids):
-        raise ImagePasswordError("No se puede repetir una imagen en la contraseña gráfica")
     return value, ids
 
 
@@ -73,7 +75,7 @@ def normalize_image_password(db: Session, value: str) -> str:
         .bindparams(bindparam("ids", expanding=True)),
         {"ids": ids},
     ).scalar_one()
-    if found != len(ids):
+    if found != len(set(ids)):
         raise ImagePasswordError("La contraseña gráfica contiene imágenes inexistentes o inactivas")
     return canonical
 
@@ -201,6 +203,9 @@ class UsersManagementDB:
         try:
             cfg = _config(role)
             if role.lower() == "student":
+                if not valid_student_password(new_password_plain):
+                    db.rollback()
+                    return _error(ErrorCode.INVALID_REQUEST)
                 image_mode = db.execute(
                     text("SELECT stud_access_img_pwd FROM Student WHERE stud_usr = :username"),
                     {"username": username},
@@ -240,6 +245,8 @@ class UsersManagementDB:
                 not access_settings or any(field not in access_settings or access_settings[field] is None
                                            for field in STUDENT_ACCESS_FIELDS)
             ):
+                return _error(ErrorCode.INVALID_REQUEST)
+            if role.lower() == "student" and not valid_student_password(passwd_plain):
                 return _error(ErrorCode.INVALID_REQUEST)
             if role.lower() == "student" and access_settings["stud_access_img_pwd"]:
                 passwd_plain = normalize_image_password(db, passwd_plain)
@@ -368,6 +375,8 @@ class UsersManagementDB:
                     set(access_settings) & STUDENT_ACCESS_PERMISSION_FIELDS
                 ):
                     return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+            if source_role == "student" and passwd_plain is not None and not valid_student_password(passwd_plain):
+                return _error(ErrorCode.INVALID_REQUEST)
             if all(value is None for value in (full_name, passwd_plain, new_username, new_role)) and not access_settings:
                 return _error(ErrorCode.NO_UPDATE_FIELDS)
             if any(value is None for value in access_settings.values()):

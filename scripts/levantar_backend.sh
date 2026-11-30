@@ -230,7 +230,7 @@ PY
 }
 
 cargar_imagenes_contrasena() {
-  paso 'Cargando las imágenes iniciales de contraseña (si el catálogo está vacío)'
+  paso 'Comprobando el catálogo inicial de imágenes de contraseña'
   "$VENV/bin/python" "$RAIZ/scripts/cargar_imagenes_contrasena.py"
 }
 

@@ -11,6 +11,7 @@ from ..gestion_usuarios.users_mng_db import (
     ImagePasswordError,
     canonical_image_password,
     pwd_context,
+    valid_student_password,
 )
 
 
@@ -49,6 +50,8 @@ class AuthDB:
             if not row:
                 return error_response(ErrorCode.INVALID_CREDENTIALS)
             candidate = password
+            if image_mode and not valid_student_password(password):
+                return error_response(ErrorCode.INVALID_CREDENTIALS)
             if row["stud_access_img_pwd"]:
                 try:
                     candidate, _ = canonical_image_password(password)

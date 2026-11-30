@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from ..DB.database import get_db
 from ..auth.auth_backend import get_current_user, get_optional_current_user, require_admin
 from ..errors import ErrorCode, raise_api_error
-from .users_mng_db import STUDENT_ACCESS_FIELDS, users_mng_db
+from .users_mng_db import STUDENT_ACCESS_FIELDS, users_mng_db, valid_student_password
 
 router = APIRouter(prefix="/users", tags=["users"])
 Role = Literal["admin", "staff", "student", "parent"]
@@ -201,6 +201,8 @@ class UpdateUserRequest(BaseModel):
 @router.post("", dependencies=[Depends(require_admin)])
 def create_user(payload: CreateUserRequest, db: Session = Depends(get_db)) -> dict:
     """Crea un usuario; requiere una sesión de administrador."""
+    if payload.role == "student" and not valid_student_password(payload.password):
+        raise_api_error(ErrorCode.INVALID_REQUEST)
     access_settings = (
         {key: getattr(payload, key) for key in STUDENT_ACCESS_FIELDS}
         if payload.role == "student"
@@ -279,6 +281,8 @@ def edit_user(role: Role, username: UsernamePath, payload: UpdateUserRequest,
             raise_api_error(ErrorCode.PROFILE_UPDATE_DENIED)
         if user["role"] == "student" and "password" in fields:
             raise_api_error(ErrorCode.PROFILE_UPDATE_DENIED)
+    if role == "student" and payload.password is not None and not valid_student_password(payload.password):
+        raise_api_error(ErrorCode.INVALID_REQUEST)
 
     access_settings = {
         key: fields[key]

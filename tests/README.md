@@ -10,7 +10,7 @@
    
     
    
-**Última ejecución de la suite de integración:** 30/11/2026 · **392 casos:** 392 correctos y 0 fallos. Incluye los 33 casos de pictogramas ARASAAC. El total cuenta cada combinación de las pruebas parametrizadas.
+**Última ejecución registrada de la suite de integración:** 30/11/2026 · **392 casos:** 392 correctos y 0 fallos; incluye los 33 casos de pictogramas ARASAAC. El total cuenta cada combinación de las pruebas parametrizadas. La nueva suite `test_student_passwords.py` se añadió después y todavía no está incluida ni ejecutada.
    
     
    
@@ -37,6 +37,7 @@
 | Resto del sprint 1 |  Crear y modificar usuarios, tareas propias del alumno, clases, tareas de clase y foto de perfil |  `test_sprint1.py` |  
 | Pausa de tareas |  Guardar tiempo restante, reanudar, reprogramar, detectar solapamientos y avisar al responsable |  `test_task_pause_resume.py` |
 | SCRUM-707 a SCRUM-710 |  Gestionar las imágenes para contraseñas gráficas del alumnado |  `test_password_images.py` |
+| Contraseña fija del alumnado | Cuatro dígitos, creación, cambio, login y repetición de IDs gráficos | `test_student_passwords.py` |
 | Pictogramas ARASAAC (33 casos) | Guardar, consultar, modificar, quitar y validar los IDs asociados a tareas y pasos | `test_arasaac_pictograms.py` |
   
    
@@ -208,6 +209,10 @@ La última ejecución de la suite completa fue `392 passed, 0 failed`. Incluyó 
 | `test_consultar_catalogo_para_acceso_y_administracion` | El catálogo se consulta para mostrar las imágenes antes del login y en la administración | HTTP 200 con ID, estado y binario de cada imagen |
 
 Las peticiones se hacen con el cliente HTTP de FastAPI. Las comprobaciones de persistencia consultan `passwords` en PostgreSQL; los datos del catálogo se reinician en cada caso.
+
+`test_student_passwords.py`**: formato de contraseña de alumnos**
+
+Pruebas de aceptación del contrato de cuatro dígitos ASCII en los modos texto e imágenes: alta y cambio guardan hashes verificables, login acepta credenciales válidas, rechaza contraseñas antiguas fuera de formato y permite seleccionar varias veces el mismo ID gráfico. Incluye validaciones de longitud, caracteres no numéricos y dígitos Unicode. Añadida; todavía no ejecutada.
 
 `test_arasaac_pictograms.py`**: IDs de pictogramas en tareas y pasos**
 

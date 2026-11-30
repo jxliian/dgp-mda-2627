@@ -37,7 +37,7 @@ INSERT INTO Student (
     stud_access_profile_mod, stud_access_task_mod, stud_access_img_pwd
 ) VALUES
     ('pablo', '#fbf9f5', '#1b4332', 2, FALSE, FALSE, 20, FALSE, 7, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE),
-    ('ana',   '#fbf9f5', '#1b4332', 2, FALSE, FALSE, 20, FALSE, 7, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE);
+    ('ana',   '#fbf9f5', '#1b4332', 2, FALSE, FALSE, 20, FALSE, 7, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE);
 
 INSERT INTO Class (class_name) VALUES
     ('Aula de la autonomía'),
