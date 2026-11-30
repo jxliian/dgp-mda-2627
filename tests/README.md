@@ -10,7 +10,7 @@
    
     
    
-  **Última ejecución registrada antes de añadir los tests de pictogramas ARASAAC:** 29/11/2026 · **314 casos:** 314 correctos y 0 fallos. Los casos nuevos aún no se han ejecutado.
+**Última ejecución de la suite de integración:** 30/11/2026 · **392 casos:** 392 correctos y 0 fallos. Incluye los 33 casos de pictogramas ARASAAC. El total cuenta cada combinación de las pruebas parametrizadas.
    
     
    
@@ -37,7 +37,7 @@
 | Resto del sprint 1 |  Crear y modificar usuarios, tareas propias del alumno, clases, tareas de clase y foto de perfil |  `test_sprint1.py` |  
 | Pausa de tareas |  Guardar tiempo restante, reanudar, reprogramar, detectar solapamientos y avisar al responsable |  `test_task_pause_resume.py` |
 | SCRUM-707 a SCRUM-710 |  Gestionar las imágenes para contraseñas gráficas del alumnado |  `test_password_images.py` |
-| Pictogramas ARASAAC | Guardar, consultar, modificar, quitar y validar los IDs asociados a tareas y pasos | `test_arasaac_pictograms.py` |
+| Pictogramas ARASAAC (33 casos) | Guardar, consultar, modificar, quitar y validar los IDs asociados a tareas y pasos | `test_arasaac_pictograms.py` |
   
    
    
@@ -66,7 +66,7 @@ uv run --with pytest python -m pytest ../../../tests/integration -v   
       
    
 ```  
-La última ejecución registrada de la suite anterior fue `314 passed, 0 failed`, incluida la comprobación de que el aviso por conflicto al reanudar una tarea se dirige al personal creador o a los tutores según corresponda. Los tests ARASAAC añadidos después quedan pendientes de ejecución.
+La última ejecución de la suite completa fue `392 passed, 0 failed`. Incluyó los tests ARASAAC y la comprobación de que el aviso por conflicto al reanudar una tarea se dirige al personal creador o a los tutores según corresponda.
    
     
    
@@ -195,7 +195,7 @@ La última ejecución registrada de la suite anterior fue `314 passed, 0 failed`
    
     
    
-  `test_password_images.py`**: catálogo y contraseñas gráficas (SCRUM-707 a SCRUM-710, 11 casos)**
+  `test_password_images.py`**: catálogo y contraseñas gráficas (SCRUM-707 a SCRUM-710, 9 casos)**
 
 | **Prueba** | **Qué comprueba** | **Resultado esperado** |
 | --- | --- | --- |
@@ -344,7 +344,7 @@ Comprueba la persistencia y consulta de IDs positivos en tareas individuales y d
    
     
    
-  `test_tasks.py`**: crear, consultar y eliminar tareas, y crear/consultar/modificar/eliminar pasos (HU-12, HU-13, HU-15 y pasos; 117 casos)**  
+  `test_tasks.py`**: crear, consultar, modificar y eliminar tareas, y gestionar pasos (HU-12, HU-13, HU-15 y pasos; 192 casos parametrizados)**  
    
     
    
