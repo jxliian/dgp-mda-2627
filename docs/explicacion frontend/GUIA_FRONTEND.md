@@ -1,6 +1,6 @@
 # AUTOVIDA: guía técnica del frontend
 
-**Rama:** `iteracion1` · **Revisión:** 11/11/2026 · **Referencia de código:** `0aaf9f1`
+**Rama:** `iteracion1` · **Revisión:** 30/11/2026 · **Referencia de código:** revisión del árbol de trabajo (sin commit asociado)
 
 Documento de incorporación y mantenimiento de la aplicación Flutter. Describe la organización del proyecto, el funcionamiento de sus componentes principales, el flujo de información entre pantallas y las pruebas de desarrollo. La integración con el backend se limita a las peticiones HTTP utilizadas por el frontend.
 
@@ -93,21 +93,25 @@ lib/
 │   ├── days_screen.dart
 │   ├── task_detail_screen.dart
 │   ├── task_editor_screen.dart
+│   ├── task_steps_screen.dart
 │   ├── admin_screen.dart
 │   ├── user_editor_screen.dart
 │   ├── class_editor_screen.dart
 │   ├── associations_screen.dart
 │   ├── settings_screen.dart
-│   └── access_editor.dart
+│   ├── access_settings_screen.dart
+│   ├── access_editor.dart
+│   └── color_settings_screen.dart
 └── ui/
     ├── ui.dart
     ├── routes.dart
     ├── theme.dart
     └── widgets/
         ├── action_tile.dart
-        ├── app_footer.dart
         ├── brand.dart
         ├── content_picture.dart
+        ├── celebration.dart
+        ├── enrollment_transfer.dart
         ├── form_actions.dart
         ├── icon_action.dart
         ├── load_panel.dart
@@ -119,6 +123,7 @@ lib/
         ├── status_badge.dart
         ├── student_picker.dart
         ├── task_badges.dart
+        ├── task_countdown.dart
         └── user_avatar.dart
 ```
 
@@ -209,7 +214,7 @@ AutovidaApp
                     ├── Bandas de estado, si corresponden
                     ├── Cabecera
                     ├── Contenido de la pantalla
-                    └── AppFooter, cuando la pantalla lo incorpora
+                    └── SessionActions, cuando la pantalla lo incorpora
 ```
 
 `AppScope` publica el estado mediante `InheritedNotifier<AppState>`. `AppScope.of(context)` devuelve la instancia compartida y registra la dependencia del widget. No crea otra sesión ni otro repositorio.
@@ -349,7 +354,7 @@ Las fechas se serializan con `isoDate()` como `AAAA-MM-DD`; las horas se envían
 | `student_search.dart` | Filtrado por nombre/usuario sin distinguir mayúsculas ni tildes. |
 | `task_timer.dart` | Temporizador con pausa, reanudación y cálculo por tiempo transcurrido; sin pantalla activa en esta iteración. |
 
-`passwordError()` cuenta bytes UTF-8, con máximo de 72, sin recortar espacios de la contraseña. El editor de usuarios exige cifras `0–9` para contraseñas nuevas o modificadas de alumnos, por su acceso con dibujos.
+`passwordError()` cuenta bytes UTF-8, con máximo de 72, sin recortar espacios de la contraseña. El editor de usuarios exige cifras `0–9` para contraseñas nuevas o modificadas de alumnos, por los modos de acceso numérico o con imágenes.
 
 `scheduleError()` valida la duración completa: personal entre 09:00 y 15:00; familia y alumnado fuera de ese intervalo o sin hora fija. Estas reglas se aplican también en fin de semana.
 
@@ -382,7 +387,7 @@ Una pantalla de consulta suele seguir esta composición:
 ```dart
 PageShell(
   title: 'Mis aulas',
-  footer: const AppFooter(),
+  footer: const SessionActions(),
   child: LoadPanel<List<Classroom>>(
     key: ValueKey(state.classroomVersion),
     load: state.repository.classes,
@@ -427,7 +432,7 @@ Las flechas se sitúan a los lados con ancho suficiente y debajo en pantallas es
 | Archivo | Función |
 | --- | --- |
 | `action_tile.dart` | Ficha navegable horizontal o vertical, con icono/foto y acción secundaria opcional. |
-| `app_footer.dart` | Inicio, ajustes permitidos y cierre de sesión. |
+| `session_actions.dart` | Acciones de inicio, ajustes permitidos y cierre de sesión. |
 | `brand.dart` | Marca visual compartida. |
 | `content_picture.dart` | Imagen o icono de una tarea; `taskIcon()` selecciona icono según el título. |
 | `form_actions.dart` | Acciones guardar/cancelar y diálogo `confirmDelete()`. |
@@ -513,7 +518,7 @@ Las tablas siguientes relacionan las peticiones utilizadas con el método del cl
 | Método y ruta | Método del cliente | Uso |
 | --- | --- | --- |
 | `POST /auth/login` | `login()` | Acceso por rol desde `LoginScreen`. |
-| `POST /auth/logout` | `logout()` | Salida desde `AppFooter`. |
+| `POST /auth/logout` | `logout()` | Salida desde `SessionActions`. |
 | `GET /openapi.json` | `discover()` | Detección de capacidades al autenticar. |
 | `GET /users/me` | `profile()` | Perfil tras el login y refresco de ajustes. |
 | `GET /` | `_synchronize()` | Comprobación de recuperación de conexión; también se utiliza en el diagnóstico del entorno. |
@@ -654,7 +659,7 @@ flowchart TD
     UE --> AS[AssociationsScreen]
 ```
 
-`SettingsScreen` se abre desde `AppFooter` cuando la sesión dispone de permiso. Las conexiones del diagrama representan recorridos de usuario; la pantalla inicial después del login la selecciona `app.dart`.
+`SettingsScreen` se abre desde `SessionActions` cuando la sesión dispone de permiso. Las conexiones del diagrama representan recorridos de usuario; la pantalla inicial después del login la selecciona `app.dart`.
 
 ### 7.3. Responsabilidad de cada archivo de pantallas
 
@@ -677,30 +682,23 @@ flowchart TD
 | `class_editor_screen.dart` | `ClassEditorScreen` | Recibe aula opcional; crea/renombra y gestiona sus miembros. |
 | `associations_screen.dart` | `AssociationsScreen` | Recibe usuario y guarda asociaciones familiares o asignación a aula. |
 | `settings_screen.dart` | `SettingsScreen` | Edita los ajustes propios y actualiza el perfil compartido. |
-| `access_editor.dart` | `AccessEditor` | Formulario reutilizable sobre una copia de `AccessSettings`. |
+| `access_settings_screen.dart` | `AccessSettingsScreen` | Preferencias del alumno; devuelve una copia actualizada cuando administración la abre desde el editor de usuario. |
+| `access_editor.dart` | `AccessEditor` | Formulario reutilizable sobre una copia de `AccessSettings`, compartido por administración y alumno. |
+| `color_settings_screen.dart` | `ColorSettingsScreen` | Selector y vista previa reutilizables de colores de agenda. |
+| `task_steps_screen.dart` | `TaskStepsScreen` | Consulta y gestión de pasos; también permite seleccionar un paso desde el detalle. |
 
-### 7.4. Login visual del alumno
+### 7.4. Acceso del alumno con contraseña numérica o de imágenes
 
 1. `StudentClassesScreen` llama a `directory()` y presenta aulas.
 2. La selección pasa un `Classroom` a `StudentSelectionScreen`.
 3. La foto pulsada pasa un `AppUser` a `LoginScreen(student: ...)`.
-4. Login fija usuario y rol; los dibujos introducen la contraseña numérica.
+4. `LoginScreen` consulta al repositorio el modo configurado para ese alumno. En modo imagen solicita el catálogo al backend; en modo numérico presenta el teclado de cifras.
 5. `AppState.login()` recibe el perfil completo del repositorio y notifica.
 6. La agenda se convierte en inicio de sesión y `goHome()` retira las pantallas de acceso.
 
-Si no se carga el directorio, se ofrece escribir el nombre de usuario. La contraseña del alumno sigue utilizando dibujos.
+Si no se carga el directorio, se ofrece escribir el nombre de usuario. El flujo numérico usa cifras; el flujo gráfico utiliza imágenes y sus identificadores entregados por el backend. Ambos modos admiten exactamente cuatro selecciones y permiten repetir cifras o imágenes. El marcador tiene cuatro casillas y muestra cada selección (cifra o imagen, sin puntos de ocultación).
 
-La correspondencia cifra/dibujo se define por el orden de `_dibujos` en `login_screen.dart`:
-
-| Cifra | Dibujo | Cifra | Dibujo |
-| --- | --- | --- | --- |
-| 0 | Sol | 5 | Coche |
-| 1 | Corazón | 6 | Pelota |
-| 2 | Estrella | 7 | Casa |
-| 3 | Animal | 8 | Árbol |
-| 4 | Flor | 9 | Música |
-
-El marcador representa la longitud introducida; `_escribir()` añade una cifra y `_borrar()` elimina la última. El orden de la tabla forma parte del significado de las contraseñas existentes.
+La pantalla comparte el flujo de entrada, borrado, validación y envío. La presentación del teclado y del marcador cambia según el modo. El modo gráfico carga bytes e identificadores mediante `passwordImages()`; la interfaz no muestra la asociación interna entre imagen e identificador. Las reglas viven en `models/validation.dart`; no se mantiene una tabla de dibujos codificada en el frontend.
 
 ### 7.5. Sesión autenticada y alumno consultado
 
@@ -753,7 +751,7 @@ La edición grupal devuelve `true` y actualiza la revisión de la lista. El aula
 
 `AdminScreen` mantiene búsqueda, filtro de rol, vista de usuarios/aulas y revisión. Los editores reciben el objeto seleccionado, o `null` para crear uno nuevo.
 
-`UserEditorScreen` guarda los campos del formulario mediante `saveUser()`. El cambio de foto y las asociaciones son operaciones independientes que se guardan cuando se pulsa su acción.
+`UserEditorScreen` guarda los campos del formulario mediante `saveUser()`. El cambio de foto y las asociaciones son operaciones independientes que se guardan cuando se pulsa su acción. Al abrir accesibilidad, espera el resultado: `AccessSettingsScreen` devuelve los ajustes guardados y el editor actualiza la copia usada al volver a abrir esa pantalla, evitando presentar valores anteriores en la misma edición.
 
 `ClassEditorScreen` mantiene `nombreGuardado` para distinguir un aula existente. Al crearla, actualiza ese nombre y habilita la gestión de miembros. Las altas/bajas de miembros se guardan de inmediato y actualizan `classroomVersion`.
 
@@ -763,7 +761,7 @@ Por tanto, «Cancelar» cierra un formulario, pero no deshace fotos, matrículas
 
 `SettingsScreen` inicializa una copia editable y otra original de las preferencias en `didChangeDependencies()`, una sola vez por instancia. El guardado compara ambas y envía únicamente cambios.
 
-Después de guardar llama a `refreshProfile()`. La notificación de `AppState` reconstruye tema y escala con la respuesta actual. El acceso de alumno se controla desde `canEditOwnSettings`; el resto de perfiles utiliza esa pantalla para cambiar su contraseña.
+Después de guardar llama a `refreshProfile()`. La notificación de `AppState` reconstruye tema y escala con la respuesta actual. Al volver de accesibilidad propia, la pantalla usa el perfil compartido actualizado al abrirla de nuevo. El acceso de alumno se controla desde `canEditOwnSettings`; el resto de perfiles utiliza esa pantalla para cambiar su contraseña.
 
 ## 8. Actualización de datos y persistencia
 
@@ -834,6 +832,7 @@ Una pérdida de conexión en modo real no activa demo. Tampoco equivale a demo c
 | `sin_scroll_test.dart` | Ajuste de recorridos objetivo a 1280 × 900. |
 | `accessibility_test.dart` | Contraste, semántica, tamaño de controles y texto ampliado en los casos cubiertos. |
 | `ajustes_del_alumno_test.dart` | Conversión de preferencias desde la respuesta de perfil. |
+| `acceso_por_dibujos_test.dart` | Acceso de alumno con imágenes y secuencia gráfica. |
 
 Las pruebas de widgets construyen `AppState` con un repositorio controlado y lo inyectan en `AutovidaApp`. Al terminar, desmontan el árbol y liberan el estado para cancelar temporizadores y otros recursos.
 
@@ -859,18 +858,22 @@ flutter build linux
 
 La salida web está en `build/web`. Para Linux se utiliza la carpeta `bundle` con sus recursos. Una compilación no arranca el servicio ni modifica las condiciones de conexión del destino.
 
-La comprobación de código registrada en esta revisión terminó con análisis limpio y 67 pruebas superadas. Se verificó también la sintaxis del lanzador con `bash -n`; no se ejecutó el arranque completo para redactar la documentación.
+La revisión documental actualizó las reglas del acceso gráfico y las rutas de pantallas. No se pudo ejecutar `flutter analyze` ni `flutter test` en este entorno: Flutter no está disponible en PowerShell y el acceso a WSL fue denegado. El resultado anterior de 67 pruebas corresponde a otra revisión y no valida el árbol actual.
 
 ### 9.3. Criterio para una modificación
 
-Una modificación visual suele afectar a `screens`, `ui` o ambos. Una modificación de datos puede afectar también al modelo y al contrato del repositorio. El recorrido recomendado es:
+Una modificación visual suele afectar a `screens`, `ui` o ambos. Una modificación de datos puede afectar también al modelo y al contrato del repositorio. Para mantener el reciclado de pantallas y funcionalidades, el recorrido recomendado es:
 
 1. Identificar la pantalla y la acción que cambian.
 2. Revisar el modelo y el método de repositorio utilizados.
 3. Mantener coherentes las implementaciones real y de demostración.
 4. Resolver espera, error y resultado de navegación.
 5. Actualizar la consulta o la versión compartida después de confirmar la operación.
-6. Ejecutar la prueba del recorrido y las comprobaciones que correspondan.
+6. Al volver de una ruta de edición, devolver un resultado tipado o invalidar/recargar la consulta; no confiar en una copia antigua recibida por constructor si los datos pudieron cambiar.
+7. Extraer controles o comportamientos repetidos a `ui/widgets` o funciones de dominio cuando compartan la misma regla; parametrizar las diferencias explícitas (rol, modo de acceso, permisos) en vez de duplicar pantallas.
+8. Tras confirmar que no hay diferencias sin guardar, ejecutar la prueba del recorrido, `flutter analyze` y las comprobaciones que correspondan.
+
+**Pendiente de verificación:** ejecutar análisis, pruebas y compilación web en un entorno con Flutter. Revisar manualmente las cuatro casillas, los estados de repetición y las imágenes cargadas desde backend en los dos modos de acceso. La contraseña está fijada en cuatro elementos en el frontend; si el backend vuelve a permitir longitudes variables, ambos contratos deberán acordar una longitud o exponerla para que la interfaz no diverja. La prueba real de cámara/fotos, dispositivos y accesibilidad con alumnado tampoco queda cubierta por esta revisión de código.
 
 | Tipo de cambio | Archivos de referencia |
 | --- | --- |

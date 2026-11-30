@@ -23,21 +23,16 @@ String? fullNameError(String? value) {
 
 /// Reglas del backend para una contraseña gráfica de alumno.
 const minContrasenaAlumno = 4;
-const maxContrasenaAlumno = 8;
+const maxContrasenaAlumno = 4;
 const minImagenesContrasena = minContrasenaAlumno;
 const maxImagenesContrasena = maxContrasenaAlumno;
 const maxBytesContrasena = 72;
 
-/// Clave gráfica: 4–8 IDs numéricos distintos, como valida el backend.
-String? studentPasswordError(String? value) {
-  final error = studentNumericPasswordError(value);
-  if (error != null) return error;
-  return value!.split('').toSet().length == value.length
-      ? null
-      : 'No repitas imágenes en la contraseña.';
-}
+/// Clave gráfica: exactamente cuatro IDs numéricos; se pueden repetir.
+String? studentPasswordError(String? value) =>
+    studentNumericPasswordError(value);
 
-/// PIN numérico del alumno: entre 4 y 8 cifras; se permiten cifras repetidas.
+/// PIN numérico del alumno: exactamente cuatro cifras; se permiten repetirlas.
 String? studentNumericPasswordError(String? value) {
   final error = passwordError(value);
   if (error != null) return error;
@@ -46,8 +41,8 @@ String? studentNumericPasswordError(String? value) {
   }
   if (value.length < minContrasenaAlumno ||
       value.length > maxContrasenaAlumno) {
-    return 'La contraseña debe tener entre $minContrasenaAlumno y '
-        '$maxContrasenaAlumno dígitos.';
+    return 'La contraseña debe tener exactamente '
+        '$minContrasenaAlumno dígitos.';
   }
   return null;
 }

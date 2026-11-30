@@ -34,6 +34,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
   final repeticion = TextEditingController();
   late UserRole rol;
   late AccessSettings ajustes;
+  AppUser? _usuarioEditado;
   bool guardando = false;
   String? error;
   String? aviso;
@@ -49,6 +50,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
   void initState() {
     super.initState();
     final cuenta = widget.user;
+    _usuarioEditado = cuenta;
     final (nom, ape) = _partirNombre(cuenta?.fullName ?? '');
     usuario.text = cuenta?.username ?? '';
     nombre.text = nom;
@@ -222,15 +224,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 14),
             child: OutlinedButton.icon(
-              onPressed: guardando
-                  ? null
-                  : () => openPage(
-                      context,
-                      AccessSettingsScreen(
-                        user: widget.user!,
-                        permissions: true,
-                      ),
-                    ),
+              onPressed: guardando ? null : _editarAccesibilidad,
               icon: const Icon(Icons.accessibility_new),
               label: const Text('Permisos y accesibilidad'),
             ),
@@ -247,6 +241,25 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
       ],
     ],
   );
+
+  Future<void> _editarAccesibilidad() async {
+    final cuenta = _usuarioEditado ?? widget.user!;
+    final accesibilidad = await openPage<AccessSettings>(
+      context,
+      AccessSettingsScreen(user: cuenta, permissions: true),
+    );
+    if (!mounted || accesibilidad == null) return;
+    setState(() {
+      ajustes = accesibilidad.copy();
+      _usuarioEditado = AppUser(
+        username: cuenta.username,
+        fullName: cuenta.fullName,
+        role: cuenta.role,
+        avatarUrl: cuenta.avatarUrl,
+        access: accesibilidad.copy(),
+      );
+    });
+  }
 
   Widget _foto() => ProfilePhotoEditor(
     user:
@@ -361,7 +374,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     decoration: InputDecoration(
       labelText: esNueva ? 'Contraseña *' : 'Nueva contraseña (opcional)',
       helperText: esAlumno
-          ? 'Usa entre 4 y 8 dígitos. Puedes repetirlos.'
+          ? 'Usa exactamente cuatro dígitos. Puedes repetirlos.'
           : null,
     ),
   );

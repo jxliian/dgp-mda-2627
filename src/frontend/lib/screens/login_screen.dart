@@ -147,8 +147,8 @@ class _LoginScreenState extends State<LoginScreen> {
             password.text.length > maxContrasenaAlumno)) {
       setState(
         () => error = _alumnoUsaImagenes
-            ? 'La secuencia debe tener entre 4 y 8 imágenes.'
-            : 'La contraseña debe tener entre 4 y 8 dígitos.',
+            ? 'La secuencia debe tener exactamente 4 imágenes.'
+            : 'La contraseña debe tener exactamente 4 dígitos.',
       );
       return;
     }
@@ -457,10 +457,8 @@ class _TecladoDeDibujos extends StatelessWidget {
 
   bool get _completa => password.text.length >= maxImagenesContrasena;
 
-  bool _seleccionada(int id) => password.text.contains('$id');
-
   void _escribir(int id) {
-    if (_completa || _seleccionada(id)) return;
+    if (_completa) return;
     password.text += '$id';
     onChange();
   }
@@ -589,7 +587,6 @@ class _TecladoDeDibujos extends StatelessWidget {
   }
 
   Widget _tecla(PasswordLoginImage image, int index, bool bajo, double ancho) {
-    final usada = _seleccionada(image.id);
     final ladoImagen = (ancho - (bajo ? 8 : 16))
         .clamp(96.0, bajo ? 124.0 : 144.0)
         .toDouble();
@@ -598,7 +595,7 @@ class _TecladoDeDibujos extends StatelessWidget {
       button: true,
       excludeSemantics: true,
       child: OutlinedButton(
-        onPressed: habilitado && !_completa && !usada
+        onPressed: habilitado && !_completa
             ? () => _escribir(image.id)
             : null,
         style: OutlinedButton.styleFrom(

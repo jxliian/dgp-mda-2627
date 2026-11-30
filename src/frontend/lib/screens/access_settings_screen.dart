@@ -90,7 +90,9 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     final cambios = _cambios;
     if (cambios.isEmpty) {
       state.confirm('No había cambios');
-      if (widget.permissions && mounted) Navigator.of(context).pop(true);
+      if (widget.permissions && mounted) {
+        Navigator.of(context).pop(ajustes.copy());
+      }
       return;
     }
     setState(() {
@@ -105,7 +107,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       if (mounted) {
         state.confirm('Ajustes guardados');
         if (widget.permissions) {
-          Navigator.of(context).pop(true);
+          Navigator.of(context).pop(ajustes.copy());
         } else {
           setState(() => originales = ajustes.copy());
         }
@@ -137,8 +139,8 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
             const SizedBox(height: 16),
             Notice(
               ajustes.flag('img_pwd')
-                  ? 'Al activar el acceso con imágenes, define una secuencia nueva de 4 a 8 imágenes.'
-                  : 'Al desactivar el acceso con imágenes, define una contraseña nueva de 4 a 8 dígitos.',
+                  ? 'Al activar el acceso con imágenes, define una secuencia nueva de cuatro imágenes.'
+                  : 'Al desactivar el acceso con imágenes, define una contraseña nueva de cuatro dígitos.',
             ),
             TextFormField(
               controller: nuevaContrasena,
@@ -149,8 +151,8 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
               decoration: InputDecoration(
                 labelText: 'Nueva contraseña del alumno',
                 helperText: ajustes.flag('img_pwd')
-                    ? 'Usa de 4 a 8 IDs de imágenes distintos.'
-                    : 'Usa entre 4 y 8 dígitos. Puedes repetirlos.',
+                    ? 'Usa cuatro imágenes; puedes repetirlas.'
+                    : 'Usa exactamente cuatro dígitos. Puedes repetirlos.',
               ),
             ),
             TextFormField(
