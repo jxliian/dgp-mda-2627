@@ -49,11 +49,17 @@ List<Widget> taskBadges(
         : switch (task.status) {
             TaskStatus.paused => 'Pausada',
             TaskStatus.inProgress => 'En curso',
+            TaskStatus.completed => 'Completada',
+            // Lo que le importa al alumno no es la etiqueta, sino cuándo le
+            // vuelve a tocar; a quien le acompaña, que no se hizo.
+            TaskStatus.notCompleted =>
+              viewerIsStudent ? 'La harás mañana' : 'Sin terminar',
             TaskStatus.pending => 'Pendiente',
           },
-    tone: task.finished
+    tone: task.finished || task.status == TaskStatus.completed
         ? BadgeTone.done
-        : task.status == TaskStatus.paused
+        : task.status == TaskStatus.paused ||
+              task.status == TaskStatus.notCompleted
         ? BadgeTone.warm
         : BadgeTone.neutral,
     icon: task.finished
@@ -61,7 +67,15 @@ List<Widget> taskBadges(
         : switch (task.status) {
             TaskStatus.paused => Icons.pause_circle_outline,
             TaskStatus.inProgress => Icons.play_circle_outline,
+            TaskStatus.completed => Icons.check_circle_outline,
+            TaskStatus.notCompleted => Icons.event_repeat_outlined,
             TaskStatus.pending => Icons.radio_button_unchecked,
           },
   ),
+  if (task.carriedFromDate != null)
+    const StatusBadge(
+      'Viene del día anterior',
+      tone: BadgeTone.warm,
+      icon: Icons.history,
+    ),
 ];

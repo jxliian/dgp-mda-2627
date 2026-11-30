@@ -227,7 +227,9 @@ class AgendaFilters {
       .toList();
 }
 
-enum TaskStatus { pending, inProgress, paused }
+/// Estado de la tarea para un alumno y un día, tal como lo guarda el servidor
+/// en `stud_task.task_status`: la ejecución y la finalización comparten campo.
+enum TaskStatus { pending, inProgress, paused, completed, notCompleted }
 
 class AgendaTask {
   AgendaTask({
@@ -249,6 +251,9 @@ class AgendaTask {
     this.stepsLoaded = true,
     this.image,
     this.imageUrl,
+    this.canComplete = true,
+    this.movedToDate,
+    this.carriedFromDate,
   });
   final int id;
   final String title;
@@ -268,7 +273,23 @@ class AgendaTask {
   final bool stepsLoaded;
   final Uint8List? image;
   final String? imageUrl;
+
+  /// El servidor decide si la tarea ya puede darse por terminada: lo es cuando
+  /// el alumno ha cumplido todos sus pasos de ese día.
+  final bool canComplete;
+
+  /// Día al que se ha trasladado por quedar sin terminar, y día del que viene
+  /// un traslado anterior.
+  final DateTime? movedToDate;
+  final DateTime? carriedFromDate;
   String get dateKey => isoDate(date);
+
+  /// Marcada como no completada: se repite al día siguiente.
+  bool get notCompleted => status == TaskStatus.notCompleted;
+
+  /// Lo que le queda por hacer al alumno antes de poder terminarla.
+  List<TaskStep> get pendingSteps =>
+      steps.where((step) => !step.finished).toList();
 
   /// La Iteración 1 trata la tarea como una unidad. Su descripción es el texto
   /// que guarda el esquema de pasos, que la interfaz no muestra por separado.
@@ -291,6 +312,8 @@ class AgendaTask {
     status: switch (json['task_status']) {
       'in_progress' => TaskStatus.inProgress,
       'paused' => TaskStatus.paused,
+      'completed' => TaskStatus.completed,
+      'not_completed' => TaskStatus.notCompleted,
       _ => TaskStatus.pending,
     },
     remainingSeconds: json['task_remaining_seconds'] as int?,
@@ -308,27 +331,82 @@ class AgendaTask {
     image: json['task_image'] == null
         ? null
         : base64Decode(json['task_image'] as String),
+    canComplete:
+        json['can_complete'] as bool? ??
+        (json['steps'] as List? ?? const []).every(
+          (e) => (e as Map)['step_finished'] == true,
+        ),
+    movedToDate: _fecha(json['moved_to_date']),
+    carriedFromDate: _fecha(json['carried_from_date']),
   );
-  AgendaTask withProgress(List<TaskStep> newSteps, {bool? done}) => AgendaTask(
+
+  static DateTime? _fecha(Object? value) =>
+      value == null ? null : DateTime.parse(value as String);
+
+  /// Devuelve la tarea con el progreso recién guardado.
+  ///
+  /// `done` a `true` la completa y a `false` la marca como no completada; sin
+  /// `done` solo cambian los pasos, y desmarcar uno de una tarea completada la
+  /// devuelve a pendiente, igual que hace el servidor.
+  AgendaTask withProgress(
+    List<TaskStep> newSteps, {
+    bool? done,
+    DateTime? movedTo,
+  }) {
+    final todos = newSteps.every((step) => step.finished);
+    return AgendaTask(
+      id: id,
+      title: title,
+      date: date,
+      duration: duration,
+      creator: creator,
+      creatorRole: creatorRole,
+      startHour: startHour,
+      index: index,
+      finished: done ?? (finished && todos),
+      status: switch (done) {
+        true => TaskStatus.completed,
+        false => TaskStatus.notCompleted,
+        null =>
+          status == TaskStatus.completed && !todos
+              ? TaskStatus.pending
+              : status,
+      },
+      remainingSeconds: remainingSeconds,
+      startedAt: startedAt,
+      alternativeId: alternativeId,
+      className: className,
+      steps: newSteps,
+      stepsLoaded: stepsLoaded,
+      image: image,
+      imageUrl: imageUrl,
+      canComplete: todos,
+      movedToDate: movedTo ?? movedToDate,
+      carriedFromDate: carriedFromDate,
+    );
+  }
+
+  /// La misma tarea, pendiente y con los pasos sin hacer, en otro día: es el
+  /// traslado que crea el servidor cuando el alumno no la ha podido terminar.
+  AgendaTask carriedTo(DateTime day) => AgendaTask(
     id: id,
     title: title,
-    date: date,
+    date: day,
     duration: duration,
     creator: creator,
     creatorRole: creatorRole,
     startHour: startHour,
     index: index,
-    finished: done ?? finished,
-    status: status,
-    remainingSeconds: remainingSeconds,
-    startedAt: startedAt,
     alternativeId: alternativeId,
     className: className,
-    steps: newSteps,
+    steps: steps.map((step) => step.complete(false)).toList(),
     stepsLoaded: stepsLoaded,
     image: image,
     imageUrl: imageUrl,
+    canComplete: steps.isEmpty,
+    carriedFromDate: date,
   );
+
   Json toJson() => {
     'task_id': id,
     'task_title': title,
@@ -343,11 +421,18 @@ class AgendaTask {
       TaskStatus.pending => 'pending',
       TaskStatus.inProgress => 'in_progress',
       TaskStatus.paused => 'paused',
+      TaskStatus.completed => 'completed',
+      TaskStatus.notCompleted => 'not_completed',
     },
     'task_remaining_seconds': remainingSeconds,
     'task_started_at': startedAt?.toIso8601String(),
     'alt_task_id_fk': alternativeId,
     'class_name_fk': className,
+    'can_complete': canComplete,
+    'moved_to_date': movedToDate == null ? null : isoDate(movedToDate!),
+    'carried_from_date': carriedFromDate == null
+        ? null
+        : isoDate(carriedFromDate!),
     if (stepsLoaded) 'steps': steps.map((e) => e.toJson()).toList(),
     if (imageUrl != null) 'image_url': imageUrl,
     if (image != null) 'task_image': base64Encode(image!),

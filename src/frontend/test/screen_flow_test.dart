@@ -331,7 +331,17 @@ void main() {
     );
     await repo.logout();
     await repo.login('pablo', '1234', UserRole.student);
-    await repo.progress('pablo', task, complete: true);
+    // Cada alumno cumple sus propios pasos antes de poder completarla.
+    var suya = task;
+    for (final paso in task.steps) {
+      suya = await repo.progress(
+        'pablo',
+        suya,
+        stepId: paso.id,
+        finished: true,
+      );
+    }
+    await repo.progress('pablo', suya, complete: true);
     await repo.logout();
     await repo.login('ana', '1234', UserRole.student);
     final other = (await repo.agenda(

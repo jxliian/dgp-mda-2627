@@ -179,18 +179,26 @@ extension AutovidaRepositoryActions on AutovidaRepository {
     return null;
   }
 
-  /// Da una tarea por terminada tratándola como una unidad.
+  /// Da una tarea por terminada.
   ///
-  /// Las tareas creadas antes de la Iteración 1 pueden conservar pasos
-  /// obligatorios que el servidor exige confirmar; se confirman primero para
-  /// que el alumno no quede bloqueado ante una pantalla sin pasos.
-  Future<AgendaTask> completeTask(String student, AgendaTask task) async {
-    var actual = task;
-    for (final paso in task.steps.where((p) => p.required && !p.finished)) {
-      actual = await progress(student, actual, stepId: paso.id, finished: true);
-    }
-    return progress(student, actual, complete: true);
-  }
+  /// No se confirma ningún paso por el alumno: el servidor solo acepta
+  /// completar cuando ya están todos cumplidos (`TASK_STEPS_INCOMPLETE`), y es
+  /// el alumno quien va diciendo que ha hecho cada uno.
+  Future<AgendaTask> completeTask(String student, AgendaTask task) =>
+      progress(student, task, complete: true);
+
+  /// Marca la tarea como no completada: el servidor la traslada al día
+  /// siguiente en la agenda del alumno.
+  Future<AgendaTask> markTaskNotCompleted(String student, AgendaTask task) =>
+      progress(student, task, complete: false);
+
+  /// Guarda que el alumno ha hecho (o deshecho) un paso de su tarea.
+  Future<AgendaTask> markStep(
+    String student,
+    AgendaTask task,
+    int stepId, {
+    bool done = true,
+  }) => progress(student, task, stepId: stepId, finished: done);
 }
 
 /// Only currently implemented routes are enabled by default. Optional extensions
@@ -1139,12 +1147,20 @@ class LiveRepository implements AutovidaRepository {
       final steps = task.steps
           .map((s) => s.id == stepId ? s.complete(finished ?? true) : s)
           .toList();
-      if (complete && steps.any((s) => s.required && !s.finished)) {
+      if (complete && steps.any((s) => !s.finished)) {
         throw const ApiException(
-          'Completa los pasos obligatorios antes de terminar la tarea.',
+          'No se puede completar la tarea hasta haber completado todos sus '
+          'pasos.',
         );
       }
-      final updated = task.withProgress(steps, done: complete);
+      // Un paso suelto viaja con `complete: false`: no marca nada más.
+      final updated = stepId != null && !complete
+          ? task.withProgress(steps)
+          : task.withProgress(
+              steps,
+              done: complete,
+              movedTo: complete ? null : task.date.add(const Duration(days: 1)),
+            );
       _pending.add({
         'task_id': task.id,
         'task_date': task.dateKey,

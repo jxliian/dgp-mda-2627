@@ -66,12 +66,14 @@ class FormActions extends StatelessWidget {
   );
 }
 
-/// Pide confirmación antes de borrar. Devuelve `true` solo si se confirma.
+/// Pide confirmación antes de una acción que no se deshace sola. Devuelve
+/// `true` solo si se confirma.
 Future<bool> confirmDelete(
   BuildContext context,
   String title,
-  String message,
-) async {
+  String message, {
+  String confirmLabel = 'Eliminar',
+}) async {
   final confirmado = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -84,7 +86,7 @@ Future<bool> confirmDelete(
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Eliminar'),
+          child: Text(confirmLabel),
         ),
       ],
     ),

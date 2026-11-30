@@ -104,7 +104,10 @@ void main() {
           .onPressed,
       isNull,
     );
+    // Terminar la tarea no se ofrece hasta cumplir todos los pasos: lo que
+    // hay en cada paso es decir que ese paso ya está hecho.
     expect(find.text('He terminado la tarea'), findsNothing);
+    expect(find.text('He hecho este paso'), findsOneWidget);
     // Los demás pasos no se enseñan de entrada.
     expect(find.textContaining('Tenedor a la izquierda'), findsNothing);
     expect(find.text('Ver los pasos'), findsOneWidget);
@@ -126,7 +129,9 @@ void main() {
     expect(find.textContaining('Paso 3 de 3'), findsOneWidget);
     expect(find.text('Pon los vasos'), findsOneWidget);
     expect(find.text('Siguiente paso'), findsNothing);
-    expect(find.text('He terminado la tarea'), findsOneWidget);
+    // Ni en el último paso: quedan los dos primeros sin cumplir.
+    expect(find.text('He terminado la tarea'), findsNothing);
+    expect(find.text('He hecho este paso'), findsOneWidget);
 
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

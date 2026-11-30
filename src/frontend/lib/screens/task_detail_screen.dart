@@ -113,6 +113,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       AppScope.of(context).access.flag('timebar');
   bool get pausada => puedePausar && task.status == TaskStatus.paused;
 
+  /// El alumno va diciendo qué pasos ha hecho, y solo cuando están todos
+  /// aparece el botón de terminar. Una tarea de un solo paso es la tarea misma:
+  /// ahí no se marca el paso por separado.
+  bool get marcaPasos => esSuPropiaAgenda && puedeCompletar && porPasos;
+  bool get pasoActualHecho => pasoActual?.finished ?? true;
+  bool get puedeDarPorTerminada =>
+      esSuPropiaAgenda &&
+      puedeCompletar &&
+      !task.finished &&
+      (!porPasos || task.canComplete);
+
+  /// Rendirse con la tarea del día: se repite mañana.
+  bool get puedeAplazar =>
+      esSuPropiaAgenda &&
+      puedeCompletar &&
+      !task.finished &&
+      !task.notCompleted;
+
   /// Las tareas de aula se gestionan desde el aula. Las individuales las
   /// elimina su alumno (si tiene permiso) o quien le acompaña.
   bool get puedeEliminar {
@@ -182,10 +200,66 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
   });
 
-  Future<void> darPorTerminada() => _operar((repositorio) async {
-    final actualizada = await repositorio.completeTask(
+  /// Guarda que el alumno ha hecho el paso que tiene delante y le lleva al
+  /// siguiente, si queda alguno.
+  Future<void> marcarPasoHecho() => _operar((repositorio) async {
+    final actual = pasoActual;
+    if (actual == null) return;
+    final actualizada = await repositorio.markStep(
       widget.student.username,
       task,
+      actual.id,
+    );
+    if (!mounted) return;
+    // El avance va aquí dentro: `cambiarPaso` no se mueve mientras la pantalla
+    // está ocupada guardando, que es justo este momento.
+    final siguiente = paso < actualizada.steps.length - 1 ? paso + 1 : paso;
+    setState(() {
+      task = actualizada;
+      paso = siguiente;
+    });
+    _recordarPaso();
+  });
+
+  /// La tarea se repite mañana. Se avisa antes, porque cambia su agenda.
+  Future<void> marcarNoCompletada() async {
+    final confirmado = await confirmDelete(
+      context,
+      'Hoy no has podido',
+      'La tarea «${task.title}» se quedará sin terminar y mañana te volverá '
+          'a aparecer. ¿Lo dejamos para mañana?',
+      confirmLabel: 'Dejarla para mañana',
+    );
+    if (!confirmado || !mounted) return;
+    await _operar((repositorio) async {
+      final actualizada = await repositorio.markTaskNotCompleted(
+        widget.student.username,
+        task,
+      );
+      if (!mounted) return;
+      setState(() {
+        task = actualizada;
+        _prepararReloj();
+      });
+    });
+  }
+
+  Future<void> darPorTerminada() => _operar((repositorio) async {
+    var actual = task;
+    // Sin pasos que marcar, dar la tarea por terminada es cumplir con su único
+    // paso: el servidor no acepta completarla hasta que esté cumplido.
+    if (!porPasos) {
+      for (final pendiente in actual.pendingSteps) {
+        actual = await repositorio.markStep(
+          widget.student.username,
+          actual,
+          pendiente.id,
+        );
+      }
+    }
+    final actualizada = await repositorio.completeTask(
+      widget.student.username,
+      actual,
     );
     if (!mounted) return;
     setState(() {
@@ -311,6 +385,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ),
             SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
             _contenido(state),
+            if (esSuPropiaAgenda && task.finished)
+              const Notice(_yaEstaHecha)
+            else if (esSuPropiaAgenda && task.notCompleted)
+              const Notice(_seQuedaParaManana),
             if (!esSuPropiaAgenda && puedeCompletar)
               const Notice(_loMarcaElAlumno),
             if (esDeAula) Notice(_seGestionaEnElAula(task.className!)),
@@ -410,6 +488,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           icon: const Icon(Icons.arrow_back),
           label: const Text('Paso anterior'),
         ),
+      // Cuando el paso aún no está marcado, el botón principal es «He hecho
+      // este paso»; avanzar sigue a mano para poder ojear lo que viene sin
+      // tener que decir que ya está hecho.
+      if (hayPasoSiguiente &&
+          marcaPasos &&
+          (!pasoActualHecho || puedeDarPorTerminada))
+        OutlinedButton.icon(
+          onPressed: ocupado || pausada ? null : () => cambiarPaso(paso + 1),
+          icon: const Icon(Icons.arrow_forward),
+          label: const Text('Siguiente paso'),
+        ),
       if (AppScope.of(context).repository.canCreateTaskSteps(task) ||
           AppScope.of(context).repository.canEditTaskSteps(task) ||
           AppScope.of(context).repository.canDeleteTaskSteps(task))
@@ -423,6 +512,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           onPressed: ocupado || pausada ? null : verLosPasos,
           icon: const Icon(Icons.list_alt_outlined),
           label: const Text('Ver los pasos'),
+        ),
+      if (puedeAplazar)
+        OutlinedButton.icon(
+          onPressed: ocupado ? null : marcarNoCompletada,
+          icon: const Icon(Icons.event_repeat_outlined),
+          label: const Text('Hoy no he podido'),
         ),
       // La alternativa es de la tarea, no de cada paso: por eso vive aquí.
       if (alternativa != null)
@@ -440,17 +535,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             icon: const Icon(Icons.play_arrow),
             label: const Text('Reanudar tarea'),
           )
+        : marcaPasos && !pasoActualHecho && !task.finished
+        ? FilledButton.icon(
+            onPressed: ocupado ? null : marcarPasoHecho,
+            icon: const Icon(Icons.check),
+            label: const Text('He hecho este paso'),
+          )
+        : puedeDarPorTerminada
+        ? FilledButton.icon(
+            onPressed: ocupado ? null : darPorTerminada,
+            icon: const Icon(Icons.check),
+            label: const Text('He terminado la tarea'),
+          )
         : hayPasoSiguiente
         ? FilledButton.icon(
             onPressed: ocupado ? null : () => cambiarPaso(paso + 1),
             icon: const Icon(Icons.arrow_forward),
             label: const Text('Siguiente paso'),
-          )
-        : esSuPropiaAgenda && !task.finished && puedeCompletar
-        ? FilledButton.icon(
-            onPressed: ocupado ? null : darPorTerminada,
-            icon: const Icon(Icons.check),
-            label: const Text('He terminado la tarea'),
           )
         : pasoActual != null
         ? FilledButton.icon(
@@ -468,6 +569,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         : null,
   );
 
+  static const _yaEstaHecha =
+      'Ya la has terminado. Mañana ya no te aparecerá en tus tareas.';
+  static const _seQuedaParaManana =
+      'Esta tarea se ha quedado sin terminar. Mañana la tendrás otra vez en '
+      'tus tareas.';
   static const _loMarcaElAlumno =
       'Puedes consultar la tarea. El alumno la marca como terminada desde su sesión.';
   static String _seGestionaEnElAula(String aula) =>

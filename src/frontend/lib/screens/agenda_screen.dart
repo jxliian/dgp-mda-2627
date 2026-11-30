@@ -23,7 +23,12 @@ class AgendaScreen extends StatefulWidget {
 }
 
 class _AgendaScreenState extends State<AgendaScreen> {
-  static const _filtros = ['Todas', 'Pendientes', 'Completadas'];
+  static const _filtros = [
+    'Todas',
+    'Pendientes',
+    'Sin terminar',
+    'Completadas',
+  ];
 
   DateTime dia = DateTime.now();
   String filtro = _filtros.first;
@@ -38,6 +43,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
   AgendaFilters get filtros => AgendaFilters(
     finished: switch (filtro) {
       'Pendientes' => false,
+      'Sin terminar' => false,
       'Completadas' => true,
       _ => null,
     },
@@ -120,7 +126,9 @@ class _AgendaScreenState extends State<AgendaScreen> {
   }
 
   List<AgendaTask> _filtrar(List<AgendaTask> tareas) => switch (filtro) {
-    'Pendientes' => tareas.where((t) => !t.finished).toList(),
+    'Pendientes' =>
+      tareas.where((t) => !t.finished && !t.notCompleted).toList(),
+    'Sin terminar' => tareas.where((t) => t.notCompleted).toList(),
     'Completadas' => tareas.where((t) => t.finished).toList(),
     _ => tareas,
   };
@@ -322,7 +330,11 @@ class _AgendaScreenState extends State<AgendaScreen> {
       subtitle:
           '${tarea.startHour?.substring(0, 5) ?? 'Sin hora fija'} · ${tarea.duration} min',
       icon: taskIcon(tarea.title),
-      edge: tarea.finished ? Paleta.bosque : Paleta.terracota,
+      edge: tarea.finished
+          ? Paleta.bosque
+          : tarea.notCompleted
+          ? Paleta.ambar
+          : Paleta.terracota,
       badges: taskBadges(
         tarea,
         own: esSuya,

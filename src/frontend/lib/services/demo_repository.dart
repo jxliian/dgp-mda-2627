@@ -621,13 +621,20 @@ class DemoRepository implements AutovidaRepository {
     }
   }
 
-  AgendaTask _withRecordedSteps(AgendaTask task) =>
-      _stepRecords.containsKey(task.id)
-      ? AgendaTask.fromJson({
-          ...task.toJson(),
-          'steps': [for (final step in _stepRecords[task.id]!) step.toJson()],
-        })
-      : task;
+  /// Mezcla la estructura de los pasos, que es común a la tarea, con el
+  /// progreso de cada paso, que es de cada alumno y de cada día.
+  AgendaTask _withRecordedSteps(AgendaTask task) {
+    final registros = _stepRecords[task.id];
+    if (registros == null) return task;
+    final hechos = {for (final step in task.steps) step.id: step.finished};
+    return AgendaTask.fromJson({
+      ...task.toJson(),
+      'steps': [
+        for (final step in registros)
+          {...step.toJson(), 'step_finished': hechos[step.id] ?? step.finished},
+      ],
+    });
+  }
 
   @override
   Future<AgendaTask> taskWithSteps(AgendaTask task, {String? student}) async {
@@ -832,19 +839,44 @@ class DemoRepository implements AutovidaRepository {
     final index = list.indexWhere(
       (t) => t.id == task.id && sameDay(t.date, task.date),
     );
-    final stored = list[index];
+    final stored = _withRecordedSteps(list[index]);
     final steps = stored.steps
         .map((s) => s.id == stepId ? s.complete(finished ?? true) : s)
         .toList();
-    if (complete && steps.any((s) => s.required && !s.finished)) {
-      throw const ApiException(
-        'Completa los pasos obligatorios antes de terminar.',
+
+    // Completar: el servidor solo lo acepta con todos los pasos cumplidos.
+    if (complete) {
+      if (steps.any((s) => !s.finished)) {
+        throw const ApiException(
+          'No se puede completar la tarea hasta haber completado todos sus '
+          'pasos.',
+        );
+      }
+      final completada = list[index] = stored.withProgress(steps, done: true);
+      // Si quedaba un traslado al día siguiente desde este día, se retira.
+      list.removeWhere(
+        (t) =>
+            t.id == stored.id &&
+            t.carriedFromDate != null &&
+            sameDay(t.carriedFromDate!, stored.date),
       );
+      return completada;
     }
-    return list[index] = stored.withProgress(
+
+    // Un paso suelto llega con `complete: false`: solo cambia el paso.
+    if (stepId != null) return list[index] = stored.withProgress(steps);
+
+    // No completada: se repite al día siguiente, sin duplicar el traslado.
+    final manana = stored.date.add(const Duration(days: 1));
+    final trasladada = list[index] = stored.withProgress(
       steps,
-      done: complete ? true : false,
+      done: false,
+      movedTo: manana,
     );
+    if (!list.any((t) => t.id == stored.id && sameDay(t.date, manana))) {
+      list.add(stored.carriedTo(manana));
+    }
+    return trasladada;
   }
 
   @override

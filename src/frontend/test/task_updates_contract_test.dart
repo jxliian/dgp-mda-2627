@@ -220,7 +220,13 @@ void main() {
           description: 'Abrir el libro',
         ),
       );
-      final done = await repo.completeTask('pablo', task);
+      // Completar exige cumplir antes el paso: la descripción de la tarea se
+      // guarda como un paso único y el servidor no acepta terminarla sin él.
+      var hecha = task;
+      for (final paso in task.steps) {
+        hecha = await repo.markStep('pablo', hecha, paso.id);
+      }
+      final done = await repo.completeTask('pablo', hecha);
       final same = await repo.saveTask(
         'pablo',
         TaskDraft(
