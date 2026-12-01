@@ -4,6 +4,7 @@ import 'package:autovida/models/domain.dart';
 import 'package:autovida/screens/agenda_screen.dart';
 import 'package:autovida/screens/pictogram_picker_screen.dart';
 import 'package:autovida/screens/task_detail_screen.dart';
+import 'package:autovida/screens/task_steps_screen.dart';
 import 'package:autovida/services/arasaac.dart';
 import 'package:autovida/services/demo_repository.dart';
 import 'package:autovida/state/app_state.dart';
@@ -220,6 +221,35 @@ void main() {
       // Ya en el paso, manda el dibujo del paso, con su texto delante.
       expect(find.text('Abre el grifo.'), findsOneWidget);
       expect(dibujoDe(tester), 1345);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
+    });
+
+    testWidgets('en la lista de pasos, cada paso con el suyo', (tester) async {
+      final repo = DemoRepository();
+      addTearDown(repo.close);
+      final tarea = await tareaConDibujo(
+        repo,
+        pictograma: 2462,
+        pictogramaDelPaso: 1345,
+      );
+      // La lista de pasos la abre quien acompaña al alumno.
+      await repo.logout();
+      await repo.login('familia', '1234', UserRole.parent);
+      final state = await abrir(
+        tester,
+        repo,
+        TaskStepsScreen.select(task: tarea, current: 0),
+      );
+
+      expect(find.textContaining('Abre el grifo.'), findsOneWidget);
+      final dibujo = find.descendant(
+        of: find.byType(ActionTile),
+        matching: find.byType(ContentPicture),
+      );
+      expect(tester.widget<ContentPicture>(dibujo).pictogramId, 1345);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

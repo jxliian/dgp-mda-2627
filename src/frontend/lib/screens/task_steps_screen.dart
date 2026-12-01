@@ -196,6 +196,15 @@ class _TaskStepsScreenState extends State<TaskStepsScreen> {
       icon: paso.finished
           ? Icons.check_circle_outline
           : Icons.radio_button_unchecked,
+      // El dibujo del paso, cuando lo tiene: en una lista de pasos es lo
+      // primero que se reconoce, antes que el texto.
+      leading: paso.pictogramId == null
+          ? null
+          : ContentPicture(
+              pictogramId: paso.pictogramId,
+              icon: Icons.image_outlined,
+              size: 90,
+            ),
       edge: paso.finished ? Paleta.bosque : Paleta.terracota,
       badges: [
         if (i == widget.current)
@@ -232,7 +241,21 @@ class _TaskStepsScreenState extends State<TaskStepsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            Text(step.description),
+            if (step.pictogramId == null)
+              Text(step.description)
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ContentPicture(
+                    pictogramId: step.pictogramId,
+                    icon: Icons.image_outlined,
+                    size: 78,
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: Text(step.description)),
+                ],
+              ),
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerLeft,
