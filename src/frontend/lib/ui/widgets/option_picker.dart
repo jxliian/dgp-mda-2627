@@ -56,12 +56,13 @@ class OptionPicker<T> extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.5,
-        child: Text(
+      EscalaTextoPerfil.limitarTextoDeControl(
+        context,
+        Text(
           label,
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
+        maxFactor: 1.5,
       ),
       if (hint != null)
         Padding(
@@ -135,30 +136,34 @@ class _Tarjeta<T> extends StatelessWidget {
       selected: elegida,
       label: opcion.label,
       excludeSemantics: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: radio,
-          child: Ink(
-            width: ancho,
-            padding: EdgeInsets.symmetric(
-              horizontal: vertical ? 6 : 10,
-              vertical: vertical ? 8 : 8,
-            ),
-            decoration: BoxDecoration(
-              color: elegida
-                  ? Theme.of(context).colorScheme.secondaryContainer
-                  : null,
-              borderRadius: radio,
-              border: Border.all(
-                color: elegida ? Paleta.bosque : Paleta.trazoControl,
-                width: elegida ? Medidas.anilloFoco : Medidas.trazo,
+      child: EscalaTextoPerfil.limitarTextoDeControl(
+        context,
+        Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            borderRadius: radio,
+            child: Ink(
+              width: ancho,
+              padding: EdgeInsets.symmetric(
+                horizontal: vertical ? 6 : 10,
+                vertical: 8,
               ),
+              decoration: BoxDecoration(
+                color: elegida
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : null,
+                borderRadius: radio,
+                border: Border.all(
+                  color: elegida ? Paleta.bosque : Paleta.trazoControl,
+                  width: elegida ? Medidas.anilloFoco : Medidas.trazo,
+                ),
+              ),
+              child: vertical ? _enColumna(context) : _enFila(),
             ),
-            child: vertical ? _enColumna(context) : _enFila(),
           ),
         ),
+        maxFactor: 1.5,
       ),
     );
   }
@@ -172,38 +177,44 @@ class _Tarjeta<T> extends StatelessWidget {
     const interlineado = 1.2;
     final lineas = Pantalla.letraGrande(context) ? 1 : 2;
     final altoDelNombre =
-        MediaQuery.textScalerOf(context).scale(tamano) * interlineado * lineas;
+        EscalaTextoPerfil.escalaDeControl(context, maxFactor: 1.5) *
+        tamano *
+        interlineado *
+        lineas;
     return Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      SizedBox(height: _altoDelSimbolo, child: Center(child: opcion.leading)),
-      const SizedBox(height: 8),
-      SizedBox(
-        height: altoDelNombre,
-        child: Text(
-          opcion.label,
-          textAlign: TextAlign.center,
-          maxLines: lineas,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: tamano,
-            height: interlineado,
-            fontWeight: elegida ? FontWeight.w700 : FontWeight.w500,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: _altoDelSimbolo,
+          child: Center(child: opcion.leading),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: altoDelNombre,
+          child: Text(
+            opcion.label,
+            textAlign: TextAlign.center,
+            maxLines: lineas,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: tamano,
+              height: interlineado,
+              fontWeight: elegida ? FontWeight.w700 : FontWeight.w500,
+            ),
           ),
         ),
-      ),
-      // El hueco de la marca existe siempre: si solo lo tuviera la elegida,
-      // esa tarjeta mediria mas que las demas.
-      SizedBox(
-        height: 22,
-        child: elegida
-            ? const Align(
-                alignment: Alignment.bottomCenter,
-                child: Icon(Icons.check, size: 18),
-              )
-            : null,
-      ),
-    ],
+        // El hueco de la marca existe siempre: si solo lo tuviera la elegida,
+        // esa tarjeta mediria mas que las demas.
+        SizedBox(
+          height: 22,
+          child: elegida
+              ? const Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Icon(Icons.check, size: 18),
+                )
+              : null,
+        ),
+      ],
     );
   }
 

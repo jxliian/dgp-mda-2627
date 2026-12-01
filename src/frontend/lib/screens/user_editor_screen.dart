@@ -1,3 +1,10 @@
+// Criterios de calidad para esta pantalla:
+// - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
+// - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
+// - Mantener posiciones y patrones visuales consistentes entre pantallas.
+// - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
+// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
@@ -5,7 +12,7 @@ import '../models/validation.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
-import 'access_settings_screen.dart';
+import 'accessibility_settings_menu_screen.dart';
 import 'associations_screen.dart';
 import 'class_picker_screen.dart';
 
@@ -246,7 +253,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     final cuenta = _usuarioEditado ?? widget.user!;
     final accesibilidad = await openPage<AccessSettings>(
       context,
-      AccessSettingsScreen(user: cuenta, permissions: true),
+      AccessibilitySettingsMenuScreen(user: cuenta, managePermissions: true),
     );
     if (!mounted || accesibilidad == null) return;
     setState(() {
@@ -387,7 +394,6 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
         valor == contrasena.text ? null : 'Las contraseñas no coinciden.',
     decoration: const InputDecoration(labelText: 'Confirmar contraseña'),
   );
-
 }
 
 /// Aula de la cuenta, con el botón para cambiarla desde la propia ficha.
@@ -427,7 +433,11 @@ class _AulaDeLaCuentaState extends State<_AulaDeLaCuenta> {
       final repositorio = AppScope.of(context).repository;
       if (esAlumno) {
         if (anterior.isNotEmpty) {
-          await repositorio.enroll(anterior, widget.user.username, remove: true);
+          await repositorio.enroll(
+            anterior,
+            widget.user.username,
+            remove: true,
+          );
         }
         await repositorio.enroll(elegida, widget.user.username);
       } else {

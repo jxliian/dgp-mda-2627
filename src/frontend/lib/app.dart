@@ -46,24 +46,31 @@ class _AutovidaAppState extends State<AutovidaApp> {
   /// configurado el sistema operativo.
   Widget _conTamanoDeLetra(BuildContext context, Widget? child) {
     final media = MediaQuery.of(context);
+    // Accesibilidad: la preferencia del perfil amplía el contenido legible.
+    // Los controles compartidos aplican un límite propio para que esa
+    // preferencia no cambie de forma brusca columnas, cabeceras o navegación.
+    // El zoom configurado en el sistema operativo sí se respeta en toda la UI.
     final factorDelPerfil = (state.display.number('fontsize') / 16).clamp(
       1.0,
       2.5,
     );
-    return MediaQuery(
-      data: media.copyWith(
-        textScaler: TextScaler.linear(
-          media.textScaler.scale(1) * factorDelPerfil,
+    return EscalaTextoPerfil(
+      factor: factorDelPerfil,
+      child: MediaQuery(
+        data: media.copyWith(
+          textScaler: TextScaler.linear(
+            media.textScaler.scale(1) * factorDelPerfil,
+          ),
         ),
+        child: child!,
       ),
-      child: child!,
     );
   }
 
   Widget get _inicio => switch (state.user?.role) {
     // La portada pregunta primero qué tipo de usuario entra.
     null => const WelcomeScreen(),
-    UserRole.student => AgendaScreen(student: state.user!),
+    UserRole.student => AgendaScreen(student: state.user!, isHomeScreen: true),
     UserRole.staff => const StaffClassesScreen(),
     UserRole.parent => const FamilyStudentsScreen(),
     UserRole.admin => const AdminScreen(),

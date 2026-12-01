@@ -1,3 +1,10 @@
+// Criterios de calidad para esta pantalla:
+// - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
+// - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
+// - Mantener posiciones y patrones visuales consistentes entre pantallas.
+// - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
+// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../models/student_search.dart';
@@ -69,6 +76,7 @@ class _FamilyStudentsScreenState extends State<FamilyStudentsScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     return PageShell(
+      showBackButton: false,
       title: 'Mi familia',
       subtitle: state.user!.displayName,
       child: LoadPanel<List<AppUser>>(

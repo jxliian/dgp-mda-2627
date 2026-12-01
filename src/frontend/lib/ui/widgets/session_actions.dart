@@ -12,12 +12,17 @@ import 'user_avatar.dart';
 /// Viven en la barra superior, junto a las acciones de cada pantalla, para que
 /// no haya una segunda barra abajo repitiendo la navegación.
 class SessionActions extends StatefulWidget {
-  const SessionActions({super.key, this.compact = false});
+  const SessionActions({
+    super.key,
+    this.compact = false,
+    this.enabled = true,
+  });
 
   /// En pantalla estrecha las acciones se quedan en iconos con nombre
   /// accesible: con la letra muy ampliada, los botones con texto ocupaban
   /// demasiado alto.
   final bool compact;
+  final bool enabled;
 
   @override
   State<SessionActions> createState() => _SessionActionsState();
@@ -55,12 +60,12 @@ class _SessionActionsState extends State<SessionActions> {
     IconAction(
       icon: Icons.home_outlined,
       label: 'Inicio',
-      onPressed: () => goHome(context),
+      onPressed: widget.enabled ? () => goHome(context) : null,
     ),
     IconAction(
       icon: Icons.logout,
       label: 'Salir',
-      onPressed: saliendo ? null : cerrarSesion,
+      onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
     ),
   ];
 
@@ -68,12 +73,12 @@ class _SessionActionsState extends State<SessionActions> {
     BarAction(
       icon: Icons.home_outlined,
       label: 'Inicio',
-      onPressed: () => goHome(context),
+      onPressed: widget.enabled ? () => goHome(context) : null,
     ),
     BarAction(
       icon: Icons.logout,
       label: saliendo ? 'Saliendo…' : 'Salir',
-      onPressed: saliendo ? null : cerrarSesion,
+      onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
     ),
   ];
 }
@@ -81,9 +86,17 @@ class _SessionActionsState extends State<SessionActions> {
 /// Foto del usuario conectado en la barra superior; cuando tiene permiso,
 /// funciona como botón para abrir sus ajustes.
 class SessionAvatar extends StatelessWidget {
-  const SessionAvatar({super.key});
+  const SessionAvatar({
+    super.key,
+    this.size = _tamanoPredeterminado,
+    this.openSettings = true,
+  });
 
-  static const _tamano = Medidas.alturaBotonMenor - Medidas.trazoGrueso * 2;
+  static const _tamanoPredeterminado =
+      Medidas.alturaBotonMenor - Medidas.trazoGrueso * 2;
+
+  final double size;
+  final bool openSettings;
 
   /// La marca de guardado: aparece pegada a la foto y se va sola.
   Widget _conTick(BuildContext context, Widget avatar, String? mensaje) {
@@ -127,10 +140,10 @@ class SessionAvatar extends StatelessWidget {
     if (user == null) return const SizedBox.shrink();
     final avatar = _conTick(
       context,
-      UserAvatar(user: user, size: _tamano),
+      UserAvatar(user: user, size: size),
       state.confirmation,
     );
-    if (!state.canEditOwnSettings) return avatar;
+    if (!state.canEditOwnSettings || !openSettings) return avatar;
     final radio = BorderRadius.circular(Medidas.radioTarjeta);
     return Tooltip(
       message: 'Ajustes',

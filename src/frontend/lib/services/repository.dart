@@ -57,6 +57,8 @@ abstract class AutovidaRepository {
 
   bool get offline;
   int get pendingChanges;
+  /// Comprueba la disponibilidad pública de la API y su conexión con la BD.
+  Future<void> checkConnection();
   Future<void> synchronize();
   AppUser? get currentUser;
   Future<bool> usesImagePassword(String studentUsername);
@@ -1283,6 +1285,11 @@ class LiveRepository implements AutovidaRepository {
         'pending': _pending,
       }),
     );
+  }
+
+  @override
+  Future<void> checkConnection() async {
+    await api.request('GET', '/', protected: false);
   }
 
   @override

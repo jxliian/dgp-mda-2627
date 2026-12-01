@@ -6,6 +6,12 @@ import '../theme.dart';
 ///
 /// Es decorativo: el título de la tarea ya dice lo mismo, así que se oculta a
 /// los lectores de pantalla para no repetir información.
+/// ARASAAC (pendiente): este widget es un punto visual de sustitución, pero
+/// `taskIcon()` todavía asigna iconos Material mediante palabras del título.
+/// Cuando exista contrato de pictogramas, resolverlos con una clave estable de
+/// tarea y un proveedor/caché compartido, nunca con peticiones por tarjeta.
+/// Mantener el marco y el encaje `contain`; ofrecer semántica si la imagen
+/// aporta información que no esté ya expresada por el título.
 class ContentPicture extends StatelessWidget {
   const ContentPicture({
     super.key,

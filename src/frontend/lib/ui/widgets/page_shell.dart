@@ -25,6 +25,8 @@ class PageShell extends StatelessWidget {
     this.centerHeader = false,
     this.actions = const [],
     this.session = true,
+    this.actionsEnabled = true,
+    this.showBackButton = true,
     this.maxContentWidth = Medidas.anchoMaximo,
     this.backButtonHeight = 76,
     this.backButtonIconSize = 34,
@@ -49,6 +51,14 @@ class PageShell extends StatelessWidget {
   /// pantallas que todavía no tienen sesión iniciada.
   final bool session;
 
+  /// Permite bloquear las acciones de cabecera durante un estado temporal.
+  final bool actionsEnabled;
+
+  /// Indica si esta pantalla tiene una pantalla anterior a la que volver.
+  /// Las pantallas raíz deben desactivarlo explícitamente para que la barra no
+  /// conserve una decisión obsoleta al volver de una ruta secundaria.
+  final bool showBackButton;
+
   /// Ancho opcional del contenido; las pantallas habituales conservan el
   /// máximo común y los teclados de tablet pueden aprovechar más espacio.
   final double maxContentWidth;
@@ -65,13 +75,21 @@ class PageShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final encabezadoAlumno = session && state.student && state.user != null;
     final barra = _Barra(
       title: title,
       subtitle: subtitle,
-      headerAvatar: headerAvatar,
-      centerHeader: centerHeader,
+      headerAvatar:
+          headerAvatar ??
+          (encabezadoAlumno
+              ? const SessionAvatar(size: Medidas.avatarCabeceraAlumno)
+              : null),
+      centerHeader: centerHeader || encabezadoAlumno,
       actions: actions,
       session: session && state.user != null,
+      actionsEnabled: actionsEnabled,
+      studentHeader: encabezadoAlumno,
+      showBackButton: showBackButton,
       backButtonHeight: backButtonHeight,
       backButtonIconSize: backButtonIconSize,
       backButtonFontSize: backButtonFontSize,
@@ -117,7 +135,10 @@ class _Barra extends StatelessWidget {
     this.subtitle,
     this.headerAvatar,
     this.centerHeader = false,
+    this.studentHeader = false,
     this.actions = const [],
+    this.actionsEnabled = true,
+    required this.showBackButton,
     required this.backButtonHeight,
     required this.backButtonIconSize,
     required this.backButtonFontSize,
@@ -127,7 +148,10 @@ class _Barra extends StatelessWidget {
   final String? subtitle;
   final Widget? headerAvatar;
   final bool centerHeader;
+  final bool studentHeader;
   final List<Widget> actions;
+  final bool actionsEnabled;
+  final bool showBackButton;
   final double backButtonHeight;
   final double backButtonIconSize;
   final double backButtonFontSize;
@@ -181,11 +205,17 @@ class _Barra extends StatelessWidget {
                     context,
                     estrecha,
                     alturaBaja: alturaBaja,
+                    studentHeader: studentHeader,
                   ),
                 )
               else ...[
-                if (Navigator.canPop(context)) ...[
-                  _volver(context, estrecha, alturaBaja: alturaBaja),
+                if (showBackButton) ...[
+                  _volver(
+                    context,
+                    estrecha,
+                    alturaBaja: alturaBaja,
+                    enabled: actionsEnabled,
+                  ),
                   const SizedBox(width: 14),
                 ],
                 Expanded(flex: 4, child: _cabecera(context, estrecha)),
@@ -196,16 +226,10 @@ class _Barra extends StatelessWidget {
                   flex: 6,
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (session) const SessionAvatar(),
-                        ...actions,
-                        if (session) SessionActions(compact: estrecha),
-                      ],
+                    child: _acciones(
+                      context,
+                      compact: estrecha,
+                      enabled: actionsEnabled,
                     ),
                   ),
                 ),
@@ -221,42 +245,91 @@ class _Barra extends StatelessWidget {
     BuildContext context,
     bool estrecha, {
     required bool alturaBaja,
-  }) {
-    final puedeVolver = Navigator.canPop(context);
-    final compactar = estrecha || alturaBaja;
-    final alturaBoton = _alturaVolver(compactar);
-    final reservaLateral = !puedeVolver
-        ? 0.0
-        : estrecha
-        ? alturaBoton + 12
-        : 168.0;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: puedeVolver ? alturaBoton : 0,
+    required bool studentHeader,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compactarAcciones =
+          estrecha ||
+          (studentHeader && constraints.maxWidth < Pantalla.media) ||
+          (!studentHeader && alturaBaja);
+      final compactarVolver = estrecha || alturaBaja;
+      final hayAccionesDerecha = session || actions.isNotEmpty;
+      final anchoVolver = !showBackButton
+          ? 0.0
+          : compactarVolver
+          ? 64.0
+          : 150.0;
+      final anchoAcciones = !hayAccionesDerecha
+          ? 0.0
+          : compactarAcciones
+          ? (actions.isEmpty ? (studentHeader ? 144.0 : 220.0) : 320.0)
+          : (actions.isEmpty ? (studentHeader ? 260.0 : 360.0) : 460.0);
+      final desplazarAlCentro = (anchoAcciones - anchoVolver) / 2;
+      final alturaMinima = compactarVolver ? 64.0 : backButtonHeight;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (showBackButton)
+            SizedBox(
+              width: anchoVolver,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _volver(
+                  context,
+                  compactarVolver,
+                  alturaBaja: alturaBaja,
+                  enabled: actionsEnabled,
+                ),
+              ),
+            ),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: alturaMinima),
+              child: Center(
+                child: Transform.translate(
+                  offset: Offset(desplazarAlCentro, 0),
+                  child: _cabecera(context, estrecha),
+                ),
+              ),
+            ),
           ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: reservaLateral),
-            child: Center(child: _cabecera(context, estrecha)),
-          ),
-        ),
-        if (puedeVolver)
-          Positioned(
-            left: 0,
-            child: _volver(context, estrecha, alturaBaja: alturaBaja),
-          ),
-      ],
-    );
-  }
+          if (hayAccionesDerecha)
+            SizedBox(
+              width: anchoAcciones,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: _acciones(
+                  context,
+                  compact: compactarAcciones,
+                  enabled: actionsEnabled,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _acciones(
+    BuildContext context, {
+    required bool compact,
+    required bool enabled,
+  }) => Wrap(
+    spacing: 12,
+    runSpacing: 8,
+    alignment: WrapAlignment.end,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      if (session && !studentHeader) SessionAvatar(openSettings: enabled),
+      ...actions,
+      if (session) SessionActions(compact: compact, enabled: enabled),
+    ],
+  );
 
   double _alturaVolver(bool compactar) {
     if (!compactar) return backButtonHeight;
     final minimo = backButtonHeight < 64 ? backButtonHeight : 64.0;
-    return (backButtonHeight * .84)
-        .clamp(minimo, backButtonHeight)
-        .toDouble();
+    return (backButtonHeight * .84).clamp(minimo, backButtonHeight).toDouble();
   }
 
   Widget _cabecera(BuildContext context, bool estrecha) {
@@ -296,6 +369,7 @@ class _Barra extends StatelessWidget {
     BuildContext context,
     bool estrecha, {
     required bool alturaBaja,
+    bool enabled = true,
   }) {
     final compactar = estrecha || alturaBaja;
     final flechaMinima = backButtonIconSize < 28 ? backButtonIconSize : 28.0;
@@ -315,14 +389,14 @@ class _Barra extends StatelessWidget {
         ? IconAction(
             icon: Icons.arrow_back,
             label: 'Volver',
-            onPressed: () => Navigator.maybePop(context),
+            onPressed: enabled ? () => Navigator.maybePop(context) : null,
             size: alto,
             iconSize: tamanoFlecha,
           )
         : BarAction(
             icon: Icons.arrow_back,
             label: 'Volver',
-            onPressed: () => Navigator.maybePop(context),
+            onPressed: enabled ? () => Navigator.maybePop(context) : null,
             height: alto,
             iconSize: tamanoFlecha,
             fontSize: tamanoTexto,
@@ -335,7 +409,6 @@ class _Barra extends StatelessWidget {
   static const _maximoDelTitulo = 1.3;
 
   Widget _titulo(BuildContext context) {
-    final escala = Pantalla.escalaDeTexto(context);
     final contenido = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -354,10 +427,10 @@ class _Barra extends StatelessWidget {
           ),
       ],
     );
-    if (escala <= _maximoDelTitulo) return contenido;
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: _maximoDelTitulo,
-      child: contenido,
+    return EscalaTextoPerfil.limitarTextoDeControl(
+      context,
+      contenido,
+      maxFactor: _maximoDelTitulo,
     );
   }
 }

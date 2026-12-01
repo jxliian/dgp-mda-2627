@@ -48,6 +48,8 @@ class DemoRepository implements AutovidaRepository {
   @override
   int get pendingChanges => 0;
   @override
+  Future<void> checkConnection() async {}
+  @override
   Future<void> synchronize() async {}
   AppUser? _current;
   @override
