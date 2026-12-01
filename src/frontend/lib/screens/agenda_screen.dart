@@ -357,14 +357,19 @@ class _AgendaScreenState extends State<AgendaScreen> {
     final configuradas = ajustes.number('ntasks_visible');
     if (configuradas > 0) return configuradas;
     if (total == 0) return 1;
-    final alto = MediaQuery.sizeOf(context).height;
     final escala = Pantalla.escalaDeTexto(context);
-    return (alto / (_altoDeFicha * escala)).floor().clamp(1, total);
+    final pantalla = MediaQuery.sizeOf(context);
+    final libre = pantalla.height - _altoFueraDeLaLista * escala;
+    // En vertical la ficha es más estrecha, el texto se parte en más líneas y
+    // crece a lo alto: caben menos de las que cabrían en apaisado.
+    final ficha = (pantalla.height > pantalla.width ? 243.0 : 190.0) * escala;
+    return (libre / ficha).floor().clamp(1, total);
   }
 
-  /// Alto aproximado de una ficha de tarea con la letra de base, contando su
-  /// separación. No hace falta que sea exacto: decide cuántas caben.
-  static const _altoDeFicha = 180.0;
+  /// Lo que no es lista y también ocupa: la cabecera de la pantalla, sus
+  /// márgenes, la fila de filtros y la de las flechas con el número de
+  /// página. Medido sobre la tablet del centro.
+  static const _altoFueraDeLaLista = 380.0;
 
   Widget _ficha(
     AgendaTask tarea,

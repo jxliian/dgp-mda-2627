@@ -19,30 +19,38 @@ class _ComoEnProduccion extends DemoRepository {
 }
 
 /// Las dos orientaciones de la tablet del centro.
-const tabletas = {
-  'apaisada': Size(1280, 800),
-  'vertical': Size(800, 1280),
-};
+const tabletas = {'apaisada': Size(1280, 800), 'vertical': Size(800, 1280)};
 
-Future<void> medir(WidgetTester t, String nombre,
-    {UserRole? rol, Future<void> Function(WidgetTester)? luego,
-    void Function(DemoRepository)? conCuenta, int? letra,
-    Size tamano = const Size(1280, 800)}) async {
+Future<void> medir(
+  WidgetTester t,
+  String nombre, {
+  UserRole? rol,
+  Future<void> Function(WidgetTester)? luego,
+  Future<void> Function(DemoRepository)? conCuenta,
+  int? letra,
+  Size tamano = const Size(1280, 800),
+}) async {
   t.view.physicalSize = tamano;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
   final repo = _ComoEnProduccion();
   if (rol != null) {
-    await repo.login(switch (rol) {
-      UserRole.student => 'pablo', UserRole.parent => 'familia',
-      UserRole.staff => 'lucia', UserRole.admin => 'admin',
-    }, '1234', rol);
+    await repo.login(
+      switch (rol) {
+        UserRole.student => 'pablo',
+        UserRole.parent => 'familia',
+        UserRole.staff => 'lucia',
+        UserRole.admin => 'admin',
+      },
+      '1234',
+      rol,
+    );
   }
   if (letra != null) {
     repo.currentUser!.access.values['stud_access_fontsize'] = letra;
   }
-  conCuenta?.call(repo);
+  if (conCuenta != null) await conCuenta(repo);
   final estado = AppState(repository: repo);
   await t.pumpWidget(AutovidaApp(state: estado));
   await t.pumpAndSettle();
@@ -63,12 +71,20 @@ Future<void> medir(WidgetTester t, String nombre,
       sobra = st.position.maxScrollExtent;
     }
   }
-  expect(t.takeException(), isNull,
-      reason: '$nombre desborda en ${tamano.width.toInt()}x'
-          '${tamano.height.toInt()}');
-  expect(sobra, 0,
-      reason: '$nombre necesita desplazarse ${sobra.toStringAsFixed(0)} px '
-          'en una tablet de ${tamano.width.toInt()}x${tamano.height.toInt()}');
+  expect(
+    t.takeException(),
+    isNull,
+    reason:
+        '$nombre desborda en ${tamano.width.toInt()}x'
+        '${tamano.height.toInt()}',
+  );
+  expect(
+    sobra,
+    0,
+    reason:
+        '$nombre necesita desplazarse ${sobra.toStringAsFixed(0)} px '
+        'en una tablet de ${tamano.width.toInt()}x${tamano.height.toInt()}',
+  );
   await t.pumpWidget(const SizedBox.shrink());
   estado.dispose();
 }
@@ -79,140 +95,333 @@ void main() {
   // a quien más la necesita.
   group('letra enorme', () {
     const tamano = Size(1280, 800);
-    testWidgets('agenda', (t) => medir(t, 'Agenda con letra enorme',
-        rol: UserRole.student, tamano: tamano, letra: 32));
-    testWidgets('detalle', (t) => medir(t, 'Tarea con letra enorme',
-        rol: UserRole.student, tamano: tamano, letra: 32, luego: (x) async {
-      await x.tap(find.text('Preparar la mochila').first);
-      await x.pumpAndSettle();
-    }));
-    testWidgets('elegir dia', (t) => medir(t, 'Elegir día con letra enorme',
-        rol: UserRole.student, tamano: tamano, letra: 32, luego: (x) async {
-      await x.tap(find.text('Elegir día')); await x.pumpAndSettle();
-    }));
-    testWidgets('mis ajustes', (t) => medir(t, 'Mis ajustes con letra enorme',
-        rol: UserRole.student, tamano: tamano, letra: 32,
-        conCuenta: (r) =>
+    testWidgets(
+      'agenda',
+      (t) => medir(
+        t,
+        'Agenda con letra enorme',
+        rol: UserRole.student,
+        tamano: tamano,
+        letra: 32,
+      ),
+    );
+    testWidgets(
+      'detalle',
+      (t) => medir(
+        t,
+        'Tarea con letra enorme',
+        rol: UserRole.student,
+        tamano: tamano,
+        letra: 32,
+        luego: (x) async {
+          await x.tap(find.text('Preparar la mochila').first);
+          await x.pumpAndSettle();
+        },
+      ),
+    );
+    testWidgets(
+      'elegir dia',
+      (t) => medir(
+        t,
+        'Elegir día con letra enorme',
+        rol: UserRole.student,
+        tamano: tamano,
+        letra: 32,
+        luego: (x) async {
+          await x.tap(find.text('Elegir día'));
+          await x.pumpAndSettle();
+        },
+      ),
+    );
+    testWidgets(
+      'mis ajustes',
+      (t) => medir(
+        t,
+        'Mis ajustes con letra enorme',
+        rol: UserRole.student,
+        tamano: tamano,
+        letra: 32,
+        conCuenta: (r) async =>
             r.currentUser!.access.values['stud_access_profile_mod'] = true,
         luego: (x) async {
-      await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
-    }));
+          await x.tap(find.byTooltip('Ajustes'));
+          await x.pumpAndSettle();
+        },
+      ),
+    );
     // Con «todas las tareas» no hay paginación que salve el alto: la agenda
     // tiene que caber igual.
-    testWidgets('agenda con todas las tareas', (t) => medir(t,
+    testWidgets(
+      'agenda con todas las tareas',
+      (t) => medir(
+        t,
         'Agenda con todas las tareas y letra enorme',
-        rol: UserRole.student, tamano: tamano, letra: 32,
-        conCuenta: (r) =>
-            r.currentUser!.access.values['stud_access_ntasks_visible'] = 0));
+        rol: UserRole.student,
+        tamano: tamano,
+        letra: 32,
+        conCuenta: (r) async =>
+            r.currentUser!.access.values['stud_access_ntasks_visible'] = 0,
+      ),
+    );
     for (final grupo in ['Personalización', 'Apoyos']) {
-      testWidgets('accesibilidad: $grupo', (t) => medir(t,
+      testWidgets(
+        'accesibilidad: $grupo',
+        (t) => medir(
+          t,
           'Accesibilidad: $grupo con letra enorme',
-          rol: UserRole.student, tamano: tamano, letra: 32,
-          conCuenta: (r) =>
+          rol: UserRole.student,
+          tamano: tamano,
+          letra: 32,
+          conCuenta: (r) async =>
               r.currentUser!.access.values['stud_access_profile_mod'] = true,
           luego: (x) async {
-        await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
-        await x.tap(find.text('Accesibilidad')); await x.pumpAndSettle();
-        await x.tap(find.text(grupo)); await x.pumpAndSettle();
-      }));
+            await x.tap(find.byTooltip('Ajustes'));
+            await x.pumpAndSettle();
+            await x.tap(find.text('Accesibilidad'));
+            await x.pumpAndSettle();
+            await x.tap(find.text(grupo));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
     }
-    testWidgets('accesibilidad', (t) => medir(t, 'Accesibilidad con letra enorme',
-        rol: UserRole.student, tamano: tamano, letra: 32,
-        conCuenta: (r) =>
+    testWidgets(
+      'accesibilidad',
+      (t) => medir(
+        t,
+        'Accesibilidad con letra enorme',
+        rol: UserRole.student,
+        tamano: tamano,
+        letra: 32,
+        conCuenta: (r) async =>
             r.currentUser!.access.values['stud_access_profile_mod'] = true,
         luego: (x) async {
-      await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
-      await x.tap(find.text('Accesibilidad'));
-      await x.pumpAndSettle();
-    }));
+          await x.tap(find.byTooltip('Ajustes'));
+          await x.pumpAndSettle();
+          await x.tap(find.text('Accesibilidad'));
+          await x.pumpAndSettle();
+        },
+      ),
+    );
   });
+
+  /// Añade tareas sueltas al alumno hasta tener una agenda cargada.
+  Future<void> agendaCargada(DemoRepository repo, int cuantas) async {
+    repo.currentUser!.access.values['stud_access_task_mod'] = true;
+    repo.currentUser!.access.values['stud_access_ntasks_visible'] = 0;
+    for (var i = 1; i <= cuantas; i++) {
+      await repo.saveTask(
+        'pablo',
+        TaskDraft(
+          title: 'Actividad $i',
+          date: DateTime.now(),
+          duration: 15,
+          startHour: '1${i % 2 == 0 ? 7 : 8}:${(i * 5) % 60}'.padRight(5, '0'),
+        ),
+      );
+    }
+  }
 
   tabletas.forEach((orientacion, tamano) {
     group('tablet $orientacion', () {
+      // «Todas las tareas» con una agenda llena: lo que ve un alumno que se
+      // crea sus propias actividades.
+      testWidgets(
+        'agenda llena con todas',
+        (t) => medir(
+          t,
+          'Agenda llena con «todas las tareas»',
+          rol: UserRole.student,
+          tamano: tamano,
+          conCuenta: (r) => agendaCargada(r, 8),
+        ),
+      );
       testWidgets('portada', (t) => medir(t, 'Portada', tamano: tamano));
-      testWidgets('aulas', (t) => medir(t, 'Elegir aula', tamano: tamano,
+      testWidgets(
+        'aulas',
+        (t) => medir(
+          t,
+          'Elegir aula',
+          tamano: tamano,
           luego: (x) async {
-        await x.tap(find.text('Alumno')); await x.pumpAndSettle();
-      }));
-      testWidgets('fotos', (t) => medir(t, 'Elegir alumno', tamano: tamano,
+            await x.tap(find.text('Alumno'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'fotos',
+        (t) => medir(
+          t,
+          'Elegir alumno',
+          tamano: tamano,
           luego: (x) async {
-        await x.tap(find.text('Alumno')); await x.pumpAndSettle();
-        await x.tap(find.text('Aula de la autonomía')); await x.pumpAndSettle();
-      }));
-      testWidgets('pin', (t) => medir(t, 'PIN', tamano: tamano,
+            await x.tap(find.text('Alumno'));
+            await x.pumpAndSettle();
+            await x.tap(find.text('Aula de la autonomía'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'pin',
+        (t) => medir(
+          t,
+          'PIN',
+          tamano: tamano,
           luego: (x) async {
-        await x.tap(find.text('Alumno')); await x.pumpAndSettle();
-        await x.tap(find.text('Aula de la autonomía')); await x.pumpAndSettle();
-        await x.tap(find.text('Pablo García')); await x.pumpAndSettle();
-      }));
-      testWidgets('agenda', (t) => medir(t, 'Agenda alumno',
-          rol: UserRole.student, tamano: tamano));
-      testWidgets('detalle', (t) => medir(t, 'Detalle tarea',
-          rol: UserRole.student, tamano: tamano, luego: (x) async {
-        await x.tap(find.text('Preparar la mochila').first);
-        await x.pumpAndSettle();
-      }));
+            await x.tap(find.text('Alumno'));
+            await x.pumpAndSettle();
+            await x.tap(find.text('Aula de la autonomía'));
+            await x.pumpAndSettle();
+            await x.tap(find.text('Pablo García'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'agenda',
+        (t) => medir(t, 'Agenda alumno', rol: UserRole.student, tamano: tamano),
+      );
+      testWidgets(
+        'detalle',
+        (t) => medir(
+          t,
+          'Detalle tarea',
+          rol: UserRole.student,
+          tamano: tamano,
+          luego: (x) async {
+            await x.tap(find.text('Preparar la mochila').first);
+            await x.pumpAndSettle();
+          },
+        ),
+      );
       // De base el alumno no entra en sus ajustes: se le habilita.
-      testWidgets('accesibilidad', (t) => medir(t, 'Accesibilidad del alumno',
-          rol: UserRole.student, tamano: tamano,
-          conCuenta: (r) =>
+      testWidgets(
+        'accesibilidad',
+        (t) => medir(
+          t,
+          'Accesibilidad del alumno',
+          rol: UserRole.student,
+          tamano: tamano,
+          conCuenta: (r) async =>
               r.currentUser!.access.values['stud_access_profile_mod'] = true,
           luego: (x) async {
-        // Los ajustes se abren desde la foto de la barra.
-        await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
-        await x.tap(find.text('Accesibilidad'));
-        await x.pumpAndSettle();
-      }));
-      testWidgets('elegir dia', (t) => medir(t, 'Elegir día',
-          rol: UserRole.student, tamano: tamano, luego: (x) async {
-        await x.tap(find.text('Elegir día')); await x.pumpAndSettle();
-      }));
-      testWidgets('mis ajustes', (t) => medir(t, 'Mis ajustes',
-          rol: UserRole.student, tamano: tamano,
-          conCuenta: (r) =>
+            // Los ajustes se abren desde la foto de la barra.
+            await x.tap(find.byTooltip('Ajustes'));
+            await x.pumpAndSettle();
+            await x.tap(find.text('Accesibilidad'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'elegir dia',
+        (t) => medir(
+          t,
+          'Elegir día',
+          rol: UserRole.student,
+          tamano: tamano,
+          luego: (x) async {
+            await x.tap(find.text('Elegir día'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'mis ajustes',
+        (t) => medir(
+          t,
+          'Mis ajustes',
+          rol: UserRole.student,
+          tamano: tamano,
+          conCuenta: (r) async =>
               r.currentUser!.access.values['stud_access_profile_mod'] = true,
           luego: (x) async {
-        await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
-      }));
+            await x.tap(find.byTooltip('Ajustes'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
       for (final grupo in ['Personalización', 'Apoyos']) {
-        testWidgets('accesibilidad $grupo', (t) => medir(t,
+        testWidgets(
+          'accesibilidad $grupo',
+          (t) => medir(
+            t,
             'Accesibilidad: $grupo',
-            rol: UserRole.student, tamano: tamano,
-            conCuenta: (r) =>
+            rol: UserRole.student,
+            tamano: tamano,
+            conCuenta: (r) async =>
                 r.currentUser!.access.values['stud_access_profile_mod'] = true,
             luego: (x) async {
-          await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
-          await x.tap(find.text('Accesibilidad')); await x.pumpAndSettle();
-          await x.tap(find.text(grupo)); await x.pumpAndSettle();
-        }));
+              await x.tap(find.byTooltip('Ajustes'));
+              await x.pumpAndSettle();
+              await x.tap(find.text('Accesibilidad'));
+              await x.pumpAndSettle();
+              await x.tap(find.text(grupo));
+              await x.pumpAndSettle();
+            },
+          ),
+        );
       }
-      testWidgets('colores', (t) => medir(t, 'Colores de la agenda',
-          rol: UserRole.student, tamano: tamano,
-          conCuenta: (r) =>
+      testWidgets(
+        'colores',
+        (t) => medir(
+          t,
+          'Colores de la agenda',
+          rol: UserRole.student,
+          tamano: tamano,
+          conCuenta: (r) async =>
               r.currentUser!.access.values['stud_access_profile_mod'] = true,
           luego: (x) async {
-        await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
-        await x.tap(find.text('Accesibilidad'));
-        await x.pumpAndSettle();
-        // Los colores viven en Personalización, uno de los tres grupos.
-        await x.tap(find.text('Personalización')); await x.pumpAndSettle();
-        await x.tap(find.text('Colores')); await x.pumpAndSettle();
-      }));
-      testWidgets('anadir tarea', (t) => medir(t, 'Añadir mi tarea',
-          rol: UserRole.student, tamano: tamano,
-          conCuenta: (r) =>
+            await x.tap(find.byTooltip('Ajustes'));
+            await x.pumpAndSettle();
+            await x.tap(find.text('Accesibilidad'));
+            await x.pumpAndSettle();
+            // Los colores viven en Personalización, uno de los tres grupos.
+            await x.tap(find.text('Personalización'));
+            await x.pumpAndSettle();
+            await x.tap(find.text('Colores'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'anadir tarea',
+        (t) => medir(
+          t,
+          'Añadir mi tarea',
+          rol: UserRole.student,
+          tamano: tamano,
+          conCuenta: (r) async =>
               r.currentUser!.access.values['stud_access_task_mod'] = true,
           luego: (x) async {
-        await x.tap(find.text('Añadir mi tarea')); await x.pumpAndSettle();
-      }));
-      testWidgets('aulas personal', (t) => medir(t, 'Aulas personal',
-          rol: UserRole.staff, tamano: tamano));
-      testWidgets('alumnos aula', (t) => medir(t, 'Alumnos del aula',
-          rol: UserRole.staff, tamano: tamano, luego: (x) async {
-        await x.tap(find.text('Aula de la autonomía')); await x.pumpAndSettle();
-      }));
-      testWidgets('familia', (t) => medir(t, 'Familia',
-          rol: UserRole.parent, tamano: tamano));
+            await x.tap(find.text('Añadir mi tarea'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'aulas personal',
+        (t) => medir(t, 'Aulas personal', rol: UserRole.staff, tamano: tamano),
+      );
+      testWidgets(
+        'alumnos aula',
+        (t) => medir(
+          t,
+          'Alumnos del aula',
+          rol: UserRole.staff,
+          tamano: tamano,
+          luego: (x) async {
+            await x.tap(find.text('Aula de la autonomía'));
+            await x.pumpAndSettle();
+          },
+        ),
+      );
+      testWidgets(
+        'familia',
+        (t) => medir(t, 'Familia', rol: UserRole.parent, tamano: tamano),
+      );
     });
   });
 }
