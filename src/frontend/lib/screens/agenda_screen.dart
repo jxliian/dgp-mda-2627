@@ -347,11 +347,24 @@ class _AgendaScreenState extends State<AgendaScreen> {
     },
   );
 
+  /// Cuántas tareas se enseñan a la vez.
+  ///
+  /// «Todas» no puede significar más de las que caben: una ficha con la letra
+  /// enorme ocupa el doble, y una agenda que hay que desplazar es justo lo que
+  /// no queremos para quien más necesita la letra grande. Así que, sin número
+  /// configurado, el límite lo pone el alto de la pantalla.
   int _tareasPorPagina(int total) {
     final configuradas = ajustes.number('ntasks_visible');
     if (configuradas > 0) return configuradas;
-    return total == 0 ? 1 : total;
+    if (total == 0) return 1;
+    final alto = MediaQuery.sizeOf(context).height;
+    final escala = Pantalla.escalaDeTexto(context);
+    return (alto / (_altoDeFicha * escala)).floor().clamp(1, total);
   }
+
+  /// Alto aproximado de una ficha de tarea con la letra de base, contando su
+  /// separación. No hace falta que sea exacto: decide cuántas caben.
+  static const _altoDeFicha = 180.0;
 
   Widget _ficha(
     AgendaTask tarea,

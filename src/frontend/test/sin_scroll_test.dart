@@ -97,6 +97,25 @@ void main() {
         luego: (x) async {
       await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
     }));
+    // Con «todas las tareas» no hay paginación que salve el alto: la agenda
+    // tiene que caber igual.
+    testWidgets('agenda con todas las tareas', (t) => medir(t,
+        'Agenda con todas las tareas y letra enorme',
+        rol: UserRole.student, tamano: tamano, letra: 32,
+        conCuenta: (r) =>
+            r.currentUser!.access.values['stud_access_ntasks_visible'] = 0));
+    for (final grupo in ['Personalización', 'Apoyos']) {
+      testWidgets('accesibilidad: $grupo', (t) => medir(t,
+          'Accesibilidad: $grupo con letra enorme',
+          rol: UserRole.student, tamano: tamano, letra: 32,
+          conCuenta: (r) =>
+              r.currentUser!.access.values['stud_access_profile_mod'] = true,
+          luego: (x) async {
+        await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
+        await x.tap(find.text('Accesibilidad')); await x.pumpAndSettle();
+        await x.tap(find.text(grupo)); await x.pumpAndSettle();
+      }));
+    }
     testWidgets('accesibilidad', (t) => medir(t, 'Accesibilidad con letra enorme',
         rol: UserRole.student, tamano: tamano, letra: 32,
         conCuenta: (r) =>
@@ -155,6 +174,18 @@ void main() {
           luego: (x) async {
         await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
       }));
+      for (final grupo in ['Personalización', 'Apoyos']) {
+        testWidgets('accesibilidad $grupo', (t) => medir(t,
+            'Accesibilidad: $grupo',
+            rol: UserRole.student, tamano: tamano,
+            conCuenta: (r) =>
+                r.currentUser!.access.values['stud_access_profile_mod'] = true,
+            luego: (x) async {
+          await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
+          await x.tap(find.text('Accesibilidad')); await x.pumpAndSettle();
+          await x.tap(find.text(grupo)); await x.pumpAndSettle();
+        }));
+      }
       testWidgets('colores', (t) => medir(t, 'Colores de la agenda',
           rol: UserRole.student, tamano: tamano,
           conCuenta: (r) =>

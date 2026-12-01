@@ -86,6 +86,10 @@ class _AccessEditorState extends State<AccessEditor> {
     'img_pwd': ('Acceso con contraseña de imágenes', Icons.key_outlined),
   };
 
+  /// Este grupo tiene la pantalla para él solo: puede ocupar el ancho entero
+  /// y hacer los controles más grandes, que es lo que se toca con el dedo.
+  bool get _aSolas => widget.section != null;
+
   void _guardar(String clave, Object valor) {
     widget.settings.values['stud_access_$clave'] = valor;
     widget.onChange?.call();
@@ -155,6 +159,20 @@ class _AccessEditorState extends State<AccessEditor> {
               ],
             );
           }
+          // Con la pantalla para él solo, el grupo se reparte en dos filas:
+          // cada ajuste ocupa media pantalla y sus opciones se ven el doble
+          // de grandes que apretando los tres en una fila.
+          if (_aSolas) {
+            final mitad = (restricciones.maxWidth - 24) / 2;
+            return Wrap(
+              spacing: 24,
+              runSpacing: Pantalla.letraGrande(context) ? 10 : 20,
+              children: [
+                for (final grupo in grupos)
+                  SizedBox(width: mitad, child: grupo),
+              ],
+            );
+          }
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -220,7 +238,7 @@ class _AccessEditorState extends State<AccessEditor> {
   Widget _interruptores(Map<String, (String, IconData)> cuales) =>
       LayoutBuilder(
         builder: (context, restricciones) {
-          final enDos = restricciones.maxWidth >= Pantalla.media;
+          final enDos = !_aSolas && restricciones.maxWidth >= Pantalla.media;
           final ancho = enDos
               ? (restricciones.maxWidth - 24) / 2
               : restricciones.maxWidth;
@@ -250,6 +268,7 @@ class _AccessEditorState extends State<AccessEditor> {
     return OptionPicker<int>(
       label: etiqueta,
       vertical: true,
+      optionWidth: _aSolas ? 210 : 148,
       enabled: widget.enabled,
       value: opciones.any((o) => o.value == actual)
           ? actual
@@ -279,13 +298,17 @@ class _AccessEditorState extends State<AccessEditor> {
 
   Widget _interruptor(String clave, (String, IconData) definicion) {
     final (etiqueta, icono) = definicion;
+    final grande = _aSolas && !Pantalla.letraGrande(context);
     return SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
-      secondary: Icon(icono, size: 26),
+      secondary: Icon(icono, size: grande ? 34 : 26),
       // El icono ayuda a reconocer el ajuste sin leerlo; sin densidad propia la
       // fila crece y desborda cuando el nombre ocupa dos lineas.
-      visualDensity: VisualDensity.compact,
-      title: Text(etiqueta),
+      visualDensity: grande ? VisualDensity.standard : VisualDensity.compact,
+      title: Text(
+        etiqueta,
+        style: grande ? const TextStyle(fontSize: 19) : null,
+      ),
       value: widget.settings.flag(clave),
       onChanged: widget.enabled
           ? (valor) => setState(() => _guardar(clave, valor))
