@@ -5,6 +5,7 @@ import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
+import 'pictogram_picker_screen.dart';
 
 /// Alta y edición de una tarea.
 ///
@@ -41,6 +42,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   late DateTime fecha;
   TimeOfDay? hora;
   bool guardando = false;
+
+  /// Pictograma de ARASAAC de la tarea. Se guarda solo el número.
+  int? pictograma;
   String? error;
   AgendaTask? tareaCreada;
   int pasosGuardados = 0;
@@ -83,6 +87,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     duracion.text = '${tarea?.duration ?? 15}';
     fecha = tarea?.date ?? widget.date;
     hora = _leerHora(tarea?.startHour);
+    pictograma = tarea?.pictogramId;
   }
 
   @override
@@ -195,6 +200,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
           duration: minutos,
           startHour: horaComoTexto,
           alternativeId: widget.task?.alternativeId,
+          pictogramId: pictograma,
         ),
         previous: widget.task,
         classroom: widget.classroom,
@@ -543,13 +549,55 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     ],
   );
 
+  /// Abre el catálogo de ARASAAC partiendo del título ya escrito: casi
+  /// siempre es la palabra que se quiere dibujar.
+  Future<void> elegirPictograma() async {
+    final elegido = await openPage<int>(
+      context,
+      PictogramPickerScreen(initialSearch: titulo.text),
+    );
+    if (elegido != null && mounted) setState(() => pictograma = elegido);
+  }
+
   Widget _campoTitulo() => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ContentPicture(
-        bytes: widget.task?.image,
-        icon: taskIcon(titulo.text),
-        size: 78,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ContentPicture(
+            bytes: widget.task?.image,
+            pictogramId: pictograma,
+            icon: taskIcon(titulo.text),
+            size: 78,
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: 78,
+            child: TextButton(
+              onPressed: bloqueado ? null : elegirPictograma,
+              child: Text(
+                pictograma == null ? 'Pictograma' : 'Cambiar',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 14),
+              ),
+            ),
+          ),
+          if (pictograma != null)
+            SizedBox(
+              width: 78,
+              child: TextButton(
+                onPressed: bloqueado
+                    ? null
+                    : () => setState(() => pictograma = null),
+                child: const Text(
+                  'Quitar',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14),
+                ),
+              ),
+            ),
+        ],
       ),
       const SizedBox(width: 20),
       Expanded(

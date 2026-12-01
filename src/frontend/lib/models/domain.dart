@@ -140,6 +140,7 @@ class TaskStep {
     this.image,
     this.imageUrl,
     this.genericTaskId,
+    this.pictogramId,
   });
   final int id;
   final int? genericTaskId;
@@ -151,6 +152,9 @@ class TaskStep {
   final bool required;
   final Uint8List? image;
   final String? imageUrl;
+
+  /// Pictograma de ARASAAC del paso; el servidor solo guarda el número.
+  final int? pictogramId;
   factory TaskStep.fromJson(Json json) => TaskStep(
     id: json['step_id'] as int,
     genericTaskId: json['generic_task_id_fk'] as int?,
@@ -166,6 +170,7 @@ class TaskStep {
     image: json['step_image'] == null
         ? null
         : base64Decode(json['step_image'] as String),
+    pictogramId: json['step_pictogram_id'] as int?,
   );
   TaskStep complete(bool value) => TaskStep(
     id: id,
@@ -178,6 +183,7 @@ class TaskStep {
     required: required,
     image: image,
     imageUrl: imageUrl,
+    pictogramId: pictogramId,
   );
   TaskStep atIndex(int value) => TaskStep(
     id: id,
@@ -190,6 +196,7 @@ class TaskStep {
     required: required,
     image: image,
     imageUrl: imageUrl,
+    pictogramId: pictogramId,
   );
   Json toJson() => {
     'step_id': id,
@@ -199,6 +206,7 @@ class TaskStep {
     'step_index': index,
     'step_duration': duration,
     'step_finished': finished,
+    'step_pictogram_id': pictogramId,
     'step_required': required,
     if (imageUrl != null) 'image_url': imageUrl,
     if (image != null) 'step_image': base64Encode(image!),
@@ -255,6 +263,7 @@ class AgendaTask {
     this.movedToDate,
     this.carriedFromDate,
     this.hasTimer,
+    this.pictogramId,
   });
   final int id;
   final String title;
@@ -288,6 +297,10 @@ class AgendaTask {
   /// deduce de la duración, que es lo que de verdad decide que haya reloj.
   final bool? hasTimer;
   bool get timed => hasTimer ?? duration > 0;
+
+  /// Pictograma de ARASAAC elegido para la tarea. El servidor solo guarda el
+  /// número; la imagen la trae el cliente de ARASAAC.
+  final int? pictogramId;
   String get dateKey => isoDate(date);
 
   /// Marcada como no completada: se repite al día siguiente.
@@ -345,6 +358,7 @@ class AgendaTask {
     movedToDate: _fecha(json['moved_to_date']),
     carriedFromDate: _fecha(json['carried_from_date']),
     hasTimer: json['has_timer'] as bool?,
+    pictogramId: json['task_pictogram_id'] as int?,
   );
 
   static DateTime? _fecha(Object? value) =>
@@ -391,6 +405,7 @@ class AgendaTask {
       movedToDate: movedTo ?? movedToDate,
       carriedFromDate: carriedFromDate,
       hasTimer: hasTimer,
+      pictogramId: pictogramId,
     );
   }
 
@@ -423,6 +438,7 @@ class AgendaTask {
     movedToDate: movedToDate,
     carriedFromDate: carriedFromDate,
     hasTimer: hasTimer,
+    pictogramId: pictogramId,
   );
 
   /// La misma tarea, pendiente y con los pasos sin hacer, en otro día: es el
@@ -445,6 +461,7 @@ class AgendaTask {
     canComplete: steps.isEmpty,
     carriedFromDate: date,
     hasTimer: hasTimer,
+    pictogramId: pictogramId,
   );
 
   Json toJson() => {
@@ -470,6 +487,7 @@ class AgendaTask {
     'class_name_fk': className,
     'can_complete': canComplete,
     'has_timer': hasTimer,
+    'task_pictogram_id': pictogramId,
     'moved_to_date': movedToDate == null ? null : isoDate(movedToDate!),
     'carried_from_date': carriedFromDate == null
         ? null
@@ -488,6 +506,7 @@ class TaskDraft {
     this.startHour,
     this.alternativeId,
     this.description = '',
+    this.pictogramId,
   });
   final String title;
   final DateTime date;
@@ -495,6 +514,9 @@ class TaskDraft {
   final String? startHour;
   final int? alternativeId;
   final String description;
+
+  /// Pictograma de ARASAAC elegido al crear o modificar la tarea.
+  final int? pictogramId;
 
   /// La descripción se guarda como un único paso no obligatorio: la tarea se
   /// maneja como una unidad sin alterar el esquema almacenado ni la API.
@@ -519,6 +541,7 @@ class TaskDraft {
     'task_duration': duration,
     'task_start_hour': startHour,
     'alt_task_id_fk': alternativeId,
+    'task_pictogram_id': ?pictogramId,
     'steps': steps
         .map(
           (step) => {

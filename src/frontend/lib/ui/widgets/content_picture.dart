@@ -1,21 +1,30 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../../services/arasaac.dart';
 import '../theme.dart';
 
-/// Apoyo visual de una tarea: su imagen o, si no tiene, un icono.
+/// Apoyo visual de una tarea: su pictograma de ARASAAC, su imagen propia o,
+/// si no tiene ninguno, un icono deducido del título.
 ///
 /// Es decorativo: el título de la tarea ya dice lo mismo, así que se oculta a
-/// los lectores de pantalla para no repetir información.
+/// los lectores de pantalla para no repetir información. Por eso mismo, si el
+/// pictograma no se puede traer ---no hay red, el número ya no existe en
+/// ARASAAC--- se cae al icono sin romper nada: el texto sigue ahí y la
+/// pantalla no se bloquea.
 class ContentPicture extends StatelessWidget {
   const ContentPicture({
     super.key,
     required this.icon,
     this.bytes,
+    this.pictogramId,
     this.size = 90,
   });
 
   final IconData icon;
   final Uint8List? bytes;
+
+  /// Número del pictograma de ARASAAC, si la tarea o el paso tiene uno.
+  final int? pictogramId;
   final double size;
 
   @override
@@ -25,30 +34,44 @@ class ContentPicture extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(Medidas.radioControl),
-          border: Border.all(color: scheme.outlineVariant, width: Medidas.trazo),
+          border: Border.all(
+            color: scheme.outlineVariant,
+            width: Medidas.trazo,
+          ),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(
             Medidas.radioControl - Medidas.trazo,
           ),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: bytes != null
-                ? Image.memory(bytes!, fit: BoxFit.cover)
-                : ColoredBox(
-                    color: scheme.primaryContainer,
-                    child: Icon(
-                      icon,
-                      size: size * .52,
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
-          ),
+          child: SizedBox(width: size, height: size, child: _contenido(scheme)),
         ),
       ),
     );
   }
+
+  Widget _contenido(ColorScheme scheme) {
+    if (pictogramId != null) {
+      return Image.network(
+        Pictogram.urlDe(pictogramId!),
+        fit: BoxFit.contain,
+        // El pictograma se dibuja sobre blanco: ARASAAC los sirve con fondo
+        // transparente y pensados para verse sobre papel.
+        color: null,
+        errorBuilder: (context, error, stack) => _respaldo(scheme),
+        loadingBuilder: (context, child, progreso) =>
+            progreso == null ? child : _respaldo(scheme),
+      );
+    }
+    if (bytes != null) return Image.memory(bytes!, fit: BoxFit.cover);
+    return _respaldo(scheme);
+  }
+
+  /// Lo que se ve cuando no hay pictograma, todavía no ha llegado o no se ha
+  /// podido traer. Nunca una imagen rota.
+  Widget _respaldo(ColorScheme scheme) => ColoredBox(
+    color: scheme.primaryContainer,
+    child: Icon(icon, size: size * .52, color: scheme.onPrimaryContainer),
+  );
 }
 
 /// Icono que acompaña a una tarea, deducido de su título.
