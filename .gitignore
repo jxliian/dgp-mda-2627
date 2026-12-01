@@ -22,7 +22,10 @@ Thumbs.db
 .idea/
 *.iml
 .vscode/*
-!.vscode/settings.json
+# `settings.json` lo escribe cada extensión con rutas absolutas de la máquina
+# ---la de CMake pone la carpeta personal de quien lo abre---, así que no se
+# comparte. Lo que sí se comparte son las tareas y la configuración de
+# arranque, que valen para cualquiera.
 !.vscode/launch.json
 !.vscode/extensions.json
 *.sublime-workspace
