@@ -9,6 +9,8 @@ import 'login_screen.dart';
 ///
 /// El directorio de aulas es necesario para el acceso visual del alumnado.
 /// Si la carga falla, explica el error en un diálogo y vuelve a la portada.
+/// Y si el servidor no ofrece directorio, no deja al alumno en un callejón:
+/// le explica por qué y le ofrece entrar escribiendo su usuario.
 class StudentClassesScreen extends StatelessWidget {
   const StudentClassesScreen({super.key});
 
@@ -23,9 +25,7 @@ class StudentClassesScreen extends StatelessWidget {
       load: () => _aulas(context),
       errorBuilder: (context, error) => _ErrorCargaAulas(error: error),
       builder: (aulas) {
-        if (aulas.isEmpty) {
-          return const Notice('Todavía no hay aulas disponibles.');
-        }
+        if (aulas.isEmpty) return const _EntrarConUsuario();
         return LayoutBuilder(
           builder: (context, constraints) {
             final anchoPantalla = MediaQuery.sizeOf(context).width;
@@ -106,7 +106,12 @@ class StudentClassesScreen extends StatelessWidget {
   /// La carga conserva sus errores para que LoadPanel muestre el diálogo
   /// de fallo en vez de confundirlos con un directorio vacío.
   Future<List<Classroom>> _aulas(BuildContext context) async {
-    return AppScope.of(context).repository.directory();
+    final repositorio = AppScope.of(context).repository;
+    // Un servidor sin directorio no es un error que haya que explicar con un
+    // diálogo: es una función que no ofrece, y para eso está la entrada
+    // escribiendo el usuario.
+    if (!repositorio.canBrowseDirectory) return const [];
+    return repositorio.directory();
   }
 }
 
@@ -379,5 +384,30 @@ class _DialogoErrorAulas extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// Alternativa cuando el servidor no tiene directorio de aulas: sin esto, el
+/// alumno de un servidor así no podría iniciar sesión de ninguna manera.
+class _EntrarConUsuario extends StatelessWidget {
+  const _EntrarConUsuario();
+
+  static const _sinDirectorio =
+      'Este servidor no muestra las fotos de las aulas. Puedes entrar '
+      'escribiendo tu usuario y tu contraseña.';
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Notice(_sinDirectorio),
+      const SizedBox(height: 20),
+      FilledButton.icon(
+        onPressed: () =>
+            openPage(context, const LoginScreen(roles: [UserRole.student])),
+        icon: const Icon(Icons.keyboard_outlined),
+        label: const Text('Entrar con mi usuario'),
+      ),
+    ],
   );
 }

@@ -65,7 +65,7 @@ void main() {
     tester,
   ) async {
     final estado = await _abrir(tester);
-    await tester.tap(find.text('Soy alumno'));
+    await tester.tap(find.text('Alumno'));
     await tester.pumpAndSettle();
     expect(find.textContaining('no muestra las fotos'), findsOneWidget);
     await tester.tap(find.text('Entrar con mi usuario'));

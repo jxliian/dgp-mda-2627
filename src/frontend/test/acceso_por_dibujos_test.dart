@@ -35,7 +35,7 @@ void main() {
     final state = AppState(repository: ServidorConDibujos());
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Soy alumno'));
+    await tester.tap(find.text('Alumno'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Aula de la autonomía'));
     await tester.pumpAndSettle();

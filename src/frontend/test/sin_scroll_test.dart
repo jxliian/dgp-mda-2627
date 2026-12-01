@@ -113,16 +113,16 @@ void main() {
       testWidgets('portada', (t) => medir(t, 'Portada', tamano: tamano));
       testWidgets('aulas', (t) => medir(t, 'Elegir aula', tamano: tamano,
           luego: (x) async {
-        await x.tap(find.text('Soy alumno')); await x.pumpAndSettle();
+        await x.tap(find.text('Alumno')); await x.pumpAndSettle();
       }));
       testWidgets('fotos', (t) => medir(t, 'Elegir alumno', tamano: tamano,
           luego: (x) async {
-        await x.tap(find.text('Soy alumno')); await x.pumpAndSettle();
+        await x.tap(find.text('Alumno')); await x.pumpAndSettle();
         await x.tap(find.text('Aula de la autonomía')); await x.pumpAndSettle();
       }));
       testWidgets('pin', (t) => medir(t, 'PIN', tamano: tamano,
           luego: (x) async {
-        await x.tap(find.text('Soy alumno')); await x.pumpAndSettle();
+        await x.tap(find.text('Alumno')); await x.pumpAndSettle();
         await x.tap(find.text('Aula de la autonomía')); await x.pumpAndSettle();
         await x.tap(find.text('Pablo García')); await x.pumpAndSettle();
       }));
