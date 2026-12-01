@@ -106,12 +106,16 @@ class StudentClassesScreen extends StatelessWidget {
   /// La carga conserva sus errores para que LoadPanel muestre el diálogo
   /// de fallo en vez de confundirlos con un directorio vacío.
   Future<List<Classroom>> _aulas(BuildContext context) async {
-    final repositorio = AppScope.of(context).repository;
-    // Un servidor sin directorio no es un error que haya que explicar con un
-    // diálogo: es una función que no ofrece, y para eso está la entrada
-    // escribiendo el usuario.
-    if (!repositorio.canBrowseDirectory) return const [];
-    return repositorio.directory();
+    try {
+      return await AppScope.of(context).repository.directory();
+    } on FeatureUnavailable {
+      // Un servidor sin directorio no es un error que explicar con un diálogo:
+      // es una función que no ofrece, y para eso está la entrada escribiendo
+      // el usuario. No se consulta `canBrowseDirectory` porque las capacidades
+      // del servidor no se conocen hasta iniciar sesión, y esta pantalla va
+      // antes: preguntarlo aquí daba «no hay directorio» siempre.
+      return const [];
+    }
   }
 }
 
