@@ -5,13 +5,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 import '../models/domain.dart';
 import '../services/api_client.dart';
+import '../services/arasaac.dart';
 import '../services/demo_repository.dart';
 import '../services/profile_photos.dart';
 import '../services/repository.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({AutovidaRepository? repository}) {
+  AppState({AutovidaRepository? repository, ArasaacCatalog? catalog}) {
     this.repository = repository ?? _live();
+    this.catalog = catalog ?? ArasaacCatalog();
     if (repository != null) user = repository.currentUser;
     _syncTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
       if (user != null && this.repository.pendingChanges > 0) {
@@ -24,6 +26,10 @@ class AppState extends ChangeNotifier {
     });
   }
   late AutovidaRepository repository;
+
+  /// Catálogo de pictogramas de ARASAAC. Vive aquí, y no dentro del
+  /// repositorio, porque no es el servidor de AUTOVIDA: es otra fuente.
+  late ArasaacCatalog catalog;
   AppUser? user;
   String serverUrl = const String.fromEnvironment(
     'API_BASE_URL',
@@ -300,6 +306,7 @@ class AppState extends ChangeNotifier {
     _relojDeConfirmacion?.cancel();
     _syncTimer?.cancel();
     repository.close();
+    catalog.close();
     super.dispose();
   }
 }

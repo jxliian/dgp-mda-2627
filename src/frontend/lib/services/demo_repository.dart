@@ -581,6 +581,7 @@ class DemoRepository implements AutovidaRepository {
       alternativeId: draft.alternativeId,
       className: classroom,
       steps: previous?.steps ?? draft.steps,
+      pictogramId: draft.pictogramId,
     );
     for (final username in targets) {
       final tasks = _tasks.putIfAbsent(username, () => []);
@@ -734,7 +735,11 @@ class DemoRepository implements AutovidaRepository {
   }
 
   @override
-  Future<TaskStep> createTaskStep(AgendaTask task, String description) async {
+  Future<TaskStep> createTaskStep(
+    AgendaTask task,
+    String description, {
+    int? pictogramId,
+  }) async {
     final text = description.trim();
     if (stepDescriptionError(text) != null) {
       throw const ApiException('Escribe la descripción del paso.', status: 422);
@@ -745,6 +750,7 @@ class DemoRepository implements AutovidaRepository {
     final step = TaskStep.fromJson({
       'step_id': _nextStep++,
       'step_description': text,
+      'step_pictogram_id': pictogramId,
       'step_finished': false,
       'step_index': list.length,
       'generic_task_id_fk': stored.id,
@@ -759,10 +765,13 @@ class DemoRepository implements AutovidaRepository {
     int stepId, {
     String? description,
     int? index,
+    int? pictogramId,
+    bool clearPictogram = false,
   }) async {
     final text = description?.trim();
+    final tocaElPictograma = pictogramId != null || clearPictogram;
     if (stepId <= 0 ||
-        (text == null && index == null) ||
+        (text == null && index == null && !tocaElPictograma) ||
         text != null && text.isEmpty ||
         index != null && index < 0) {
       throw const ApiException(
@@ -777,6 +786,7 @@ class DemoRepository implements AutovidaRepository {
     final updated = TaskStep.fromJson({
       ...list[old].toJson(),
       'step_description': ?text,
+      if (tocaElPictograma) 'step_pictogram_id': pictogramId,
     });
     list.removeAt(old);
     list.insert(index == null ? old : index.clamp(0, list.length), updated);

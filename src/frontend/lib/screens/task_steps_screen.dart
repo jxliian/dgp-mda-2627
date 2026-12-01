@@ -11,6 +11,7 @@ import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
+import 'pictogram_picker_screen.dart';
 
 class TaskStepsScreen extends StatefulWidget {
   /// Gestión compartida por alumnos, tutores y personal según sus permisos.
@@ -202,6 +203,15 @@ class _TaskStepsScreenState extends State<TaskStepsScreen> {
       icon: paso.finished
           ? Icons.check_circle_outline
           : Icons.radio_button_unchecked,
+      // El dibujo del paso, cuando lo tiene: en una lista de pasos es lo
+      // primero que se reconoce, antes que el texto.
+      leading: paso.pictogramId == null
+          ? null
+          : ContentPicture(
+              pictogramId: paso.pictogramId,
+              icon: Icons.image_outlined,
+              size: 90,
+            ),
       edge: paso.finished ? Paleta.bosque : Paleta.terracota,
       badges: [
         if (i == widget.current)
@@ -238,7 +248,21 @@ class _TaskStepsScreenState extends State<TaskStepsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            Text(step.description),
+            if (step.pictogramId == null)
+              Text(step.description)
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ContentPicture(
+                    pictogramId: step.pictogramId,
+                    icon: Icons.image_outlined,
+                    size: 78,
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: Text(step.description)),
+                ],
+              ),
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerLeft,
@@ -310,10 +334,14 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
     super.initState();
     description.text = widget.step?.description ?? '';
     position.text = '${(widget.step?.index ?? 0) + 1}';
+    pictograma = widget.step?.pictogramId;
   }
 
   bool busy = false;
   String? error;
+
+  /// Pictograma de ARASAAC del paso, si se le pone uno.
+  int? pictograma;
 
   @override
   void dispose() {
@@ -333,12 +361,21 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
       final existing = widget.step;
       final TaskStep created;
       if (existing == null) {
-        created = await repo.createTaskStep(widget.task, description.text);
+        created = await repo.createTaskStep(
+          widget.task,
+          description.text,
+          pictogramId: pictograma,
+        );
       } else {
         final text = description.text.trim();
         final index = int.parse(position.text) - 1;
-        if (text == existing.description && index == existing.index) {
-          setState(() => error = 'Modifica la descripción o la posición.');
+        final cambiaElDibujo = pictograma != existing.pictogramId;
+        if (text == existing.description &&
+            index == existing.index &&
+            !cambiaElDibujo) {
+          setState(
+            () => error = 'Modifica la descripción, la posición o el dibujo.',
+          );
           return;
         }
         created = await repo.updateTaskStep(
@@ -346,6 +383,8 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
           existing.id,
           description: text == existing.description ? null : text,
           index: index == existing.index ? null : index,
+          pictogramId: cambiaElDibujo ? pictograma : null,
+          clearPictogram: cambiaElDibujo && pictograma == null,
         );
       }
       if (!mounted) return;
@@ -369,6 +408,41 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  Future<void> elegirPictograma() async {
+    final elegido = await openPage<int>(
+      context,
+      PictogramPickerScreen(initialSearch: description.text),
+    );
+    if (elegido != null && mounted) setState(() => pictograma = elegido);
+  }
+
+  /// Dibujo del paso: se ve el que hay y se cambia o se quita desde aquí.
+  /// El dibujo es el botón, igual que en el editor de tareas.
+  Widget _pictograma() => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      PictogramField(
+        pictogramId: pictograma,
+        icon: Icons.image_outlined,
+        enabled: !busy,
+        size: 78,
+        onPick: elegirPictograma,
+        onClear: () => setState(() => pictograma = null),
+      ),
+      const SizedBox(width: 16),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            pictograma == null
+                ? 'Puedes ponerle un dibujo de ARASAAC a este paso.'
+                : 'Este paso lleva un dibujo de ARASAAC.',
+          ),
+        ),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) => PopScope<TaskStep>(
@@ -410,6 +484,8 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
                 ),
               ),
             ],
+            const SizedBox(height: 16),
+            _pictograma(),
             if (error != null) Notice(error!, error: true),
             FormActions(
               busy: busy,

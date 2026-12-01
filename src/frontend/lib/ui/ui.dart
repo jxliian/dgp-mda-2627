@@ -14,6 +14,7 @@ export 'widgets/brand.dart';
 export 'widgets/brand_logo.dart';
 export 'widgets/confetti.dart';
 export 'widgets/content_picture.dart';
+export 'widgets/pictogram_field.dart';
 export 'widgets/enrollment_transfer.dart';
 export 'widgets/form_actions.dart';
 export 'widgets/icon_action.dart';

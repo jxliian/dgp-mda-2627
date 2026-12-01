@@ -101,10 +101,16 @@ abstract class AutovidaRepository {
     int stepId, {
     String? description,
     int? index,
+    int? pictogramId,
+    bool clearPictogram = false,
   });
   Future<void> deleteTaskStep(AgendaTask task, int stepId);
   Future<List<TaskStep>> reorderTaskSteps(AgendaTask task, List<int> stepIds);
-  Future<TaskStep> createTaskStep(AgendaTask task, String description);
+  Future<TaskStep> createTaskStep(
+    AgendaTask task,
+    String description, {
+    int? pictogramId,
+  });
   Future<void> setAlternative(int taskId, int? alternativeId);
   Future<AgendaTask> progress(
     String student,
@@ -948,7 +954,11 @@ class LiveRepository implements AutovidaRepository {
   }
 
   @override
-  Future<TaskStep> createTaskStep(AgendaTask task, String description) async {
+  Future<TaskStep> createTaskStep(
+    AgendaTask task,
+    String description, {
+    int? pictogramId,
+  }) async {
     final text = description.trim();
     if (text.isEmpty || task.id <= 0) {
       throw const ApiException(
@@ -973,7 +983,7 @@ class LiveRepository implements AutovidaRepository {
     final data = await api.request(
       'POST',
       _stepPath(task),
-      body: {'step_description': text},
+      body: {'step_description': text, 'step_pictogram_id': ?pictogramId},
     );
     if (data['step_id'] is! int ||
         (data['step_id'] as int) <= 0 ||
@@ -998,6 +1008,8 @@ class LiveRepository implements AutovidaRepository {
     int stepId, {
     String? description,
     int? index,
+    int? pictogramId,
+    bool clearPictogram = false,
   }) async {
     if (!mayEditTaskStep(task)) {
       throw const ApiException(
@@ -1006,8 +1018,9 @@ class LiveRepository implements AutovidaRepository {
       );
     }
     final text = description?.trim();
+    final tocaElPictograma = pictogramId != null || clearPictogram;
     if (stepId <= 0 ||
-        (text == null && index == null) ||
+        (text == null && index == null && !tocaElPictograma) ||
         text != null && text.isEmpty ||
         index != null && index < 0) {
       throw const ApiException(
@@ -1026,7 +1039,13 @@ class LiveRepository implements AutovidaRepository {
     final data = await api.request(
       'PUT',
       '${_stepPath(task)}/$stepId',
-      body: {'step_description': ?text, 'step_index': ?index},
+      // Omitir el pictograma conserva el que haya; solo `null` lo quita, así
+      // que la limpieza se manda explícita.
+      body: {
+        'step_description': ?text,
+        'step_index': ?index,
+        if (tocaElPictograma) 'step_pictogram_id': pictogramId,
+      },
     );
     if (data['step_id'] != stepId ||
         data['generic_task_id_fk'] != task.id ||

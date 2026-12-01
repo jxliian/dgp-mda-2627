@@ -17,12 +17,12 @@ void main() {
     final state = AppState(repository: DemoRepository());
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
-    expect(find.text('¿Qué tipo de usuario eres?'), findsOneWidget);
-    expect(find.text('Soy alumno'), findsOneWidget);
-    expect(find.text('Trabajo en el centro'), findsOneWidget);
+    expect(find.text('AUTOVIDA'), findsOneWidget);
+    expect(find.text('Alumno'), findsOneWidget);
+    expect(find.text('Personal o Familia'), findsOneWidget);
 
     // Personal, familias y dirección comparten pantalla de credenciales.
-    await tester.tap(find.text('Trabajo en el centro'));
+    await tester.tap(find.text('Personal o Familia'));
     await tester.pumpAndSettle();
     expect(find.text(UserRole.staff.label), findsOneWidget);
     expect(find.text(UserRole.parent.label), findsOneWidget);
@@ -48,7 +48,7 @@ void main() {
     final state = AppState(repository: DemoRepository());
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Trabajo en el centro'));
+    await tester.tap(find.text('Personal o Familia'));
     await tester.pumpAndSettle();
     // Un único acceso: dirección es un perfil más de la misma pantalla.
     await tester.tap(find.text(UserRole.admin.label));
@@ -74,7 +74,7 @@ void main() {
       final state = AppState(repository: ServidorConDibujos());
       await tester.pumpWidget(AutovidaApp(state: state));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Soy alumno'));
+      await tester.tap(find.text('Alumno'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Aula de la autonomía'));
       await tester.pumpAndSettle();

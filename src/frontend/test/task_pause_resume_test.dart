@@ -137,6 +137,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        // El ajuste vive en el grupo de Apoyos, que tiene pantalla propia.
+        await tester.tap(find.text('Apoyos'));
+        await tester.pumpAndSettle();
         final toggle = find.widgetWithText(SwitchListTile, 'Tiempo en números');
         await tester.ensureVisible(toggle);
         expect(tester.widget<SwitchListTile>(toggle).value, !enabled);
@@ -148,6 +151,10 @@ void main() {
         expect(server.timerEnabled, enabled);
         expect(state.access.flag('timebar'), enabled);
         expect(server.requests.where((r) => r.method == 'PUT'), hasLength(1));
+        // Se vuelve al menú antes de salir de los ajustes.
+        await tester.tap(find.text('Volver'));
+        await tester.pumpAndSettle();
+        expect(find.text('Accesibilidad'), findsWidgets);
         await _show(tester, state, _task());
         // El aro está siempre, porque toda tarea tiene duración; lo que
         // enciende el ajuste es el tiempo escrito dentro de él.

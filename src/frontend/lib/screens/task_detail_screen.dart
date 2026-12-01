@@ -495,6 +495,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         conPictograma: conPictograma,
         escuchar: puedeEscuchar ? _textoParaEscuchar : null,
         reloj: relojVisible ? _reloj() : null,
+        pictograma:
+            (muestraElPaso ? pasoActual?.pictogramId : null) ??
+            task.pictogramId,
       ),
     );
   }
@@ -666,6 +669,7 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
     this.escuchar,
     this.contador,
     this.reloj,
+    this.pictograma,
   });
 
   final String titulo;
@@ -681,6 +685,10 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
   /// Cuenta atrás de la tarea, en la esquina de la tarjeta: el tiempo que
   /// queda se lee a la vez que lo que hay que hacer.
   final Widget? reloj;
+
+  /// Pictograma de ARASAAC del paso que se está viendo o, si no tiene, el de
+  /// la tarea entera.
+  final int? pictograma;
 
   @override
   Widget build(BuildContext context) {
@@ -702,6 +710,7 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
                   if (conPictograma)
                     ContentPicture(
                       bytes: imagen,
+                      pictogramId: pictograma,
                       icon: icono,
                       size: apretado ? 96 : 150,
                     ),

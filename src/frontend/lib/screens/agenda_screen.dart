@@ -360,11 +360,29 @@ class _AgendaScreenState extends State<AgendaScreen> {
     },
   );
 
+  /// Cuántas tareas se enseñan a la vez.
+  ///
+  /// «Todas» no puede significar más de las que caben: una ficha con la letra
+  /// enorme ocupa el doble, y una agenda que hay que desplazar es justo lo que
+  /// no queremos para quien más necesita la letra grande. Así que, sin número
+  /// configurado, el límite lo pone el alto de la pantalla.
   int _tareasPorPagina(int total) {
     final configuradas = ajustes.number('ntasks_visible');
     if (configuradas > 0) return configuradas;
-    return total == 0 ? 1 : total;
+    if (total == 0) return 1;
+    final escala = Pantalla.escalaDeTexto(context);
+    final pantalla = MediaQuery.sizeOf(context);
+    final libre = pantalla.height - _altoFueraDeLaLista * escala;
+    // En vertical la ficha es más estrecha, el texto se parte en más líneas y
+    // crece a lo alto: caben menos de las que cabrían en apaisado.
+    final ficha = (pantalla.height > pantalla.width ? 243.0 : 190.0) * escala;
+    return (libre / ficha).floor().clamp(1, total);
   }
+
+  /// Lo que no es lista y también ocupa: la cabecera de la pantalla, sus
+  /// márgenes, la fila de filtros y la de las flechas con el número de
+  /// página. Medido sobre la tablet del centro.
+  static const _altoFueraDeLaLista = 380.0;
 
   Widget _ficha(
     AgendaTask tarea,
@@ -391,6 +409,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
       leading: ajustes.flag('pictograms')
           ? ContentPicture(
               bytes: tarea.image,
+              pictogramId: tarea.pictogramId,
               icon: taskIcon(tarea.title),
               size: 120,
             )

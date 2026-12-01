@@ -12,6 +12,7 @@ import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
+import 'pictogram_picker_screen.dart';
 
 /// Alta y edición de una tarea.
 ///
@@ -45,9 +46,15 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   final duracion = TextEditingController();
   final pasos = [TextEditingController()];
   final retirados = <TextEditingController>[];
+
+  /// Pictograma de cada paso, en el mismo orden que `pasos`.
+  final pictogramasDePaso = <int?>[null];
   late DateTime fecha;
   TimeOfDay? hora;
   bool guardando = false;
+
+  /// Pictograma de ARASAAC de la tarea. Se guarda solo el número.
+  int? pictograma;
   String? error;
   AgendaTask? tareaCreada;
   int pasosGuardados = 0;
@@ -90,6 +97,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     duracion.text = '${tarea?.duration ?? 15}';
     fecha = tarea?.date ?? widget.date;
     hora = _leerHora(tarea?.startHour);
+    pictograma = tarea?.pictogramId;
   }
 
   @override
@@ -202,15 +210,18 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
           duration: minutos,
           startHour: horaComoTexto,
           alternativeId: widget.task?.alternativeId,
+          pictogramId: pictograma,
         ),
         previous: widget.task,
         classroom: widget.classroom,
       );
       if (esNueva && permitePasos) {
-        final textos = pasos
-            .map((p) => p.text.trim())
-            .where((p) => p.isNotEmpty)
-            .toList();
+        final conTexto = [
+          for (var i = 0; i < pasos.length; i++)
+            if (pasos[i].text.trim().isNotEmpty)
+              (pasos[i].text.trim(), pictogramasDePaso[i]),
+        ];
+        final textos = [for (final paso in conTexto) paso.$1];
         if (revisarPasos) {
           // Antes de repetir una escritura, se confirma qué llegó al servidor.
           final actual = await state.repository.taskWithSteps(
@@ -233,7 +244,8 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         while (pasosGuardados < textos.length) {
           await state.repository.createTaskStep(
             tareaCreada!,
-            textos[pasosGuardados],
+            conTexto[pasosGuardados].$1,
+            pictogramId: conTexto[pasosGuardados].$2,
           );
           pasosGuardados++;
         }
@@ -344,6 +356,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     FocusScope.of(context).unfocus();
     setState(() {
       pasos.add(TextEditingController());
+      pictogramasDePaso.add(null);
       pasoActual = pasos.length - 1;
       error = null;
     });
@@ -354,7 +367,11 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     FocusScope.of(context).unfocus();
     setState(() {
       retirados.add(pasos.removeAt(pasoActual));
-      if (pasos.isEmpty) pasos.add(TextEditingController());
+      pictogramasDePaso.removeAt(pasoActual);
+      if (pasos.isEmpty) {
+        pasos.add(TextEditingController());
+        pictogramasDePaso.add(null);
+      }
       pasoActual = pasoActual.clamp(0, pasos.length - 1);
       error = null;
     });
@@ -550,13 +567,37 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     ],
   );
 
+  /// Abre el catálogo de ARASAAC partiendo del título ya escrito: casi
+  /// siempre es la palabra que se quiere dibujar.
+  Future<void> elegirPictograma() async {
+    final elegido = await openPage<int>(
+      context,
+      PictogramPickerScreen(initialSearch: titulo.text),
+    );
+    if (elegido != null && mounted) setState(() => pictograma = elegido);
+  }
+
+  /// El dibujo de un paso de la creación, con su buscador de ARASAAC.
+  Future<void> elegirPictogramaDePaso(int indice) async {
+    final elegido = await openPage<int>(
+      context,
+      PictogramPickerScreen(initialSearch: pasos[indice].text),
+    );
+    if (elegido != null && mounted) {
+      setState(() => pictogramasDePaso[indice] = elegido);
+    }
+  }
+
   Widget _campoTitulo() => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ContentPicture(
-        bytes: widget.task?.image,
+      PictogramField(
+        pictogramId: pictograma,
         icon: taskIcon(titulo.text),
-        size: 78,
+        enabled: !bloqueado,
+        size: 72,
+        onPick: elegirPictograma,
+        onClear: () => setState(() => pictograma = null),
       ),
       const SizedBox(width: 20),
       Expanded(
@@ -612,21 +653,38 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         ],
       ),
       const SizedBox(height: 16),
-      TextFormField(
-        key: ObjectKey(pasos[pasoActual]),
-        controller: pasos[pasoActual],
-        enabled: !bloqueado,
-        minLines: 2,
-        maxLines: 3,
-        validator: (value) => pasos.length == 1 && (value ?? '').trim().isEmpty
-            ? null
-            : stepDescriptionError(value),
-        decoration: InputDecoration(
-          labelText: 'Descripción del paso ${pasoActual + 1}',
-          hintText: pasos.length == 1
-              ? 'Opcional: puedes dejarlo vacío.'
-              : null,
-        ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PictogramField(
+            pictogramId: pictogramasDePaso[pasoActual],
+            icon: Icons.image_outlined,
+            enabled: !bloqueado,
+            size: 72,
+            onPick: () => elegirPictogramaDePaso(pasoActual),
+            onClear: () => setState(() => pictogramasDePaso[pasoActual] = null),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: TextFormField(
+              key: ObjectKey(pasos[pasoActual]),
+              controller: pasos[pasoActual],
+              enabled: !bloqueado,
+              minLines: 2,
+              maxLines: 3,
+              validator: (value) =>
+                  pasos.length == 1 && (value ?? '').trim().isEmpty
+                  ? null
+                  : stepDescriptionError(value),
+              decoration: InputDecoration(
+                labelText: 'Descripción del paso ${pasoActual + 1}',
+                hintText: pasos.length == 1
+                    ? 'Opcional: puedes dejarlo vacío.'
+                    : null,
+              ),
+            ),
+          ),
+        ],
       ),
       const SizedBox(height: 12),
       Wrap(
