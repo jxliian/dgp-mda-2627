@@ -391,7 +391,17 @@ void main() {
         expect(find.text('Alto contraste'), findsNothing);
         await tester.tap(find.text('Accesibilidad'));
         await tester.pumpAndSettle();
+        // La accesibilidad se reparte en tres grupos, cada uno su pantalla.
+        expect(find.text('Personalización'), findsOneWidget);
+        expect(find.text('Apoyos'), findsOneWidget);
+        expect(find.text('Tamaño de letra'), findsNothing);
+        await tester.tap(find.text('Personalización'));
+        await tester.pumpAndSettle();
         expect(find.text('Tamaño de letra'), findsOneWidget);
+        await tester.tap(find.text('Volver'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Apoyos'));
+        await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('Alto contraste'));
         await tester.tap(find.text('Alto contraste'));
         await tester.pumpAndSettle();

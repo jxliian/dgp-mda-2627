@@ -3,6 +3,22 @@ import '../models/domain.dart';
 import '../ui/ui.dart';
 import 'color_settings_screen.dart';
 
+/// Los tres grupos de ajustes, que son también tres pantallas.
+enum AccessSection {
+  /// Tamaño de letra, tareas a la vez, días visibles y colores.
+  personalizacion('Personalización', 'Letra, tareas, días y colores'),
+
+  /// Apoyos visuales, alto contraste, botones para escuchar y tiempo.
+  apoyos('Apoyos', 'Dibujos, contraste, voz y tiempo'),
+
+  /// Lo que el alumno puede hacer por su cuenta.
+  acciones('Acciones', 'Qué puede cambiar y crear');
+
+  const AccessSection(this.rotulo, this.descripcion);
+  final String rotulo;
+  final String descripcion;
+}
+
 /// Permisos y apoyos de un alumno: qué puede hacer y cómo ve su agenda.
 ///
 /// Los colores no están aquí: tienen pantalla propia, porque elegir color es
@@ -17,12 +33,17 @@ class AccessEditor extends StatefulWidget {
     this.permissions = false,
     this.enabled = true,
     this.onChange,
+    this.section,
   });
 
   final AccessSettings settings;
   final bool permissions;
   final bool enabled;
   final VoidCallback? onChange;
+
+  /// Grupo que se edita. Sin indicar nada salen los tres seguidos, que es como
+  /// se usa cuando no hay sitio para repartirlos en pantallas.
+  final AccessSection? section;
 
   @override
   State<AccessEditor> createState() => _AccessEditorState();
@@ -57,7 +78,10 @@ class _AccessEditorState extends State<AccessEditor> {
   };
   static const _permisos = {
     'prof_mod': ('Personalización avanzada', Icons.tune),
-    'profile_mod': ('Puede cambiar sus ajustes', Icons.manage_accounts_outlined),
+    'profile_mod': (
+      'Puede cambiar sus ajustes',
+      Icons.manage_accounts_outlined,
+    ),
     'task_mod': ('Puede crear y borrar tareas', Icons.add_task),
     'img_pwd': ('Acceso con contraseña de imágenes', Icons.key_outlined),
   };
@@ -76,12 +100,22 @@ class _AccessEditorState extends State<AccessEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _bloque(context, 'Cómo ve su agenda', _comoSeVe(context), primero: true),
-    ],
-  );
+  Widget build(BuildContext context) => switch (widget.section) {
+    AccessSection.personalizacion => _comoSeVe(context),
+    AccessSection.apoyos => _interruptores(_apoyos),
+    AccessSection.acciones => _interruptores(_permisos),
+    null => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _bloque(
+          context,
+          'Cómo ve su agenda',
+          _comoSeVe(context),
+          primero: true,
+        ),
+      ],
+    ),
+  };
 
   Widget _comoSeVe(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,9 +168,11 @@ class _AccessEditorState extends State<AccessEditor> {
       ),
       SizedBox(height: Pantalla.letraGrande(context) ? 6 : 12),
       _botonDeColores(),
-      _bloque(context, 'Apoyos', _interruptores(_apoyos)),
-      if (widget.permissions)
-        _bloque(context, 'Qué puede hacer', _interruptores(_permisos)),
+      if (widget.section == null) ...[
+        _bloque(context, 'Apoyos', _interruptores(_apoyos)),
+        if (widget.permissions)
+          _bloque(context, 'Qué puede hacer', _interruptores(_permisos)),
+      ],
     ],
   );
 
@@ -151,57 +187,56 @@ class _AccessEditorState extends State<AccessEditor> {
   }) {
     final apretado = Pantalla.letraGrande(context);
     return Padding(
-        padding: EdgeInsets.only(
-          top: primero ? 0 : (apretado ? 8 : 18),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // El rótulo organiza, no se lee en voz alta cada vez: crece menos
-            // que los ajustes que ordena.
-            MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Semantics(
-                header: true,
-                child: Text(
-                  rotulo.toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.1,
-                    color: Paleta.tintaSuave,
-                  ),
+      padding: EdgeInsets.only(top: primero ? 0 : (apretado ? 8 : 18)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // El rótulo organiza, no se lee en voz alta cada vez: crece menos
+          // que los ajustes que ordena.
+          MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: Semantics(
+              header: true,
+              child: Text(
+                rotulo.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.1,
+                  color: Paleta.tintaSuave,
                 ),
               ),
             ),
-            SizedBox(height: apretado ? 4 : 6),
-            contenido,
-          ],
-        ),
-      );
+          ),
+          SizedBox(height: apretado ? 4 : 6),
+          contenido,
+        ],
+      ),
+    );
   }
 
   /// En una tablet los interruptores van a dos columnas: en una sola fila por
   /// interruptor sobraba la mitad del ancho y la pantalla no cabía.
-  Widget _interruptores(Map<String, (String, IconData)> cuales) => LayoutBuilder(
-    builder: (context, restricciones) {
-      final enDos = restricciones.maxWidth >= Pantalla.media;
-      final ancho = enDos
-          ? (restricciones.maxWidth - 24) / 2
-          : restricciones.maxWidth;
-      return Wrap(
-        spacing: 24,
-        runSpacing: 0,
-        children: [
-          for (final entrada in cuales.entries)
-            SizedBox(
-              width: ancho,
-              child: _interruptor(entrada.key, entrada.value),
-            ),
-        ],
+  Widget _interruptores(Map<String, (String, IconData)> cuales) =>
+      LayoutBuilder(
+        builder: (context, restricciones) {
+          final enDos = restricciones.maxWidth >= Pantalla.media;
+          final ancho = enDos
+              ? (restricciones.maxWidth - 24) / 2
+              : restricciones.maxWidth;
+          return Wrap(
+            spacing: 24,
+            runSpacing: 0,
+            children: [
+              for (final entrada in cuales.entries)
+                SizedBox(
+                  width: ancho,
+                  child: _interruptor(entrada.key, entrada.value),
+                ),
+            ],
+          );
+        },
       );
-    },
-  );
 
   /// Un ajuste numérico, elegido entre opciones con nombre.
   /// Un ajuste elegido entre opciones, cada una con su dibujo.
@@ -216,7 +251,9 @@ class _AccessEditorState extends State<AccessEditor> {
       label: etiqueta,
       vertical: true,
       enabled: widget.enabled,
-      value: opciones.any((o) => o.value == actual) ? actual : opciones[0].value,
+      value: opciones.any((o) => o.value == actual)
+          ? actual
+          : opciones[0].value,
       onChanged: (valor) => setState(() => _guardar(clave, valor)),
       options: [
         for (final opcion in opciones)
@@ -243,16 +280,16 @@ class _AccessEditorState extends State<AccessEditor> {
   Widget _interruptor(String clave, (String, IconData) definicion) {
     final (etiqueta, icono) = definicion;
     return SwitchListTile.adaptive(
-    contentPadding: EdgeInsets.zero,
-    secondary: Icon(icono, size: 26),
-    // El icono ayuda a reconocer el ajuste sin leerlo; sin densidad propia la
-    // fila crece y desborda cuando el nombre ocupa dos lineas.
-    visualDensity: VisualDensity.compact,
-    title: Text(etiqueta),
-    value: widget.settings.flag(clave),
-    onChanged: widget.enabled
-        ? (valor) => setState(() => _guardar(clave, valor))
-        : null,
+      contentPadding: EdgeInsets.zero,
+      secondary: Icon(icono, size: 26),
+      // El icono ayuda a reconocer el ajuste sin leerlo; sin densidad propia la
+      // fila crece y desborda cuando el nombre ocupa dos lineas.
+      visualDensity: VisualDensity.compact,
+      title: Text(etiqueta),
+      value: widget.settings.flag(clave),
+      onChanged: widget.enabled
+          ? (valor) => setState(() => _guardar(clave, valor))
+          : null,
     );
   }
 }

@@ -35,7 +35,9 @@ AJUSTES_DE_ALUMNO = {
     'stud_access_main_col': '#fbf9f5',
     'stud_access_sec_col': '#1b4332',
     'stud_access_ntasks_visible': 2,
-    'stud_access_pictograms': False,
+    # Los apoyos visuales entran puestos en los datos de prueba: sin ellos los
+    # pictogramas de ARASAAC no se ven y la demostración parece rota.
+    'stud_access_pictograms': True,
     'stud_access_contrast': False,
     'stud_access_fontsize': 20,
     'stud_access_filters': False,
@@ -63,9 +65,11 @@ PERSONAL_POR_AULA = [('Aula de la autonomía', 'lucia'), ('Taller de reprografí
 ALUMNOS_POR_AULA = [('Aula de la autonomía', 'pablo'), ('Aula de la autonomía', 'ana')]
 FAMILIAS = [('familia', 'pablo'), ('familia', 'ana')]
 
+# El último número es el pictograma de ARASAAC de la tarea, para que la
+# demostración enseñe los apoyos visuales desde el primer momento.
 TAREAS_DE_AULA = [
-    ('Aula de la autonomía', 'Preparar la mochila', time(9, 0), 15),
-    ('Aula de la autonomía', 'Regar las plantas', time(10, 30), 20),
+    ('Aula de la autonomía', 'Preparar la mochila', time(9, 0), 15, 2475),
+    ('Aula de la autonomía', 'Regar las plantas', time(10, 30), 20, 2816),
 ]
 
 
@@ -113,8 +117,10 @@ def crear_aulas(db) -> None:
 
 
 def crear_tareas(db) -> None:
-    for aula, titulo, hora, duracion in TAREAS_DE_AULA:
-        clases_db.assign_task(db, aula, 'lucia', titulo, date.today(), hora, duracion, None)
+    for aula, titulo, hora, duracion, pictograma in TAREAS_DE_AULA:
+        clases_db.assign_task(
+            db, aula, 'lucia', titulo, date.today(), hora, duracion, None, pictograma
+        )
         print(f'  tarea de aula «{titulo}»')
 
 

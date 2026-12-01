@@ -388,47 +388,27 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
   }
 
   /// Dibujo del paso: se ve el que hay y se cambia o se quita desde aquí.
+  /// El dibujo es el botón, igual que en el editor de tareas.
   Widget _pictograma() => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ContentPicture(
+      PictogramField(
         pictogramId: pictograma,
         icon: Icons.image_outlined,
+        enabled: !busy,
         size: 78,
+        onPick: elegirPictograma,
+        onClear: () => setState(() => pictograma = null),
       ),
       const SizedBox(width: 16),
       Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              pictograma == null
-                  ? 'Este paso no tiene dibujo.'
-                  : 'Dibujo de ARASAAC elegido.',
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: busy ? null : elegirPictograma,
-                  icon: const Icon(Icons.image_search_outlined),
-                  label: Text(
-                    pictograma == null
-                        ? 'Buscar un dibujo'
-                        : 'Cambiar el dibujo',
-                  ),
-                ),
-                if (pictograma != null)
-                  OutlinedButton.icon(
-                    onPressed: busy
-                        ? null
-                        : () => setState(() => pictograma = null),
-                    icon: const Icon(Icons.hide_image_outlined),
-                    label: const Text('Quitar el dibujo'),
-                  ),
-              ],
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            pictograma == null
+                ? 'Puedes ponerle un dibujo de ARASAAC a este paso.'
+                : 'Este paso lleva un dibujo de ARASAAC.',
+          ),
         ),
       ),
     ],

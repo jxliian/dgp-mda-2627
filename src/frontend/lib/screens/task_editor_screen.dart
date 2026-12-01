@@ -562,42 +562,13 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   Widget _campoTitulo() => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ContentPicture(
-            bytes: widget.task?.image,
-            pictogramId: pictograma,
-            icon: taskIcon(titulo.text),
-            size: 78,
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: 78,
-            child: TextButton(
-              onPressed: bloqueado ? null : elegirPictograma,
-              child: Text(
-                pictograma == null ? 'Pictograma' : 'Cambiar',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 14),
-              ),
-            ),
-          ),
-          if (pictograma != null)
-            SizedBox(
-              width: 78,
-              child: TextButton(
-                onPressed: bloqueado
-                    ? null
-                    : () => setState(() => pictograma = null),
-                child: const Text(
-                  'Quitar',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14),
-                ),
-              ),
-            ),
-        ],
+      PictogramField(
+        pictogramId: pictograma,
+        icon: taskIcon(titulo.text),
+        enabled: !bloqueado,
+        size: 72,
+        onPick: elegirPictograma,
+        onClear: () => setState(() => pictograma = null),
       ),
       const SizedBox(width: 20),
       Expanded(

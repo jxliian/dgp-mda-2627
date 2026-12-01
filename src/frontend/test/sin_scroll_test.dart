@@ -163,6 +163,8 @@ void main() {
         await x.tap(find.byTooltip('Ajustes')); await x.pumpAndSettle();
         await x.tap(find.text('Accesibilidad'));
         await x.pumpAndSettle();
+        // Los colores viven en Personalización, uno de los tres grupos.
+        await x.tap(find.text('Personalización')); await x.pumpAndSettle();
         await x.tap(find.text('Colores')); await x.pumpAndSettle();
       }));
       testWidgets('anadir tarea', (t) => medir(t, 'Añadir mi tarea',

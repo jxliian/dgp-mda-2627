@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../models/domain.dart';
 import '../models/validation.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'access_editor.dart';
+import 'access_section_screen.dart';
 
-/// Permisos y apoyos de un alumno, en su propia pantalla.
+/// Accesibilidad de un alumno: un menú con sus tres grupos.
 ///
 /// Estaban incrustados en mitad del formulario de datos personales, de modo
 /// que para cambiar el tamaño de letra había que bajar entre el nombre de
-/// usuario y la contraseña. Son dos cosas distintas y se editan por separado:
-/// esta pantalla guarda lo suyo con su propio botón y no arrastra cambios de
-/// la otra.
+/// usuario y la contraseña. Son dos cosas distintas y se editan por separado.
+///
+/// Los doce ajustes caben en una pantalla, pero puestos en fila se leen como
+/// un amasijo: por eso se reparten en Personalización, Apoyos y Acciones,
+/// cada uno con su pantalla. Los ajustes son los mismos y se guardan juntos,
+/// así que el botón de guardar está aquí y en cada una de las tres.
 ///
 /// Vale para las dos situaciones: administración editando a un alumno y el
 /// propio alumno en sus ajustes. Solo cambia quién puede tocar los permisos.
@@ -83,9 +86,33 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
         : studentNumericPasswordError(value);
   }
 
+  /// Abre uno de los tres grupos. Los ajustes son el mismo objeto, así que lo
+  /// que se cambia ahí dentro se ve al volver.
+  Future<void> abrir(AccessSection seccion) async {
+    await openPage<void>(
+      context,
+      AccessSectionScreen(
+        user: widget.user,
+        section: seccion,
+        settings: ajustes,
+        permissions: widget.permissions,
+        enabled: widget.enabled && !guardando,
+        form: form,
+        nuevaContrasena: nuevaContrasena,
+        repetirContrasena: repetirContrasena,
+        cambioModoImagenes: () => _cambioModoImagenes,
+        validarContrasena: _validarNuevaContrasena,
+        onSave: guardar,
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> guardar() async {
     if (guardando || !widget.enabled) return;
-    if (!form.currentState!.validate()) return;
+    // El formulario de la contraseña vive en la pantalla de Acciones: cuando
+    // se guarda desde el menú no hay nada que validar.
+    if (!(form.currentState?.validate() ?? true)) return;
     final state = AppScope.of(context);
     final cambios = _cambios;
     if (cambios.isEmpty) {
@@ -123,61 +150,64 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   Widget build(BuildContext context) => PageShell(
     title: 'Accesibilidad',
     subtitle: widget.user.displayName,
-    child: Form(
-      key: form,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!widget.enabled) const Notice(_protegidos),
-          AccessEditor(
-            settings: ajustes,
-            permissions: widget.permissions,
-            enabled: widget.enabled && !guardando,
-            onChange: () => setState(() {}),
-          ),
-          if (widget.permissions && _cambioModoImagenes) ...[
-            const SizedBox(height: 16),
-            Notice(
-              ajustes.flag('img_pwd')
-                  ? 'Al activar el acceso con imágenes, define una secuencia nueva de cuatro imágenes.'
-                  : 'Al desactivar el acceso con imágenes, define una contraseña nueva de cuatro dígitos.',
-            ),
-            TextFormField(
-              controller: nuevaContrasena,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              obscureText: true,
-              validator: _validarNuevaContrasena,
-              decoration: InputDecoration(
-                labelText: 'Nueva contraseña del alumno',
-                helperText: ajustes.flag('img_pwd')
-                    ? 'Usa cuatro imágenes; puedes repetirlas.'
-                    : 'Usa exactamente cuatro dígitos. Puedes repetirlos.',
-              ),
-            ),
-            TextFormField(
-              controller: repetirContrasena,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              obscureText: true,
-              validator: (value) => value == nuevaContrasena.text
-                  ? null
-                  : 'Las contraseñas no coinciden.',
-              decoration: const InputDecoration(
-                labelText: 'Repetir nueva contraseña',
-              ),
-            ),
-          ],
-          if (error != null) Notice(error!, error: true),
-          FormActions(
-            busy: guardando || !widget.enabled,
-            onSave: guardar,
-            label: 'Guardar',
-            topPadding: 18,
-          ),
-        ],
-      ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!widget.enabled) const Notice(_protegidos),
+        LayoutBuilder(
+          builder: (context, restricciones) {
+            final enFila =
+                restricciones.maxWidth >= Pantalla.media &&
+                !Pantalla.letraGrande(context);
+            final fichas = [
+              for (final seccion in AccessSection.values)
+                if (seccion != AccessSection.acciones || widget.permissions)
+                  _ficha(seccion, vertical: enFila),
+            ];
+            if (!enFila) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final ficha in fichas) ...[
+                    ficha,
+                    const SizedBox(height: 14),
+                  ],
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < fichas.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 18),
+                  Expanded(child: fichas[i]),
+                ],
+              ],
+            );
+          },
+        ),
+        if (error != null) Notice(error!, error: true),
+        FormActions(
+          busy: guardando || !widget.enabled,
+          onSave: guardar,
+          label: 'Guardar',
+          topPadding: 18,
+        ),
+      ],
     ),
+  );
+
+  Widget _ficha(AccessSection seccion, {required bool vertical}) => ActionTile(
+    title: seccion.rotulo,
+    subtitle: seccion.descripcion,
+    icon: switch (seccion) {
+      AccessSection.personalizacion => Icons.tune,
+      AccessSection.apoyos => Icons.volunteer_activism_outlined,
+      AccessSection.acciones => Icons.manage_accounts_outlined,
+    },
+    vertical: vertical,
+    edge: Paleta.bosque,
+    onTap: guardando ? null : () => abrir(seccion),
   );
 
   static const _protegidos =
