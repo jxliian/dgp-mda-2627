@@ -206,18 +206,16 @@ void main() {
           .map((c) => c.pictogramId)
           .whereType<int>()
           .toSet();
-      // El de «hoy» y los de los días de la semana que se estén viendo.
-      expect(dibujos, contains(Pictograms.delInterfaz('hoy')));
+      // Todos los días llevan el suyo, también el de hoy: la serie no se
+      // rompe en el día que más se mira.
       expect(dibujos.length, greaterThan(1));
       for (final id in dibujos) {
         expect(
           id,
-          anyOf([
-            Pictograms.delInterfaz('hoy'),
-            for (var dia = 1; dia <= 7; dia++) Pictograms.delDia(dia),
-          ]),
+          anyOf([for (var dia = 1; dia <= 7; dia++) Pictograms.delDia(dia)]),
         );
       }
+      expect(dibujos, isNot(contains(Pictograms.delInterfaz('hoy'))));
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

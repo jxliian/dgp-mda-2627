@@ -20,10 +20,16 @@ class ActionTile extends StatelessWidget {
     this.edge = Paleta.bosque,
     this.showEdge = true,
     this.height,
+    this.titleOnOneLine = false,
   });
 
   final String title;
   final IconData icon;
+
+  /// Encoge el rótulo hasta que quepa en una línea en lugar de partirlo a
+  /// mitad de palabra. Para fichas estrechas con nombres largos, como los
+  /// días de la semana.
+  final bool titleOnOneLine;
   final VoidCallback? onTap;
   final String? subtitle;
 
@@ -147,16 +153,33 @@ class ActionTile extends StatelessWidget {
             ? CrossAxisAlignment.center
             : CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            textAlign: alineacionTexto,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w600,
-              letterSpacing: .15,
-              height: 1.25,
+          if (titleOnOneLine)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                title,
+                maxLines: 1,
+                softWrap: false,
+                textAlign: alineacionTexto,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: .15,
+                  height: 1.25,
+                ),
+              ),
+            )
+          else
+            Text(
+              title,
+              textAlign: alineacionTexto,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+                letterSpacing: .15,
+                height: 1.25,
+              ),
             ),
-          ),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
             Text(

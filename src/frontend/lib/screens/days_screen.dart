@@ -28,7 +28,9 @@ class _DaysScreenState extends State<DaysScreen> {
   @override
   void initState() {
     super.initState();
-    lunes = widget.selected.subtract(Duration(days: widget.selected.weekday - 1));
+    lunes = widget.selected.subtract(
+      Duration(days: widget.selected.weekday - 1),
+    );
   }
 
   void cambiarSemana(int dias) =>
@@ -88,21 +90,26 @@ class _DaysScreenState extends State<DaysScreen> {
 
   Widget _ficha(DateTime dia) {
     final esHoy = sameDay(dia, DateTime.now());
-    // Cada día con su pictograma de ARASAAC ---hoy, con el de «hoy»---, que
-    // llega del proveedor compartido y cae al icono si no se puede traer.
-    final pictograma =
-        esHoy ? Pictograms.delInterfaz('hoy') : Pictograms.delDia(dia.weekday);
+    // Todos los días con su tira «L M X J V S D», también el de hoy: hoy ya se
+    // distingue por el borde ámbar, y cambiarle el dibujo rompía la serie justo
+    // en el día que más se mira.
+    final pictograma = Pictograms.delDia(dia.weekday);
+    final apretado = Pantalla.letraGrande(context);
     return ActionTile(
       title: DateFormat('EEEE', 'es').format(dia),
       subtitle: DateFormat('d MMM', 'es').format(dia),
       icon: Icons.today_outlined,
+      // La tira es tres veces más ancha que alta: en una caja cuadrada se
+      // quedaba diminuta y perdida dentro del marco.
       leading: pictograma == null
           ? null
           : ContentPicture(
               pictogramId: pictograma,
               icon: Icons.today_outlined,
-              size: Pantalla.letraGrande(context) ? 64 : 92,
+              size: apretado ? 96 : 124,
+              height: apretado ? 40 : 52,
             ),
+      titleOnOneLine: true,
       vertical: true,
       edge: esHoy ? Paleta.ambar : Paleta.bosque,
       onTap: () => Navigator.pop(context, dia),

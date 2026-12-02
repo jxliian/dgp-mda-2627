@@ -22,6 +22,7 @@ class ContentPicture extends StatelessWidget {
     this.bytes,
     this.pictogramId,
     this.size = 90,
+    this.height,
   });
 
   final IconData icon;
@@ -30,6 +31,10 @@ class ContentPicture extends StatelessWidget {
   /// Número del pictograma de ARASAAC, si la tarea o el paso tiene uno.
   final int? pictogramId;
   final double size;
+
+  /// Alto de la caja cuando el dibujo no es cuadrado. Por defecto, el mismo
+  /// que el ancho.
+  final double? height;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +52,11 @@ class ContentPicture extends StatelessWidget {
           borderRadius: BorderRadius.circular(
             Medidas.radioControl - Medidas.trazo,
           ),
-          child: SizedBox(width: size, height: size, child: _contenido(scheme)),
+          child: SizedBox(
+            width: size,
+            height: height ?? size,
+            child: _contenido(scheme),
+          ),
         ),
       ),
     );
@@ -74,7 +83,11 @@ class ContentPicture extends StatelessWidget {
   /// podido traer. Nunca una imagen rota.
   Widget _respaldo(ColorScheme scheme) => ColoredBox(
     color: scheme.primaryContainer,
-    child: Icon(icon, size: size * .52, color: scheme.onPrimaryContainer),
+    child: Icon(
+      icon,
+      size: (height ?? size) * .52,
+      color: scheme.onPrimaryContainer,
+    ),
   );
 }
 
