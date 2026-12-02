@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'pictogram_icon.dart';
 
 /// Botón de la barra superior.
 ///
@@ -19,9 +20,13 @@ class BarAction extends StatelessWidget {
     this.height = Medidas.alturaBotonMenor,
     this.iconSize = 24,
     this.fontSize = 16,
+    this.concept,
   });
 
   final IconData icon;
+
+  /// Concepto del catálogo de pictogramas; sin él se queda el icono.
+  final String? concept;
   final String label;
   final VoidCallback? onPressed;
   final double height;
@@ -33,7 +38,9 @@ class BarAction extends StatelessWidget {
     context,
     OutlinedButton.icon(
       onPressed: onPressed,
-      icon: Icon(icon, size: iconSize),
+      icon: concept == null
+          ? Icon(icon, size: iconSize)
+          : PictogramIcon(concept: concept!, icon: icon, size: iconSize),
       label: Text(label),
       style: OutlinedButton.styleFrom(
         minimumSize: Size(0, height),

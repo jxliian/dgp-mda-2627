@@ -218,6 +218,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
         if (_puedeElegirDia)
           BarAction(
             icon: Icons.calendar_month_outlined,
+            concept: 'elegir_dia',
             label: 'Elegir día',
             onPressed: elegirDia,
           ),

@@ -86,11 +86,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 : altoPorPantalla;
             final alumnado = _OpcionDeAcceso(
               title: 'Alumno',
-              // Icono provisional. `_OpcionDeAcceso.illustration` es el punto
-              // de sustitución: al integrar ARASAAC, inyectar aquí el widget
-              // del pictograma de acceso de alumnado y conservar el mismo
-              // contenedor adaptable, navegación y semántica del botón.
-              illustration: Icon(Icons.backpack_outlined, size: 220),
+              // El pictograma de ARASAAC llega por aquí, desde el proveedor
+              // compartido; si no se puede traer queda el icono de siempre.
+              illustration: const PictogramIcon(
+                concept: 'alumno',
+                icon: Icons.backpack_outlined,
+                size: 220,
+              ),
               color: Paleta.terracota,
               height: altoTarjeta,
               habilitado: _accesoComprobando == null,
@@ -102,10 +104,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             );
             final acompanantes = _OpcionDeAcceso(
               title: 'Personal o Familia',
-              // Placeholder para el pictograma ARASAAC de personal/familia.
-              // La consulta y caché del futuro proveedor deben quedar fuera de
-              // esta tarjeta; el resultado visual se inyecta por `illustration`.
-              illustration: Icon(Icons.groups_2_outlined, size: 220),
+              illustration: const PictogramIcon(
+                concept: 'personal_familia',
+                icon: Icons.groups_2_outlined,
+                size: 220,
+              ),
               color: Paleta.bosque,
               height: altoTarjeta,
               habilitado: _accesoComprobando == null,

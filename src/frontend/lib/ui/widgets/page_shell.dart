@@ -435,6 +435,7 @@ class _Barra extends StatelessWidget {
     return estrecha
         ? IconAction(
             icon: Icons.arrow_back,
+            concept: 'volver',
             label: 'Volver',
             onPressed: enabled ? () => Navigator.maybePop(context) : null,
             size: alto,
@@ -442,6 +443,7 @@ class _Barra extends StatelessWidget {
           )
         : BarAction(
             icon: Icons.arrow_back,
+            concept: 'volver',
             label: 'Volver',
             onPressed: enabled ? () => Navigator.maybePop(context) : null,
             height: alto,

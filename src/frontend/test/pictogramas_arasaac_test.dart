@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:autovida/app.dart';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/screens/agenda_screen.dart';
 import 'package:autovida/screens/pictogram_picker_screen.dart';
@@ -138,6 +139,89 @@ void main() {
         );
       }
       expect(Pictograms.delInterfaz('loquesea'), isNull);
+    });
+  });
+
+  group('la interfaz también lleva pictogramas', () {
+    Future<AppState> abrirApp(WidgetTester tester, {UserRole? rol}) async {
+      tester.view.physicalSize = const Size(1280, 1024);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = DemoRepository();
+      addTearDown(repo.close);
+      if (rol != null) await repo.login('pablo', '1234', rol);
+      final state = AppState(repository: repo);
+      await tester.pumpWidget(AutovidaApp(state: state));
+      await tester.pumpAndSettle();
+      return state;
+    }
+
+    Set<String> conceptosEnPantalla(WidgetTester tester) => tester
+        .widgetList<PictogramIcon>(find.byType(PictogramIcon))
+        .map((p) => p.concept)
+        .toSet();
+
+    testWidgets('la portada ofrece sus dos entradas con dibujo', (
+      tester,
+    ) async {
+      final state = await abrirApp(tester);
+      expect(find.text('Alumno'), findsOneWidget);
+      expect(find.text('Personal o Familia'), findsOneWidget);
+      expect(
+        conceptosEnPantalla(tester),
+        containsAll(['alumno', 'personal_familia']),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
+    });
+
+    testWidgets('los botones de la barra llevan el suyo', (tester) async {
+      final state = await abrirApp(tester, rol: UserRole.student);
+
+      // En la agenda: elegir día, inicio y salir.
+      expect(
+        conceptosEnPantalla(tester),
+        containsAll(['elegir_dia', 'inicio', 'salir']),
+      );
+
+      // Y al entrar en una pantalla con vuelta, la flecha de volver.
+      await tester.tap(find.text('Elegir día'));
+      await tester.pumpAndSettle();
+      expect(conceptosEnPantalla(tester), contains('volver'));
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
+    });
+
+    testWidgets('cada día de la semana enseña su dibujo', (tester) async {
+      final state = await abrirApp(tester, rol: UserRole.student);
+      await tester.tap(find.text('Elegir día'));
+      await tester.pumpAndSettle();
+
+      final dibujos = tester
+          .widgetList<ContentPicture>(find.byType(ContentPicture))
+          .map((c) => c.pictogramId)
+          .whereType<int>()
+          .toSet();
+      // El de «hoy» y los de los días de la semana que se estén viendo.
+      expect(dibujos, contains(Pictograms.delInterfaz('hoy')));
+      expect(dibujos.length, greaterThan(1));
+      for (final id in dibujos) {
+        expect(
+          id,
+          anyOf([
+            Pictograms.delInterfaz('hoy'),
+            for (var dia = 1; dia <= 7; dia++) Pictograms.delDia(dia),
+          ]),
+        );
+      }
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      state.dispose();
     });
   });
 

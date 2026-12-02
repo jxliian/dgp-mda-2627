@@ -59,11 +59,13 @@ class _SessionActionsState extends State<SessionActions> {
   List<Widget> _iconos(BuildContext context) => [
     IconAction(
       icon: Icons.home_outlined,
+      concept: 'inicio',
       label: 'Inicio',
       onPressed: widget.enabled ? () => goHome(context) : null,
     ),
     IconAction(
       icon: Icons.logout,
+      concept: 'salir',
       label: 'Salir',
       onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
     ),
@@ -72,11 +74,13 @@ class _SessionActionsState extends State<SessionActions> {
   List<Widget> _botones(BuildContext context) => [
     BarAction(
       icon: Icons.home_outlined,
+      concept: 'inicio',
       label: 'Inicio',
       onPressed: widget.enabled ? () => goHome(context) : null,
     ),
     BarAction(
       icon: Icons.logout,
+      concept: 'salir',
       label: saliendo ? 'Saliendo…' : 'Salir',
       onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
     ),

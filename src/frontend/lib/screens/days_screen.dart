@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
 import '../state/app_state.dart';
+import '../services/pictogram_provider.dart';
 import '../ui/ui.dart';
 
 /// Selector de día de la semana, con fichas grandes y nombres completos.
@@ -87,10 +88,21 @@ class _DaysScreenState extends State<DaysScreen> {
 
   Widget _ficha(DateTime dia) {
     final esHoy = sameDay(dia, DateTime.now());
+    // Cada día con su pictograma de ARASAAC ---hoy, con el de «hoy»---, que
+    // llega del proveedor compartido y cae al icono si no se puede traer.
+    final pictograma =
+        esHoy ? Pictograms.delInterfaz('hoy') : Pictograms.delDia(dia.weekday);
     return ActionTile(
       title: DateFormat('EEEE', 'es').format(dia),
       subtitle: DateFormat('d MMM', 'es').format(dia),
       icon: Icons.today_outlined,
+      leading: pictograma == null
+          ? null
+          : ContentPicture(
+              pictogramId: pictograma,
+              icon: Icons.today_outlined,
+              size: Pantalla.letraGrande(context) ? 64 : 92,
+            ),
       vertical: true,
       edge: esHoy ? Paleta.ambar : Paleta.bosque,
       onTap: () => Navigator.pop(context, dia),

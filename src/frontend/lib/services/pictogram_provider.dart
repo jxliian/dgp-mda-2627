@@ -42,7 +42,27 @@ class Pictograms {
     'profile_mod': 2380, // escribir
     'task_mod': 11228, // deberes
     'img_pwd': 8153, // llave
+    // Portada: por dónde entra cada cual.
+    'alumno': 5900, // alumno
+    'personal_familia': 6556, // maestro
+    'hoy': 7131, // hoy
+    // Botones de la barra.
+    'volver': 6630, // volver
+    'inicio': 6964, // casa
+    'salir': 2806, // salir
+    'elegir_dia': 32488, // calendario
+    // Días de la semana, por el número que usa `DateTime.weekday`.
+    'dia_1': 37723, // lunes
+    'dia_2': 37730, // martes
+    'dia_3': 37729, // miércoles
+    'dia_4': 37728, // jueves
+    'dia_5': 37727, // viernes
+    'dia_6': 37726, // sábado
+    'dia_7': 37725, // domingo
   };
+
+  /// Pictograma del día de la semana que indica `DateTime.weekday`.
+  static int? delDia(int weekday) => _delInterfaz['dia_$weekday'];
 
   /// Número del pictograma de un elemento fijo de la interfaz, si lo tiene.
   static int? delInterfaz(String concepto) => _delInterfaz[concepto];

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'pictogram_icon.dart';
 
 /// Acción secundaria compacta, para cuando un botón con texto no cabe.
 ///
@@ -14,9 +15,13 @@ class IconAction extends StatelessWidget {
     required this.onPressed,
     this.size = Medidas.alturaBotonMenor,
     this.iconSize = 24,
+    this.concept,
   });
 
   final IconData icon;
+
+  /// Concepto del catálogo de pictogramas; sin él se queda el icono.
+  final String? concept;
   final String label;
   final VoidCallback? onPressed;
   final double size;
@@ -26,7 +31,9 @@ class IconAction extends StatelessWidget {
   Widget build(BuildContext context) => IconButton.outlined(
     tooltip: label,
     onPressed: onPressed,
-    icon: Icon(icon, size: iconSize),
+    icon: concept == null
+        ? Icon(icon, size: iconSize)
+        : PictogramIcon(concept: concept!, icon: icon, size: iconSize),
     style: IconButton.styleFrom(
       minimumSize: Size(size, size),
       side: const BorderSide(
