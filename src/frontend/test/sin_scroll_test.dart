@@ -90,6 +90,49 @@ Future<void> medir(
 }
 
 void main() {
+  // El nombre del aula lo pone el centro y puede ser largo: el título de la
+  // barra tiene que recortarse con puntos suspensivos, no seguir pintándose
+  // por debajo de los botones. La colisión exacta depende del tamaño real de
+  // la ventana y no se ha podido reproducir aquí, así que esta prueba vigila
+  // las dos cosas que sí se pueden comprobar: que el recorte está puesto y que
+  // la caja del texto no llega hasta los botones.
+  testWidgets('el título de la barra no invade los botones', (t) async {
+    // Ventana alta y no muy ancha: la barra no se compacta, así que los
+    // botones van con rótulo y al título le queda poco sitio. Es el caso de
+    // la captura.
+    t.view.physicalSize = const Size(980, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final repo = _ComoEnProduccion();
+    await repo.login('pablo', '1234', UserRole.student);
+    final estado = AppState(repository: repo);
+    await t.pumpWidget(AutovidaApp(state: estado));
+    await t.pumpAndSettle();
+
+    final subtitulo = find.textContaining('Aula de la autonomía');
+    final primerBoton = find.text('Elegir día');
+    expect(subtitulo, findsOneWidget);
+    expect(primerBoton, findsOneWidget);
+    expect(
+      t.getBottomRight(subtitulo).dx,
+      lessThanOrEqualTo(t.getTopLeft(primerBoton).dx),
+      reason: 'El subtítulo se mete por debajo de los botones de la barra.',
+    );
+    expect(
+      t.widget<Text>(subtitulo).overflow,
+      TextOverflow.ellipsis,
+      reason: 'Sin recorte, un nombre de aula largo se sale de su sitio.',
+    );
+    expect(
+      t.widget<Text>(find.text('Mis tareas')).overflow,
+      TextOverflow.ellipsis,
+    );
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+    estado.dispose();
+  });
+
   // El alumno puede subir la letra hasta «Enorme». Tampoco entonces debería
   // tener que desplazar: si no cupiera, la aplicación deja de servirle justo
   // a quien más la necesita.

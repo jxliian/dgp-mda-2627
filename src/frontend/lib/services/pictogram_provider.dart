@@ -32,7 +32,7 @@ class Pictograms {
     'acciones': 7190, // ordenador
     'fontsize': 39235, // letra
     'ntasks_visible': 7144, // lista
-    'ndays_visible': 32488, // calendario
+    'ndays_visible': 3071, // calendario
     'colores': 5968, // colores
     'pictograms': 11238, // dibujo
     'contrast': 6564, // ver
@@ -50,15 +50,18 @@ class Pictograms {
     'volver': 6630, // volver
     'inicio': 6964, // casa
     'salir': 2806, // salir
-    'elegir_dia': 32488, // calendario
-    // Días de la semana, por el número que usa `DateTime.weekday`.
-    'dia_1': 37723, // lunes
-    'dia_2': 37730, // martes
-    'dia_3': 37729, // miércoles
-    'dia_4': 37728, // jueves
-    'dia_5': 37727, // viernes
-    'dia_6': 37726, // sábado
-    'dia_7': 37725, // domingo
+    'elegir_dia': 3071, // calendario de pared, a color
+    // Días de la semana, por el número que usa `DateTime.weekday`. Son la
+    // tira «L M X J V S D» con el día resaltado: a diferencia del calendario
+    // de cuadrícula, se distinguen entre sí de un vistazo, porque cambia la
+    // letra y cambia el recuadro de color.
+    'dia_1': 6554, // lunes
+    'dia_2': 6557, // martes
+    'dia_3': 6563, // miércoles
+    'dia_4': 6536, // jueves
+    'dia_5': 6629, // viernes
+    'dia_6': 6605, // sábado
+    'dia_7': 6478, // domingo
   };
 
   /// Pictograma del día de la semana que indica `DateTime.weekday`.

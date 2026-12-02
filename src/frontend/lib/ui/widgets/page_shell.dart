@@ -462,10 +462,15 @@ class _Barra extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // El título y el subtítulo se recortan con puntos suspensivos en vez
+        // de desbordar: el nombre del aula es tan largo como quiera el centro
+        // y, sin esto, se metía por debajo de los botones de la barra.
         Semantics(
           header: true,
           child: Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style:
                 fitContentToViewport &&
                     (MediaQuery.sizeOf(context).width < Pantalla.compacta ||
@@ -481,6 +486,8 @@ class _Barra extends StatelessWidget {
             padding: const EdgeInsets.only(top: 3),
             child: Text(
               subtitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
