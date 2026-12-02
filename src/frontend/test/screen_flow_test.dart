@@ -82,14 +82,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Escribir la contraseña con el teclado'), findsNothing);
-      // «Borrar» comparte fila con «Iniciar sesión» y mide lo mismo que él:
-      // objetivo táctil de tablet para los dos.
+      // Ambas acciones se adaptan al espacio y mantienen un objetivo táctil
+      // de al menos 48 px, sin desplazar el teclado fuera de la pantalla.
       final erase = find.widgetWithText(OutlinedButton, 'Borrar');
       final entrar = find.widgetWithText(FilledButton, 'Iniciar sesión');
-      expect(tester.getSize(erase).height, greaterThanOrEqualTo(88));
+      expect(tester.getSize(erase).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(erase).height, tester.getSize(entrar).height);
       expect(tester.getSize(erase).width, greaterThan(300));
       expect(tester.getSize(erase).width, tester.getSize(entrar).width);
-      await tester.tap(find.bySemanticsLabel('Seleccionar imagen de animal 1'));
+      await tester.tap(find.bySemanticsLabel('Seleccionar imagen 1'));
       await tester.pump();
       await tester.ensureVisible(erase);
       await tester.tap(erase);
@@ -98,9 +99,7 @@ void main() {
       // La contraseña «1234» del alumno de prueba son las imágenes 1 a 4, que
       // ocupan las posiciones 2 a 5 del catálogo.
       for (var posicion = 2; posicion <= 5; posicion++) {
-        final tecla = find.bySemanticsLabel(
-          'Seleccionar imagen de animal $posicion',
-        );
+        final tecla = find.bySemanticsLabel('Seleccionar imagen $posicion');
         await tester.ensureVisible(tecla);
         await tester.tap(tecla);
         await tester.pump();

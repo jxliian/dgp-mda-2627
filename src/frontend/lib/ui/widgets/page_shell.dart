@@ -31,6 +31,7 @@ class PageShell extends StatelessWidget {
     this.backButtonHeight = 76,
     this.backButtonIconSize = 34,
     this.backButtonFontSize = 22,
+    this.fitContentToViewport = false,
   });
 
   final String title;
@@ -68,6 +69,10 @@ class PageShell extends StatelessWidget {
   final double backButtonIconSize;
   final double backButtonFontSize;
 
+  /// Da al contenido el espacio que queda tras la cabecera, sin scroll.
+  /// Los controles de esa pantalla deben adaptar su tamaño a esas restricciones.
+  final bool fitContentToViewport;
+
   /// Por debajo de [Pantalla.media] la barra viaja con el contenido: en un
   /// móvil con la letra muy ampliada, una barra fija con título y acciones se
   /// comería la pantalla entera.
@@ -93,25 +98,48 @@ class PageShell extends StatelessWidget {
       backButtonHeight: backButtonHeight,
       backButtonIconSize: backButtonIconSize,
       backButtonFontSize: backButtonFontSize,
+      fitContentToViewport: fitContentToViewport,
     );
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, restricciones) {
-            final fija = restricciones.maxWidth >= Pantalla.media;
+            final fija =
+                fitContentToViewport ||
+                restricciones.maxWidth >= Pantalla.media;
             return Column(
               children: [
-                if (state.demo) const AvisoBanda(_textoDemostracion),
+                if (state.demo)
+                  fitContentToViewport
+                      ? MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 1.2,
+                          child: const AvisoBanda('Modo demostración'),
+                        )
+                      : const AvisoBanda(_textoDemostracion),
                 if (state.repository.offline ||
                     state.repository.pendingChanges > 0)
                   const SyncBanner(),
                 if (fija) barra,
                 Expanded(
-                  child: _Contenido(
-                    header: fija ? null : barra,
-                    maxContentWidth: maxContentWidth,
-                    child: child,
-                  ),
+                  child: fitContentToViewport
+                      ? Padding(
+                          padding: EdgeInsets.all(
+                            restricciones.maxHeight < 500 ? 4 : 8,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: maxContentWidth,
+                              ),
+                              child: SizedBox.expand(child: child),
+                            ),
+                          ),
+                        )
+                      : _Contenido(
+                          header: fija ? null : barra,
+                          maxContentWidth: maxContentWidth,
+                          child: child,
+                        ),
                 ),
               ],
             );
@@ -142,6 +170,7 @@ class _Barra extends StatelessWidget {
     required this.backButtonHeight,
     required this.backButtonIconSize,
     required this.backButtonFontSize,
+    this.fitContentToViewport = false,
   });
 
   final String title;
@@ -156,6 +185,7 @@ class _Barra extends StatelessWidget {
   final double backButtonIconSize;
   final double backButtonFontSize;
   final bool session;
+  final bool fitContentToViewport;
 
   @override
   Widget build(BuildContext context) {
@@ -265,7 +295,11 @@ class _Barra extends StatelessWidget {
           ? (actions.isEmpty ? (studentHeader ? 144.0 : 220.0) : 320.0)
           : (actions.isEmpty ? (studentHeader ? 260.0 : 360.0) : 460.0);
       final desplazarAlCentro = (anchoAcciones - anchoVolver) / 2;
-      final alturaMinima = compactarVolver ? 64.0 : backButtonHeight;
+      final alturaMinima = fitContentToViewport && alturaBaja
+          ? 48.0
+          : compactarVolver
+          ? 64.0
+          : backButtonHeight;
       return Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -415,7 +449,17 @@ class _Barra extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
+          child: Text(
+            title,
+            style:
+                fitContentToViewport &&
+                    (MediaQuery.sizeOf(context).width < Pantalla.compacta ||
+                        MediaQuery.sizeOf(context).height < 500)
+                ? Theme.of(
+                    context,
+                  ).textTheme.headlineMedium?.copyWith(fontSize: 20)
+                : Theme.of(context).textTheme.headlineMedium,
+          ),
         ),
         if (subtitle != null)
           Padding(

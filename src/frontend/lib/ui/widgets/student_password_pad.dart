@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../models/domain.dart';
 import '../../models/validation.dart';
@@ -9,6 +10,7 @@ import '../theme.dart';
 /// contenido/navegación deben resolverse por separado.
 class StudentImagePasswordPad extends StatelessWidget {
   const StudentImagePasswordPad({
+    super.key,
     required this.password,
     required this.images,
     required this.habilitado,
@@ -36,9 +38,6 @@ class StudentImagePasswordPad extends StatelessWidget {
   final String busyLabel;
   final IconData actionIcon;
 
-  static const _anchoMinimoTecla = 180.0;
-  static const _separacion = 10.0;
-
   bool get _completa => password.text.length >= maxImagenesContrasena;
 
   void _escribir(int id) {
@@ -55,64 +54,105 @@ class StudentImagePasswordPad extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final bajo = MediaQuery.of(context).size.height < Pantalla.altoHolgado;
-    return Column(
-      children: [
-        _marcador(bajo),
-        SizedBox(height: bajo ? 10 : 16),
-        LayoutBuilder(
-          builder: (context, restricciones) {
-            final columnas = _columnasQueCaben(restricciones.maxWidth);
-            final ancho =
-                (restricciones.maxWidth - _separacion * (columnas - 1)) /
-                columnas;
-            return Wrap(
-              spacing: _separacion,
-              runSpacing: _separacion,
-              alignment: WrapAlignment.center,
-              children: [
-                for (var i = 0; i < images.length; i++)
-                  SizedBox(
-                    width: ancho,
-                    child: _tecla(images[i], i, bajo, ancho),
-                  ),
-              ],
-            );
-          },
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      // En formularios que no ocupan el viewport se conserva un tamaño cómodo.
+      final height = constraints.hasBoundedHeight
+          ? constraints.maxHeight
+          : math.min(620.0, width * .8 + 160);
+      final gap = (height * .02).clamp(4.0, 12.0);
+      final markerHeight = (height * .16).clamp(28.0, 94.0);
+      final actionsHeight = (height * .17).clamp(48.0, 84.0);
+      final gridHeight = math.max(
+        0.0,
+        height - markerHeight - actionsHeight - gap * 2,
+      );
+      var columns = 1;
+      var side = 0.0;
+      for (
+        var candidate = 1;
+        candidate <= math.min(10, images.length);
+        candidate++
+      ) {
+        final rows = (images.length / candidate).ceil();
+        final available = math.min(
+          (width - gap * (candidate - 1)) / candidate,
+          (gridHeight - gap * (rows - 1)) / rows,
+        );
+        if (available > side) {
+          side = available;
+          columns = candidate;
+        }
+      }
+      side = side.clamp(0.0, 194.0);
+      // Deja margen al redondeo de píxeles para no enviar la última tecla
+      // de una fila a otra y exceder la altura calculada.
+      final cellWidth = (width - gap * (columns - 1)) / columns - .01;
+      final slotSide = math.min(
+        markerHeight,
+        (width - gap * (maxContrasenaAlumno - 1)) / maxContrasenaAlumno,
+      );
+      return SizedBox(
+        height: height,
+        child: Column(
+          children: [
+            SizedBox(height: markerHeight, child: _marcador(slotSide, gap)),
+            SizedBox(height: gap),
+            Expanded(
+              child: Center(
+                child: Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (var i = 0; i < images.length; i++)
+                      SizedBox(
+                        width: cellWidth,
+                        height: side,
+                        child: _tecla(images[i], i),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(height: gap),
+            SizedBox(height: actionsHeight, child: _acciones(width, gap)),
+          ],
         ),
-        SizedBox(height: bajo ? 10 : 16),
-        Row(children: [
-          Expanded(child: OutlinedButton.icon(
+      );
+    },
+  );
+
+  Widget _acciones(
+    double width,
+    double gap,
+  ) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: width < 320 ? 1.1 : 1.2,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: OutlinedButton(
             onPressed: habilitado && !fallo && password.text.isNotEmpty
                 ? _borrar
                 : null,
             style: OutlinedButton.styleFrom(
-              minimumSize: Size(0, bajo ? 84 : 104),
-              textStyle: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-              ),
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            icon: Icon(Icons.backspace_outlined, size: bajo ? 30 : 36),
-            label: const Text(
-              'Borrar',
-              textAlign: TextAlign.center,
-            ),
-          )),
-          const SizedBox(width: 16),
-          Expanded(child: FilledButton.icon(
+            child: _rotulo('Borrar', Icons.backspace_outlined, width),
+          ),
+        ),
+        SizedBox(width: gap),
+        Expanded(
+          child: FilledButton(
             onPressed: puedeEnviar && !fallo ? onSubmit : null,
-            icon: Icon(actionIcon),
-            label: Text(
-              enviando ? busyLabel : actionLabel,
-              style: TextStyle(
-                fontSize: bajo ? 22 : 26,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
             style: FilledButton.styleFrom(
-              minimumSize: Size(0, bajo ? 84 : 104),
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               backgroundColor: fallo
                   ? Paleta.terracotaTinta
                   : recuperado
@@ -124,56 +164,64 @@ class StudentImagePasswordPad extends StatelessWidget {
                   ? Paleta.bosque
                   : null,
               foregroundColor: fallo || recuperado ? Colors.white : null,
-              disabledForegroundColor:
-                  fallo || recuperado ? Colors.white : null,
+              disabledForegroundColor: fallo || recuperado
+                  ? Colors.white
+                  : null,
             ),
-          )),
-        ]),
-      ],
-    );
-  }
-
-  int _columnasQueCaben(double ancho) {
-    final caben = ((ancho + _separacion) / (_anchoMinimoTecla + _separacion))
-        .floor();
-    return caben.clamp(2, 5);
-  }
-
-  /// Casillas que muestran cuántos dibujos se han pulsado, como en el boceto.
-  Widget _marcador(bool bajo) => Semantics(
-    liveRegion: true,
-    label: fallo
-        ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-        : '${password.text.length} imágenes seleccionadas; máximo '
-              '$maxImagenesContrasena',
-    excludeSemantics: true,
-    child: Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      alignment: WrapAlignment.center,
-      children: [
-        for (var i = 0; i < maxContrasenaAlumno; i++) _casilla(i, bajo),
+            child: _rotulo(
+              enviando ? busyLabel : actionLabel,
+              actionIcon,
+              width,
+            ),
+          ),
+        ),
       ],
     ),
   );
 
-  Widget _casilla(int index, bool bajo) {
+  Widget _rotulo(String label, IconData icon, double width) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      if (width >= 420) ...[Icon(icon, size: 24), const SizedBox(width: 8)],
+      Flexible(
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: width < 420 ? 16 : 22,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _marcador(double side, double gap) => Semantics(
+    liveRegion: true,
+    label: fallo
+        ? 'Contraseña incorrecta. La secuencia se ha borrado.'
+        : '${password.text.length} imágenes seleccionadas; máximo $maxImagenesContrasena',
+    excludeSemantics: true,
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < maxContrasenaAlumno; i++) ...[
+          if (i > 0) SizedBox(width: gap),
+          _casilla(i, side),
+        ],
+      ],
+    ),
+  );
+
+  Widget _casilla(int index, double side) {
     final id = index < password.text.length
         ? int.parse(password.text[index])
         : null;
-    PasswordLoginImage? image;
-    if (id != null) {
-      for (final candidate in images) {
-        if (candidate.id == id) {
-          image = candidate;
-          break;
-        }
-      }
-    }
-    final seleccionada = image;
+    final seleccionada = images.where((image) => image.id == id).firstOrNull;
     final casilla = Container(
-      width: bajo ? 92 : 108,
-      height: bajo ? 94 : 110,
+      width: side,
+      height: side,
+      padding: const EdgeInsets.all(4),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: seleccionada == null ? Paleta.blanco : Paleta.bosqueSuave,
@@ -184,16 +232,22 @@ class StudentImagePasswordPad extends StatelessWidget {
         ),
       ),
       child: fallo
-          ? const Icon(Icons.close, size: 64, color: Paleta.terracotaTinta)
+          ? FittedBox(
+              child: const Icon(
+                Icons.close,
+                size: 64,
+                color: Paleta.terracotaTinta,
+              ),
+            )
           : seleccionada == null
           ? null
           : ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: Image.memory(
                 seleccionada.bytes,
-                width: bajo ? 78 : 94,
-                height: bajo ? 78 : 94,
                 fit: BoxFit.contain,
+                width: double.infinity,
+                height: double.infinity,
               ),
             ),
     );
@@ -202,38 +256,35 @@ class StudentImagePasswordPad extends StatelessWidget {
         : casilla;
   }
 
-  Widget _tecla(PasswordLoginImage image, int index, bool bajo, double ancho) {
-    final ladoImagen = (ancho - (bajo ? 8 : 16))
-        .clamp(96.0, bajo ? 124.0 : 144.0)
-        .toDouble();
-    return Semantics(
-      label: 'Seleccionar imagen ${index + 1}',
-      button: true,
-      excludeSemantics: true,
-      child: OutlinedButton(
-        onPressed: habilitado && !fallo && !_completa
-            ? () => _escribir(image.id)
-            : null,
-        style: OutlinedButton.styleFrom(
-          padding: EdgeInsets.all(bajo ? 4 : 8),
-          minimumSize: Size(0, bajo ? 158 : 194),
-        ),
-        child: Image.memory(
-          image.bytes,
-          width: ladoImagen,
-          height: ladoImagen,
-          fit: BoxFit.contain,
-        ),
+  Widget _tecla(PasswordLoginImage image, int index) => Semantics(
+    label: 'Seleccionar imagen ${index + 1}',
+    button: true,
+    excludeSemantics: true,
+    child: OutlinedButton(
+      key: ValueKey('password-image-${image.id}'),
+      onPressed: habilitado && !fallo && !_completa
+          ? () => _escribir(image.id)
+          : null,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.all(4),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
-    );
-  }
-
+      child: Image.memory(
+        image.bytes,
+        fit: BoxFit.contain,
+        width: double.infinity,
+        height: double.infinity,
+      ),
+    ),
+  );
 }
 
 /// Teclado numérico para alumnos que usan una contraseña de cifras.
 /// Las cifras se muestran en las casillas para que no queden censuradas.
 class StudentNumericPasswordPad extends StatelessWidget {
   const StudentNumericPasswordPad({
+    super.key,
     required this.password,
     required this.habilitado,
     required this.puedeEnviar,
@@ -343,50 +394,57 @@ class StudentNumericPasswordPad extends StatelessWidget {
           },
         ),
         SizedBox(height: bajo ? 10 : 16),
-        Row(children: [
-          Expanded(child: OutlinedButton.icon(
-            onPressed: habilitado && !fallo && password.text.isNotEmpty
-                ? _borrar
-                : null,
-            style: OutlinedButton.styleFrom(
-              minimumSize: Size(0, bajo ? 84 : 104),
-              textStyle: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: habilitado && !fallo && password.text.isNotEmpty
+                    ? _borrar
+                    : null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(0, bajo ? 84 : 104),
+                  textStyle: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                icon: Icon(Icons.backspace_outlined, size: bajo ? 30 : 36),
+                label: const Text('Borrar'),
               ),
             ),
-            icon: Icon(Icons.backspace_outlined, size: bajo ? 30 : 36),
-            label: const Text('Borrar'),
-          )),
-          const SizedBox(width: 16),
-          Expanded(child: FilledButton.icon(
-            onPressed: puedeEnviar && !fallo ? onSubmit : null,
-            icon: Icon(actionIcon),
-            label: Text(
-              enviando ? busyLabel : actionLabel,
-              style: TextStyle(
-                fontSize: bajo ? 22 : 26,
-                fontWeight: FontWeight.w700,
+            const SizedBox(width: 16),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: puedeEnviar && !fallo ? onSubmit : null,
+                icon: Icon(actionIcon),
+                label: Text(
+                  enviando ? busyLabel : actionLabel,
+                  style: TextStyle(
+                    fontSize: bajo ? 22 : 26,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: FilledButton.styleFrom(
+                  minimumSize: Size(0, bajo ? 84 : 104),
+                  backgroundColor: fallo
+                      ? Paleta.terracotaTinta
+                      : recuperado
+                      ? Paleta.bosque
+                      : null,
+                  disabledBackgroundColor: fallo
+                      ? Paleta.terracotaTinta
+                      : recuperado
+                      ? Paleta.bosque
+                      : null,
+                  foregroundColor: fallo || recuperado ? Colors.white : null,
+                  disabledForegroundColor: fallo || recuperado
+                      ? Colors.white
+                      : null,
+                ),
               ),
             ),
-            style: FilledButton.styleFrom(
-              minimumSize: Size(0, bajo ? 84 : 104),
-              backgroundColor: fallo
-                  ? Paleta.terracotaTinta
-                  : recuperado
-                  ? Paleta.bosque
-                  : null,
-              disabledBackgroundColor: fallo
-                  ? Paleta.terracotaTinta
-                  : recuperado
-                  ? Paleta.bosque
-                  : null,
-              foregroundColor: fallo || recuperado ? Colors.white : null,
-              disabledForegroundColor:
-                  fallo || recuperado ? Colors.white : null,
-            ),
-          )),
-        ]),
+          ],
+        ),
       ],
     );
   }

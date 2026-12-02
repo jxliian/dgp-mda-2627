@@ -10,8 +10,7 @@ import 'apoyo/servidor_con_dibujos.dart';
 /// pueden repetir —como valida el backend—, y que se vacían solas al fallar.
 void main() {
   /// Las teclas no llevan texto, solo la imagen; se buscan por su etiqueta.
-  Finder tecla(int id) =>
-      find.bySemanticsLabel('Seleccionar imagen de animal ${id + 1}');
+  Finder tecla(int id) => find.bySemanticsLabel('Seleccionar imagen ${id + 1}');
 
   Finder marcadorDeDibujos() =>
       find.bySemanticsLabel(RegExp(r'imágenes seleccionadas; máximo'));
@@ -109,8 +108,10 @@ void main() {
     // El fallo se cuenta en color y en voz, no con un mensaje de texto: la
     // secuencia se vacía y el teclado se bloquea unos segundos.
     expect(
-      find.bySemanticsLabel('Contraseña incorrecta. La secuencia se ha '
-          'borrado.'),
+      find.bySemanticsLabel(
+        'Contraseña incorrecta. La secuencia se ha '
+        'borrado.',
+      ),
       findsOneWidget,
     );
     final borrar = find.widgetWithText(OutlinedButton, 'Borrar');
