@@ -96,6 +96,13 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 
 La contraseña visual utiliza imágenes e identificadores del catálogo propio del backend. Ese catálogo no es ARASAAC. La API de ARASAAC todavía no está integrada; los iconos de portada, aulas y opciones de accesibilidad tienen puntos de sustitución documentados en el código. Las fotos y los avatares pertenecen a un contrato de identidad separado.
 
+El acceso por imágenes ajusta las filas, columnas y el tamaño de los pictogramas
+al ancho y al alto que quedan tras la cabecera y las zonas seguras del dispositivo.
+Las cuatro casillas, el catálogo completo, **Borrar** e **Iniciar sesión** se
+mantienen visibles sin scroll. Girar el dispositivo o redimensionar la ventana
+conserva la selección. Las pruebas cubren móvil, tablet y escritorio, las dos
+orientaciones y texto ampliado al 200 %.
+
 El teclado visual representa los dígitos `0–9` mediante símbolos estables; envía la contraseña numérica habitual, compatible con bcrypt. Administración debe configurar una contraseña numérica para el alumnado. Las cuentas de personal, familia y administración mantienen el teclado convencional.
 
 Personal: tareas dentro de **09:00–15:00**. Familias y alumnado: fuera de ese intervalo o sin hora fija. Se valida la duración completa también en el servidor y se conserva la regla original de horario escolar en fines de semana.

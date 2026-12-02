@@ -79,6 +79,8 @@ class _LoginScreenState extends State<LoginScreen> {
   List<PasswordLoginImage> _imagenesContrasena = const [];
 
   bool get esAlumno => role == UserRole.student;
+  bool get _ajustarTeclado =>
+      esAlumno && widget.student != null && _alumnoUsaImagenes;
   bool get _puedeEnviar =>
       !esAlumno ||
       ((_modoAlumnoCargado || widget.student == null) &&
@@ -249,40 +251,58 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) => PageShell(
-    title: esAlumno && widget.student != null
+    title:
+        _ajustarTeclado &&
+            (MediaQuery.sizeOf(context).width < Pantalla.media ||
+                MediaQuery.sizeOf(context).height < 500)
+        ? 'Contraseña'
+        : esAlumno && widget.student != null
         ? 'Hola ${widget.student!.displayName}, introduce tu contraseña'
-        : esAlumno ? 'Introduce tu contraseña' : 'Iniciar sesión',
+        : esAlumno
+        ? 'Introduce tu contraseña'
+        : 'Iniciar sesión',
     subtitle: esAlumno ? null : _subtitulo,
     headerAvatar: esAlumno && widget.student != null
-        ? UserAvatar(user: widget.student!, size: 64)
+        ? UserAvatar(
+            user: widget.student!,
+            size: _ajustarTeclado && MediaQuery.sizeOf(context).height < 500
+                ? 40
+                : 64,
+          )
         : null,
     centerHeader: esAlumno && widget.student != null,
     maxContentWidth: esAlumno ? _anchoConTeclado : Medidas.anchoMaximo,
-    child: Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: esAlumno ? _anchoConTeclado : _anchoFormulario,
-        ),
-        child: Column(
-          children: [
-            if (!esAlumno) ...[
-              const Brand(large: true),
-              const SizedBox(height: 24),
-            ],
-            _formulario(),
-          ],
-        ),
-      ),
-    ),
+    fitContentToViewport: _ajustarTeclado,
+    backButtonHeight: _ajustarTeclado ? 48 : 76,
+    child: _ajustarTeclado
+        ? _formulario(ajustar: true)
+        : Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: esAlumno ? _anchoConTeclado : _anchoFormulario,
+              ),
+              child: Column(
+                children: [
+                  if (!esAlumno) ...[
+                    const Brand(large: true),
+                    const SizedBox(height: 24),
+                  ],
+                  _formulario(),
+                ],
+              ),
+            ),
+          ),
   );
 
   String get _subtitulo => hayQueElegirPerfil
       ? 'Elige tu tipo de cuenta y escribe tus datos.'
       : role.label;
 
-  Widget _formulario() => Card(
+  Widget _formulario({bool ajustar = false}) => Card(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 18),
+      padding: ajustar
+          ? EdgeInsets.all(MediaQuery.sizeOf(context).height < 500 ? 4 : 8)
+          : const EdgeInsets.fromLTRB(24, 8, 24, 18),
       child: Form(
         key: form,
         child: Column(
@@ -323,17 +343,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (esAlumno && _alumnoUsaImagenes)
-              StudentImagePasswordPad(
-                password: password,
-                images: _imagenesContrasena,
-                habilitado: !entrando,
-                puedeEnviar: _puedeEnviar && !entrando,
-                enviando: entrando,
-                fallo: _falloAccesoAlumno,
-                recuperado: _botonRecuperado,
-                onSubmit: entrar,
-                onChange: _cambioContrasena,
-              )
+              if (ajustar)
+                Expanded(child: _tecladoDeImagenes())
+              else
+                _tecladoDeImagenes()
             else if (esAlumno)
               StudentNumericPasswordPad(
                 password: password,
@@ -358,11 +371,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: Text(entrando ? 'Entrando…' : 'Iniciar sesión'),
               ),
             if (!esAlumno) _recordatorioDeContrasena(),
-            if (AppScope.of(context).demo) Notice(_cuentasDePrueba),
+            if (AppScope.of(context).demo && !ajustar) Notice(_cuentasDePrueba),
           ],
         ),
       ),
     ),
+  );
+
+  Widget _tecladoDeImagenes() => StudentImagePasswordPad(
+    password: password,
+    images: _imagenesContrasena,
+    habilitado: !entrando,
+    puedeEnviar: _puedeEnviar && !entrando,
+    enviando: entrando,
+    fallo: _falloAccesoAlumno,
+    recuperado: _botonRecuperado,
+    onSubmit: entrar,
+    onChange: _cambioContrasena,
   );
 
   Widget _campoContrasena() => TextFormField(
