@@ -53,6 +53,12 @@ void main() {
     return state;
   }
 
+  /// Los botones de la barra ya no llevan rótulo: se buscan por su nombre.
+  Future<void> volver(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> pulsar(WidgetTester tester, String texto) async {
     await tester.ensureVisible(find.text(texto).first);
     await tester.tap(find.text(texto).first);
@@ -77,7 +83,7 @@ void main() {
     expect(find.text('Colores'), findsOneWidget);
     expect(find.text('Alto contraste'), findsNothing);
 
-    await pulsar(tester, 'Volver');
+    await volver(tester);
     await pulsar(tester, 'Apoyos');
     expect(find.text('Accesibilidad: Apoyos'), findsOneWidget);
     for (final apoyo in [
@@ -90,7 +96,7 @@ void main() {
     }
     expect(find.text('Tamaño de letra'), findsNothing);
 
-    await pulsar(tester, 'Volver');
+    await volver(tester);
     await pulsar(tester, 'Acciones');
     expect(find.text('Accesibilidad: Acciones'), findsOneWidget);
     for (final permiso in [

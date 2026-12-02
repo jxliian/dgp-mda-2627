@@ -216,7 +216,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
           : UserAvatar(user: widget.student, size: 60),
       actions: [
         if (_puedeElegirDia)
-          BarAction(
+          IconAction(
             icon: Icons.calendar_month_outlined,
             concept: 'elegir_dia',
             label: 'Elegir día',
@@ -237,12 +237,30 @@ class _AgendaScreenState extends State<AgendaScreen> {
             const Notice(_servidorSinAgenda),
           ScreenActions(
             topPadding: 16,
+            // Solo el «+». El nombre sigue estando para los lectores de
+            // pantalla y al mantener el puntero encima, igual que en la barra.
             primary: !esSuPropiaAgenda || ajustes.flag('task_mod')
-                ? FilledButton.icon(
-                    onPressed: crearTarea,
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      esSuPropiaAgenda ? 'Añadir mi tarea' : 'Crear tarea',
+                ? Tooltip(
+                    message: esSuPropiaAgenda
+                        ? 'Añadir mi tarea'
+                        : 'Crear tarea',
+                    child: Semantics(
+                      button: true,
+                      label: esSuPropiaAgenda
+                          ? 'Añadir mi tarea'
+                          : 'Crear tarea',
+                      excludeSemantics: true,
+                      child: FilledButton(
+                        onPressed: crearTarea,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(
+                            Medidas.alturaBoton,
+                            Medidas.alturaBoton,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: const Icon(Icons.add, size: 34),
+                      ),
                     ),
                   )
                 : null,

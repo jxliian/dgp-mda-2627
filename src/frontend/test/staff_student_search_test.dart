@@ -110,7 +110,7 @@ void main() {
       await _tap(tester, find.byTooltip('Retirar a Pablo García del aula'));
       await _tap(tester, find.text('Eliminar').last);
       expect(find.text('Total: 3 alumnos'), findsOneWidget);
-      await _tap(tester, find.text('Volver'));
+      await _tap(tester, find.byTooltip('Volver'));
       expect(find.text('3 alumnos'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _close(tester, state);

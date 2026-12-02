@@ -111,7 +111,7 @@ void main() {
     await t.pumpAndSettle();
 
     final subtitulo = find.textContaining('Aula de la autonomía');
-    final primerBoton = find.text('Elegir día');
+    final primerBoton = find.byTooltip('Elegir día');
     expect(subtitulo, findsOneWidget);
     expect(primerBoton, findsOneWidget);
     expect(
@@ -171,7 +171,7 @@ void main() {
         tamano: tamano,
         letra: 32,
         luego: (x) async {
-          await x.tap(find.text('Elegir día'));
+          await x.tap(find.byTooltip('Elegir día'));
           await x.pumpAndSettle();
         },
       ),
@@ -366,7 +366,7 @@ void main() {
           rol: UserRole.student,
           tamano: tamano,
           luego: (x) async {
-            await x.tap(find.text('Elegir día'));
+            await x.tap(find.byTooltip('Elegir día'));
             await x.pumpAndSettle();
           },
         ),
@@ -439,7 +439,7 @@ void main() {
           conCuenta: (r) async =>
               r.currentUser!.access.values['stud_access_task_mod'] = true,
           luego: (x) async {
-            await x.tap(find.text('Añadir mi tarea'));
+            await x.tap(find.byTooltip('Añadir mi tarea'));
             await x.pumpAndSettle();
           },
         ),

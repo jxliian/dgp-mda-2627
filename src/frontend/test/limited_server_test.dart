@@ -82,7 +82,7 @@ void main() {
     final estado = await _abrir(tester, rol: UserRole.student);
     expect(find.textContaining('no permite consultar la lista'), findsOneWidget);
     expect(find.text('Preparar la mochila'), findsNothing);
-    expect(find.text('Añadir mi tarea'), findsOneWidget);
+    expect(find.byTooltip('Añadir mi tarea'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _cerrar(tester, estado);
   });
@@ -93,9 +93,10 @@ void main() {
     final estado = await _abrir(tester, rol: UserRole.parent);
     await tester.tap(find.text('Pablo García'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Crear tarea'));
-    await tester.tap(find.text('Crear tarea'));
+    await tester.ensureVisible(find.byTooltip('Crear tarea'));
+    await tester.tap(find.byTooltip('Crear tarea'));
     await tester.pumpAndSettle();
+    // Ahora «Crear tarea» es el título de la pantalla del editor.
     expect(find.text('Crear tarea'), findsOneWidget);
     expect(find.text('Nombre de la tarea *'), findsOneWidget);
     expect(find.text('Descripción de la tarea'), findsNothing);

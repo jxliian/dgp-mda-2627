@@ -187,7 +187,7 @@ void main() {
       );
 
       // Y al entrar en una pantalla con vuelta, la flecha de volver.
-      await tester.tap(find.text('Elegir día'));
+      await tester.tap(find.byTooltip('Elegir día'));
       await tester.pumpAndSettle();
       expect(conceptosEnPantalla(tester), contains('volver'));
 
@@ -198,7 +198,7 @@ void main() {
 
     testWidgets('cada día de la semana enseña su dibujo', (tester) async {
       final state = await abrirApp(tester, rol: UserRole.student);
-      await tester.tap(find.text('Elegir día'));
+      await tester.tap(find.byTooltip('Elegir día'));
       await tester.pumpAndSettle();
 
       final dibujos = tester
@@ -518,7 +518,7 @@ void main() {
       );
 
       // Y se puede salir sin elegir: la tarea se guarda sin dibujo.
-      await tester.tap(find.text('Volver'));
+      await tester.tap(find.byTooltip('Volver'));
       await tester.pumpAndSettle();
       expect(find.text('elegido: null'), findsOneWidget);
 

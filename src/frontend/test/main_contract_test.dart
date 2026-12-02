@@ -245,8 +245,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(server.students, isEmpty);
       expect(find.text('Total: 0 alumnos'), findsOneWidget);
-      await tester.ensureVisible(find.text('Volver'));
-      await tester.tap(find.text('Volver'));
+      await tester.ensureVisible(find.byTooltip('Volver'));
+      await tester.tap(find.byTooltip('Volver'));
       await tester.pumpAndSettle();
       expect(find.text('0 alumnos'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -368,7 +368,7 @@ void main() {
       expect(find.byType(UserAvatar), findsOneWidget);
       expect(
         tester.getTopLeft(find.byType(UserAvatar)).dx,
-        lessThan(tester.getTopLeft(find.text('Inicio')).dx),
+        lessThan(tester.getTopLeft(find.byTooltip('Inicio')).dx),
       );
       expect(find.text('Ajustes'), findsNothing);
       expect(
@@ -398,7 +398,7 @@ void main() {
         await tester.tap(find.text('Personalización'));
         await tester.pumpAndSettle();
         expect(find.text('Tamaño de letra'), findsOneWidget);
-        await tester.tap(find.text('Volver'));
+        await tester.tap(find.byTooltip('Volver'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Apoyos'));
         await tester.pumpAndSettle();

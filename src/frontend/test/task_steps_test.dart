@@ -693,7 +693,7 @@ void main() {
     await tester.pump();
     expect(api.posts, hasLength(1));
     expect(find.text('Guardando…'), findsOneWidget);
-    await tester.tap(find.text('Volver'));
+    await tester.tap(find.byTooltip('Volver'));
     await tester.pump();
     expect(find.text('Guardando…'), findsOneWidget);
     api.gate!.complete();

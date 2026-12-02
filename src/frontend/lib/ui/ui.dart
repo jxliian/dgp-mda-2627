@@ -9,7 +9,6 @@ export 'widgets/action_tile.dart';
 export 'widgets/app_error_dialog.dart';
 export 'widgets/session_actions.dart';
 export 'widgets/avatar_editor.dart';
-export 'widgets/bar_action.dart';
 export 'widgets/brand.dart';
 export 'widgets/brand_logo.dart';
 export 'widgets/confetti.dart';

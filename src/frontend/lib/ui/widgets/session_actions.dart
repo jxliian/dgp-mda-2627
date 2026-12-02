@@ -3,7 +3,6 @@ import '../../screens/settings_screen.dart';
 import '../../state/app_state.dart';
 import '../routes.dart';
 import '../theme.dart';
-import 'bar_action.dart';
 import 'icon_action.dart';
 import 'user_avatar.dart';
 
@@ -12,11 +11,7 @@ import 'user_avatar.dart';
 /// Viven en la barra superior, junto a las acciones de cada pantalla, para que
 /// no haya una segunda barra abajo repitiendo la navegación.
 class SessionActions extends StatefulWidget {
-  const SessionActions({
-    super.key,
-    this.compact = false,
-    this.enabled = true,
-  });
+  const SessionActions({super.key, this.compact = false, this.enabled = true});
 
   /// En pantalla estrecha las acciones se quedan en iconos con nombre
   /// accesible: con la letra muy ampliada, los botones con texto ocupaban
@@ -52,7 +47,8 @@ class _SessionActionsState extends State<SessionActions> {
       spacing: 10,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: widget.compact ? _iconos(context) : _botones(context),
+      // Siempre pictograma con su nombre accesible, nunca el rótulo al lado.
+      children: _iconos(context),
     );
   }
 
@@ -67,21 +63,6 @@ class _SessionActionsState extends State<SessionActions> {
       icon: Icons.logout,
       concept: 'salir',
       label: 'Salir',
-      onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
-    ),
-  ];
-
-  List<Widget> _botones(BuildContext context) => [
-    BarAction(
-      icon: Icons.home_outlined,
-      concept: 'inicio',
-      label: 'Inicio',
-      onPressed: widget.enabled ? () => goHome(context) : null,
-    ),
-    BarAction(
-      icon: Icons.logout,
-      concept: 'salir',
-      label: saliendo ? 'Saliendo…' : 'Salir',
       onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
     ),
   ];

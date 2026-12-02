@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
-import 'bar_action.dart';
 import 'icon_action.dart';
 import 'session_actions.dart';
 
@@ -420,36 +419,24 @@ class _Barra extends StatelessWidget {
   }) {
     final compactar = estrecha || alturaBaja;
     final flechaMinima = backButtonIconSize < 28 ? backButtonIconSize : 28.0;
-    final textoMinimo = backButtonFontSize < 18 ? backButtonFontSize : 18.0;
     final alto = _alturaVolver(compactar);
     final tamanoFlecha = compactar
         ? (backButtonIconSize * .88)
               .clamp(flechaMinima, backButtonIconSize)
               .toDouble()
         : backButtonIconSize;
-    final tamanoTexto = compactar
-        ? (backButtonFontSize * .82)
-              .clamp(textoMinimo, backButtonFontSize)
-              .toDouble()
-        : backButtonFontSize;
-    return estrecha
-        ? IconAction(
-            icon: Icons.arrow_back,
-            concept: 'volver',
-            label: 'Volver',
-            onPressed: enabled ? () => Navigator.maybePop(context) : null,
-            size: alto,
-            iconSize: tamanoFlecha,
-          )
-        : BarAction(
-            icon: Icons.arrow_back,
-            concept: 'volver',
-            label: 'Volver',
-            onPressed: enabled ? () => Navigator.maybePop(context) : null,
-            height: alto,
-            iconSize: tamanoFlecha,
-            fontSize: tamanoTexto,
-          );
+    // Los botones de la barra son solo el pictograma: el rótulo se repetía al
+    // lado del dibujo y la barra se comía el ancho. El nombre sigue estando
+    // para quien lo necesita ---al mantener el puntero encima y para los
+    // lectores de pantalla---, que es lo que hace `IconAction`.
+    return IconAction(
+      icon: Icons.arrow_back,
+      concept: 'volver',
+      label: 'Volver',
+      onPressed: enabled ? () => Navigator.maybePop(context) : null,
+      size: alto,
+      iconSize: tamanoFlecha,
+    );
   }
 
   /// El título crece menos que el contenido. Quien agranda la letra lo hace

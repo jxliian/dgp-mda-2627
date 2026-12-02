@@ -504,7 +504,8 @@ void main() {
       final server = _CreationApi(UserRole.parent);
       final state = await _open(tester, server);
       await _step(tester, 1, 'Preparar');
-      await _tap(tester, 'Volver');
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
       expect(find.text('Siguiente: pasos'), findsOneWidget);
       expect(find.text('Leer un cuento'), findsOneWidget);
       await _tap(tester, 'Cancelar');

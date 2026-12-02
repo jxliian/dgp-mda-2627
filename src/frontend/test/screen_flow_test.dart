@@ -160,9 +160,9 @@ void main() {
     expect(find.text('Regar las plantas'), findsWidgets);
 
     // La creación empieza por los datos y continúa con los pasos opcionales.
-    await tester.ensureVisible(find.text('Añadir mi tarea'));
+    await tester.ensureVisible(find.byTooltip('Añadir mi tarea'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Añadir mi tarea'));
+    await tester.tap(find.byTooltip('Añadir mi tarea'));
     await tester.pumpAndSettle();
     expect(find.text('Crear tarea'), findsOneWidget);
     expect(find.text('Siguiente: pasos'), findsOneWidget);
@@ -222,7 +222,7 @@ void main() {
     await tester.tap(find.text('Gestionar asociaciones'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Asociaciones de'), findsOneWidget);
-    await tester.tap(find.text('Volver').first);
+    await tester.tap(find.byTooltip('Volver').first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Cancelar'));
     await tester.pumpAndSettle();
@@ -291,14 +291,14 @@ void main() {
 
     // De base el permiso está apagado: no hay por dónde crear.
     expect(repo.currentUser!.access.flag('task_mod'), false);
-    expect(find.text('Añadir mi tarea'), findsNothing);
+    expect(find.byTooltip('Añadir mi tarea'), findsNothing);
 
     // Al habilitarlo, el botón aparece.
     repo.currentUser!.access.values['stud_access_task_mod'] = true;
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
-    expect(find.text('Añadir mi tarea'), findsOneWidget);
+    expect(find.byTooltip('Añadir mi tarea'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
