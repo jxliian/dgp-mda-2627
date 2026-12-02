@@ -25,11 +25,15 @@ class PagedItems<T> extends StatefulWidget {
     this.minCardWidth = Pantalla.anchoDeTarjeta,
     this.fillGridWidth = false,
     this.minGridHeight,
+    this.gridItemHeight,
     this.empty = 'No hay elementos para mostrar.',
     this.focus,
     this.hideNavigationWhenSinglePage = false,
     this.compactPageIndicator = false,
     this.showPageDots = false,
+    this.sideNavigationBreakpoint = Pantalla.media,
+    this.navigationEnabled = true,
+    this.adaptPageSizeToTextScale = true,
   });
 
   final List<T> items;
@@ -50,6 +54,11 @@ class PagedItems<T> extends StatefulWidget {
   /// Altura mínima reservada para la rejilla, útil para mantener las filas
   /// vacías en su sitio al mostrar una página incompleta.
   final double? minGridHeight;
+
+  /// Altura fija de cada elemento. Con ella se reserva la altura completa de
+  /// la página aunque la última tenga menos elementos, incluso al cambiar
+  /// el número de columnas según el ancho disponible.
+  final double? gridItemHeight;
   final String empty;
 
   /// Posición de un elemento al que hay que asomarse: la lista se abre en la
@@ -67,11 +76,25 @@ class PagedItems<T> extends StatefulWidget {
   /// Añade una fila visual de indicadores cuadrados debajo del contador.
   final bool showPageDots;
 
+  /// Punto de corte opcional para colocar las flechas a los lados. Las vistas
+  /// densas pueden bajarlo cuando sus tarjetas pequeñas dejan espacio útil.
+  final double sideNavigationBreakpoint;
+
+  /// Permite bloquear las flechas durante operaciones temporales de la vista.
+  final bool navigationEnabled;
+
+  /// Reduce los elementos por página al ampliar el texto. Las rejillas de
+  /// imágenes sin rótulos pueden conservar su composición fija.
+  final bool adaptPageSizeToTextScale;
+
   @override
   State<PagedItems<T>> createState() => _PagedItemsState<T>();
 }
 
 class _PagedItemsState<T> extends State<PagedItems<T>> {
+  static const _separacionTarjetas = 18.0;
+  static const _separacionFilas = 8.0;
+
   int page = 0;
   int? _focoAtendido;
 
@@ -81,7 +104,7 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
   int get _porPagina {
     final base = widget.pageSize < 1 ? 1 : widget.pageSize;
     final escala = Pantalla.escalaDeTexto(context);
-    if (escala <= 1.2) return base;
+    if (!widget.adaptPageSizeToTextScale || escala <= 1.2) return base;
     return (base / escala).ceil().clamp(1, base);
   }
 
@@ -108,7 +131,8 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
         // En tablet las flechas van siempre a los lados. En un móvil no caben
         // sin estrangular la lista, así que van siempre debajo: dentro de un
         // mismo dispositivo nunca cambian de sitio.
-        final aLosLados = restricciones.maxWidth >= Pantalla.media;
+        final aLosLados =
+            restricciones.maxWidth >= widget.sideNavigationBreakpoint;
         final reservarFlechas =
             !widget.hideNavigationWhenSinglePage || _hayVariasPaginas;
         return Column(
@@ -198,7 +222,9 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
   );
 
   Widget _flecha({required bool anterior}) {
-    final puede = anterior ? page > 0 : page < _paginas - 1;
+    final puede =
+        widget.navigationEnabled &&
+        (anterior ? page > 0 : page < _paginas - 1);
     return NavigationArrowButton(
       previous: anterior,
       label: anterior ? 'Página anterior' : 'Página siguiente',
@@ -213,20 +239,28 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
 
   Widget _rejilla(List<T> visibles) => LayoutBuilder(
     builder: (context, restricciones) {
-      final cabenPorAncho =
-          ((restricciones.maxWidth + 18) / (widget.minCardWidth + 18)).floor();
+      final cabenPorAncho = ((restricciones.maxWidth + _separacionTarjetas) /
+              (widget.minCardWidth + _separacionTarjetas))
+          .floor();
       final columnas = cabenPorAncho.clamp(1, widget.maxColumns);
-      final ancho = (restricciones.maxWidth - (columnas - 1) * 18) / columnas;
+      final ancho =
+          (restricciones.maxWidth - (columnas - 1) * _separacionTarjetas) /
+          columnas;
       final rejilla = Wrap(
         alignment: WrapAlignment.start,
         runAlignment: WrapAlignment.start,
-        spacing: 18,
-        runSpacing: 8,
+        spacing: _separacionTarjetas,
+        runSpacing: _separacionFilas,
         children: visibles
             .map((item) => SizedBox(width: ancho, child: widget.builder(item)))
             .toList(),
       );
-      final alturaReservada = widget.minGridHeight;
+      final filasReservadas = (_porPagina / columnas).ceil();
+      final alturaCalculada = widget.gridItemHeight == null
+          ? null
+          : filasReservadas * widget.gridItemHeight! +
+                (filasReservadas - 1) * _separacionFilas;
+      final alturaReservada = alturaCalculada ?? widget.minGridHeight;
       final rejillaConAltura = alturaReservada == null
           ? rejilla
           : ConstrainedBox(

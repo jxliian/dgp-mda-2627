@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "AUTOVIDA · Flutter en Chrome",
+      "request": "launch",
+      "type": "dart",
+      "cwd": "${workspaceFolder}/src/frontend",
+      "program": "lib/main.dart",
+      "deviceId": "chrome",
+      "args": [
+        "--dart-define=API_BASE_URL=http://127.0.0.1:8000"
+      ]
+    }
+  ]
+}

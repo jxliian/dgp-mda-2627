@@ -73,7 +73,7 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 | Portadas V1 / V2 | `WelcomeScreen` |
 | Elección de aulas del alumno | `StudentClassesScreen` |
 | Buscarse por foto | `StudentSelectionScreen` |
-| Login del alumno | `LoginScreen`, acceso exclusivo con dibujos para dígitos |
+| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; cuatro selecciones y repetición permitida |
 | Selección de días | `DaysScreen` |
 | Pantalla inicial del alumno | `AgendaScreen`, fecha, filtros y paginación |
 | Vista de tarea | `TaskDetailScreen` |
@@ -89,7 +89,12 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 | Crear / modificar usuario | `UserEditorScreen` |
 | Crear / modificar aula | `ClassEditorScreen` |
 | Asociaciones | `AssociationsScreen` |
-| Ajustes y foto | `SettingsScreen` |
+| Ajustes propios | `SettingsScreen`, con acceso a foto y al menú de accesibilidad |
+| Ajustes de accesibilidad | `AccessibilitySettingsMenuScreen` compartida entre alumno y administración; categorías editadas con `AccessSettingsScreen` y `AccessEditor` |
+| Cambiar modo de contraseña del alumno | `StudentPasswordChangeScreen`, solo para administración; pide introducir y confirmar la nueva clave |
+| Elegir foto propia | `StudentPhotoPickerScreen`; carga de foto activa y 24 avatares de demostración aún no seleccionables |
+
+La contraseña visual utiliza imágenes e identificadores del catálogo propio del backend. Ese catálogo no es ARASAAC. La API de ARASAAC todavía no está integrada; los iconos de portada, aulas y opciones de accesibilidad tienen puntos de sustitución documentados en el código. Las fotos y los avatares pertenecen a un contrato de identidad separado.
 
 El teclado visual representa los dígitos `0–9` mediante símbolos estables; envía la contraseña numérica habitual, compatible con bcrypt. Administración debe configurar una contraseña numérica para el alumnado. Las cuentas de personal, familia y administración mantienen el teclado convencional.
 
@@ -128,20 +133,19 @@ La autenticación requiere conexión y el token no se persiste. Después de rein
 
 ## Reglas de interfaz
 
-Tres reglas que valen para todas las pantallas. Están escritas aquí y
-aplicadas en un único sitio del código, para que una pantalla nueva nazca
-coherente en lugar de arreglarse después.
+Estos criterios se aplican de forma compartida en el tema, `PageShell`, los
+controles reutilizables y los comentarios de las pantallas para que las nuevas
+vistas mantengan la misma accesibilidad y comportamiento responsive.
 
 ### 1. Una sola barra, siempre arriba
 
-`PageShell` dibuja la única barra de la aplicación, y siempre en el mismo
-orden: volver a la izquierda, título, y a la derecha las acciones de la
-pantalla, la foto de la sesión y las de sesión. Todos sus botones son
-`BarAction`, de modo que comparten contorno, altura y tipografía: no hay
-botones de texto mezclados con botones de contorno. En pantalla estrecha pasan
-a iconos con nombre accesible.
+`PageShell` dibuja la cabecera compartida: volver a la izquierda, título
+centrado cuando corresponde y acciones de pantalla/sesión a la derecha. Los
+botones de cabecera reutilizan `BarAction` y adaptan su presentación al ancho
+disponible, manteniendo una etiqueta accesible.
 
-No hay barra inferior. Una pantalla no añade navegación por su cuenta.
+`PageShell` no añade un pie global. Las acciones propias del contenido se
+organizan con `ScreenActions` o `FormActions` cuando corresponde.
 
 ### 2. Dónde van las acciones del contenido
 
@@ -176,27 +180,20 @@ orientaciones.
 
 ### 4. El contenido crece; lo que lo rodea, menos
 
-Un alumno puede poner la letra en «Enorme», que es el doble del tamaño base.
-Tampoco entonces debe tener que desplazar la pantalla: si no cupiera, la
-aplicación dejaría de servir justo a quien más la necesita.
+Los perfiles pueden ampliar el texto hasta «Enorme», el doble del tamaño base.
+El diseño intenta evitar el desplazamiento en los flujos objetivo de tabletas,
+pero conserva el scroll cuando el tamaño de pantalla o el zoom del sistema no
+permiten mostrar todo sin recortar contenido.
 
 Para que quepa, lo que crece al doble es **lo que hay que leer** —el nombre de
 la tarea, su explicación, los nombres de los días— y no lo que lo rodea:
 
-| Qué | Hasta cuánto crece |
-|---|---|
-| Contenido | sin límite, lo que diga el perfil |
-| Título de la pantalla | 1,3 × |
-| Rótulos de los botones de acción | 1,4 × |
-| Insignias de estado | 1,4 × |
-
-Además, con `Pantalla.letraGrande` (1,45 × o más) los iconos decorativos
-encogen o desaparecen, las barras pasan a iconos, las listas reparten menos
-elementos por página y el ancho cómodo de lectura crece con la letra, porque
-se mide en caracteres por línea y no en píxeles.
-
-El grupo `letra enorme` de `test/sin_scroll_test.dart` comprueba la agenda, la
-tarea, el selector de día y la accesibilidad con la letra al máximo.
+`EscalaTextoPerfil` aplica el tamaño de letra elegido en AUTOVIDA al contenido;
+los controles compartidos limitan su propio crecimiento para que botones,
+columnas y cabeceras no cambien bruscamente. El zoom del sistema operativo se
+respeta y, junto al espacio disponible, decide cuándo pasar a una distribución
+compacta. Se prioriza evitar el scroll en tablets, pero se mantiene cuando es
+necesario para no recortar contenido.
 
 ## Accesibilidad y límites
 
@@ -316,4 +313,4 @@ Estas pruebas crean exclusivamente `autovida_test` con el esquema y la migració
 
 Capturas de Chrome con datos ficticios: [portada](previews/portada.png), [administración](previews/administracion.png), [editor de tareas](previews/crear_tarea.png) y [ejecución de un paso](previews/paso.png).
 
-Evidencia de una validación histórica: `flutter analyze` sin incidencias; 15 pruebas Flutter superadas; compilación web completada; 158 pruebas PostgreSQL superadas y cuatro fallos esperados anteriores. También se recorrieron en Chrome el acceso visual, la finalización de pasos/tarea, la creación de una cuenta y de una tarea con un paso, y el envío de progreso después de desconectar y recuperar la red. Esta evidencia no valida el árbol actual: en esta revisión hay 22 archivos de prueba Flutter y no se han podido ejecutar porque Flutter y Dart no están disponibles en PowerShell. No se ha validado Android ni el uso con alumnado real.
+Evidencia histórica: la revisión anterior registró análisis, pruebas Flutter/backend y recorridos en Chrome. Para resultados vigentes, consultar la sección «Evidencias de revisión» de la [guía técnica](../../docs/explicacion%20frontend/GUIA_FRONTEND.md), que separa expresamente esa evidencia histórica de las comprobaciones del árbol actual. No se ha validado el uso con alumnado real ni con tecnologías de apoyo en tabletas físicas.

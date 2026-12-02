@@ -49,6 +49,14 @@ class Medidas {
   static const alturaFicha = 132.0; // Fila de una lista pulsable
   static const iconoFicha = 60.0; // Icono de una fila
   static const iconoFichaVertical = 108.0; // Icono de una tarjeta en rejilla
+  static const imagenAjustes =
+      220.0; // Imagen principal de las opciones propias
+  static const iconoAjustesCompacto = 96.0; // Imagen en una columna estrecha
+  static const avatarCabeceraAlumno = 72.0;
+  static const alturaTarjetaAjustes = 360.0;
+  static const avatarMarcador = 160.0;
+  static const avatarCamara = 184.0;
+  static const marcadoresPorPagina = 6;
   static const radioTarjeta = 18.0;
   static const radioControl = 14.0;
   static const trazo = 1.5;
@@ -93,14 +101,66 @@ class Pantalla {
   static double escalaDeTexto(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(16) / 16;
 
-  /// Con la letra muy grande todo ocupa el doble y hay que recortar lo que no
-  /// es información: iconos decorativos, márgenes y elementos por página.
+  /// La preferencia de letra agranda el texto, pero no cambia la estructura de
+  /// tarjetas ni convierte los botones de la cabecera en iconos. Solo el zoom
+  /// del sistema operativo activa los diseños compactos.
   static bool letraGrande(BuildContext context) =>
-      escalaDeTexto(context) >= 1.45;
+      escalaDeTexto(context) / EscalaTextoPerfil.factorOf(context) >= 1.45;
 
   /// Ancho máximo cómodo para leer un párrafo seguido. Por encima de esto la
   /// línea se hace larga y cuesta volver al principio del renglón.
   static const anchoDeLectura = 680.0;
+}
+
+/// Recuerda cuánto de la escala tipográfica viene de los ajustes de Autovida.
+/// Sirve para mantener estable la estructura y limitar solo el texto de los
+/// controles, respetando el zoom que haya configurado el sistema operativo.
+/// Criterio: el tamaño de letra del perfil no debe reorganizar la pantalla;
+/// los breakpoints usan el zoom del sistema y el espacio disponible.
+class EscalaTextoPerfil extends InheritedWidget {
+  const EscalaTextoPerfil({
+    super.key,
+    required this.factor,
+    required super.child,
+  });
+
+  final double factor;
+
+  static double factorOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<EscalaTextoPerfil>()?.factor ??
+      1;
+
+  static double escalaDeControl(
+    BuildContext context, {
+    double maxFactor = 1.35,
+  }) {
+    final factorPerfil = factorOf(context);
+    final factorSistema =
+        MediaQuery.textScalerOf(context).scale(1) / factorPerfil;
+    final factorAplicado = factorPerfil.clamp(1.0, maxFactor).toDouble();
+    return factorSistema * factorAplicado;
+  }
+
+  /// Limita el incremento propio de la aplicación sin anular el zoom del SO.
+  static Widget limitarTextoDeControl(
+    BuildContext context,
+    Widget child, {
+    double maxFactor = 1.35,
+  }) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: media.copyWith(
+        textScaler: TextScaler.linear(
+          escalaDeControl(context, maxFactor: maxFactor),
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  bool updateShouldNotify(EscalaTextoPerfil oldWidget) =>
+      factor != oldWidget.factor;
 }
 
 Color colorDesdeHex(String value) {
@@ -150,6 +210,7 @@ class _Colores {
       ? Colors.white
       : Paleta.papel;
   Color get campo => oscuro ? const Color(0xff22352f) : Paleta.blanco;
+
   /// Borde de superficies: tarjetas, separadores y bandas.
   Color get borde => oscuro
       ? Colors.white70

@@ -1,10 +1,18 @@
+// Criterios de calidad para esta pantalla:
+// - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
+// - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
+// - Mantener posiciones y patrones visuales consistentes entre pantallas.
+// - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
+// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../models/validation.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
-import 'access_settings_screen.dart';
+import 'accessibility_settings_menu_screen.dart';
 import 'color_settings_screen.dart';
+import 'student_photo_picker_screen.dart';
 
 /// Accesibilidad del alumno y contraseña de las cuentas del centro y familia.
 class SettingsScreen extends StatefulWidget {
@@ -95,7 +103,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (usuario == null) return const SizedBox.shrink();
     return PageShell(
       title: 'Mis ajustes',
-      subtitle: usuario.displayName,
+      subtitle: usuario.role == UserRole.student ? null : usuario.displayName,
+      headerAvatar: usuario.role == UserRole.student
+          ? const SessionAvatar(
+              size: Medidas.avatarCabeceraAlumno,
+              openSettings: false,
+            )
+          : null,
       child: usuario.role == UserRole.student
           ? _vistaDeAlumno(usuario)
           : Form(
@@ -131,24 +145,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// estrecha o se agranda la letra, para que nunca se deformen ni desborden.
   Widget _vistaDeAlumno(AppUser usuario) {
     final state = AppScope.of(context);
+    final puedeCambiarFoto =
+        puedeEditar && !ocupado && state.canSetProfilePhoto(usuario);
     final opciones =
         <Widget Function({required bool vertical, required double minHeight})>[
+          ({required vertical, required minHeight}) => Semantics(
+            button: true,
+            enabled: puedeCambiarFoto,
+            child: ActionTile(
+              title: 'Mi foto',
+              icon: Icons.account_circle_outlined,
+              leading: UserAvatar(
+                user: usuario,
+                size: vertical
+                    ? Medidas.imagenAjustes
+                    : Medidas.iconoAjustesCompacto,
+              ),
+              vertical: vertical,
+              height: minHeight,
+              showEdge: false,
+              onTap: puedeCambiarFoto
+                  ? () async {
+                      await openPage(context, const StudentPhotoPickerScreen());
+                      if (mounted) setState(() {});
+                    }
+                  : null,
+            ),
+          ),
           ({required vertical, required minHeight}) => Semantics(
             button: true,
             enabled: !ocupado,
             child: ActionTile(
               title: 'Accesibilidad',
-              subtitle: 'Letra, colores y apoyos',
               icon: Icons.accessibility_new,
+              leading: _pictogramaAccesibilidad(vertical: vertical),
               vertical: vertical,
               height: minHeight,
-              edge: Paleta.bosque,
+              showEdge: false,
               onTap: ocupado
                   ? null
                   : () async {
                       await openPage(
                         context,
-                        AccessSettingsScreen(
+                        AccessibilitySettingsMenuScreen(
                           user: usuario,
                           enabled: puedeEditar,
                         ),
@@ -156,28 +195,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       if (mounted) setState(() {});
                     },
             ),
-          ),
-          ({required vertical, required minHeight}) => ProfilePhotoEditor(
-            user: usuario,
-            label: 'Mi foto',
-            localOnly: state.profilePhotoIsLocal(usuario),
-            enabled:
-                puedeEditar && !ocupado && state.canSetProfilePhoto(usuario),
-            onBusyChanged: (value) => setState(() => ocupado = value),
-            onError: (msg) => setState(() => error = msg),
-            onSelected: (bytes) async {
-              await state.saveProfilePhoto(usuario, bytes);
-              if (mounted) {
-                setState(() {
-                  error = null;
-                  aviso = state.profilePhotoSavedMessage(usuario);
-                });
-              }
-            },
-            asTile: true,
-            vertical: vertical,
-            height: minHeight,
-            edge: Paleta.terracota,
           ),
         ];
 
@@ -188,9 +205,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           builder: (context, restricciones) {
             final letraGrande = Pantalla.letraGrande(context);
             final dosColumnas =
-                restricciones.maxWidth >= Pantalla.media && !letraGrande;
+                restricciones.maxWidth >= Pantalla.compacta && !letraGrande;
             final minHeight = dosColumnas
-                ? (opciones.length <= 2 ? 320.0 : 220.0)
+                ? (opciones.length <= 2 ? Medidas.alturaTarjetaAjustes : 220.0)
                 : (letraGrande
                       ? 140.0
                       : (opciones.length <= 2 ? 200.0 : 140.0));
@@ -235,6 +252,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  /// Imagen provisional de accesibilidad. Al integrar ARASAAC, sustituir el
+  /// Icon por el pictograma resuelto desde un proveedor compartido, conservar
+  /// el contenedor y encajar la imagen con `BoxFit.contain`.
+  Widget _pictogramaAccesibilidad({required bool vertical}) {
+    final scheme = Theme.of(context).colorScheme;
+    final lado = vertical
+        ? Medidas.imagenAjustes
+        : Medidas.iconoAjustesCompacto;
+    return ExcludeSemantics(
+      child: Container(
+        width: lado,
+        height: lado,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          borderRadius: BorderRadius.circular(Medidas.radioControl),
+          border: Border.all(
+            color: scheme.outlineVariant,
+            width: Medidas.trazo,
+          ),
+        ),
+        child: Icon(
+          Icons.accessibility_new,
+          size: lado * .72,
+          color: scheme.onPrimaryContainer,
         ),
       ),
     );
@@ -297,10 +344,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppScope.of(context);
     final ajustesDeAdulto = state.adultAccess;
     return [
-      const SectionTitle(
-        'Cómo la veo',
-        hint: 'Solo en este dispositivo.',
-      ),
+      const SectionTitle('Cómo la veo', hint: 'Solo en este dispositivo.'),
       // El mismo criterio que en la accesibilidad del alumno: se elige entre
       // opciones, no se escribe un número.
       OptionPicker<int>(
@@ -346,11 +390,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: ocupado
                 ? null
                 : () async {
-                    await openPage<bool>(
+                    final actualizados = await openPage<AccessSettings>(
                       context,
-                      ColorSettingsScreen(settings: ajustesDeAdulto),
+                      ColorSettingsScreen(settings: ajustesDeAdulto.copy()),
                     );
-                    if (mounted) setState(() {});
+                    if (!mounted || actualizados == null) return;
+                    ajustesDeAdulto.values.addAll(actualizados.toJson());
+                    setState(() {});
                   },
             icon: const Icon(Icons.palette_outlined),
             label: const Text('Configurar los colores'),
@@ -390,6 +436,5 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _servidorSinLecturaDePerfil =
       'El servidor no devuelve tus ajustes actuales: solo se envía lo que '
       'cambies aquí.';
-  static const _ajustesProtegidos =
-      'Tus ajustes están protegidos. Pide ayuda.';
+  static const _ajustesProtegidos = 'Tus ajustes están protegidos. Pide ayuda.';
 }

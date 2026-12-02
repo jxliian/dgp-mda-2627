@@ -7,10 +7,15 @@ import '../theme.dart';
 /// si no tiene ninguno, un icono deducido del título.
 ///
 /// Es decorativo: el título de la tarea ya dice lo mismo, así que se oculta a
-/// los lectores de pantalla para no repetir información. Por eso mismo, si el
-/// pictograma no se puede traer ---no hay red, el número ya no existe en
-/// ARASAAC--- se cae al icono sin romper nada: el texto sigue ahí y la
-/// pantalla no se bloquea.
+/// los lectores de pantalla para no repetir información. Si el pictograma no
+/// se puede cargar, se muestra el icono de respaldo y la pantalla sigue
+/// funcionando; el título conserva la información para el usuario.
+/// ARASAAC (pendiente): este widget es un punto visual de sustitución, pero
+/// `taskIcon()` todavía asigna iconos Material mediante palabras del título.
+/// Cuando exista contrato de pictogramas, resolverlos con una clave estable de
+/// tarea y un proveedor/caché compartido, nunca con peticiones por tarjeta.
+/// Mantener el marco y el encaje `contain`; ofrecer semántica si la imagen
+/// aporta información que no esté ya expresada por el título.
 class ContentPicture extends StatelessWidget {
   const ContentPicture({
     super.key,

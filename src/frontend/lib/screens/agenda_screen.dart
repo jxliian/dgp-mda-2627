@@ -1,3 +1,10 @@
+// Criterios de calidad para esta pantalla:
+// - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
+// - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
+// - Mantener posiciones y patrones visuales consistentes entre pantallas.
+// - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
+// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
@@ -14,9 +21,14 @@ import 'task_editor_screen.dart';
 /// Las tareas ocupan el centro de la pantalla. Todo lo demás ---elegir día,
 /// la foto, inicio, ajustes y salir--- vive en la única barra de arriba.
 class AgendaScreen extends StatefulWidget {
-  const AgendaScreen({super.key, required this.student});
+  const AgendaScreen({
+    super.key,
+    required this.student,
+    this.isHomeScreen = false,
+  });
 
   final AppUser student;
+  final bool isHomeScreen;
 
   @override
   State<AgendaScreen> createState() => _AgendaScreenState();
@@ -194,6 +206,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     return PageShell(
+      showBackButton: !widget.isHomeScreen,
       title: esSuPropiaAgenda
           ? 'Mis tareas'
           : 'Tareas de ${widget.student.displayName}',

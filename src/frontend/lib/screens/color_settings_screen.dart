@@ -1,3 +1,10 @@
+// Criterios de calidad para esta pantalla:
+// - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
+// - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
+// - Mantener posiciones y patrones visuales consistentes entre pantallas.
+// - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
+// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../ui/ui.dart';
@@ -107,7 +114,9 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
         ),
         ScreenActions(
           primary: FilledButton.icon(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: widget.enabled
+                ? () => Navigator.pop(context, widget.settings.copy())
+                : null,
             icon: const Icon(Icons.check),
             label: const Text('Usar estos colores'),
           ),
@@ -186,5 +195,4 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
       ),
     );
   }
-
 }

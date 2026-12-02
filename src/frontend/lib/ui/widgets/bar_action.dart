@@ -29,14 +29,18 @@ class BarAction extends StatelessWidget {
   final double fontSize;
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-    onPressed: onPressed,
-    icon: Icon(icon, size: iconSize),
-    label: Text(label),
-    style: OutlinedButton.styleFrom(
-      minimumSize: Size(0, height),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      textStyle: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) => EscalaTextoPerfil.limitarTextoDeControl(
+    context,
+    OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: iconSize),
+      label: Text(label),
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(0, height),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        textStyle: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600),
+      ),
     ),
+    maxFactor: 1.3,
   );
 }

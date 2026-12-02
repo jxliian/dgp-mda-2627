@@ -1,0 +1,178 @@
+// Criterios de calidad para esta pantalla:
+// - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
+// - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
+// - Mantener posiciones y patrones visuales consistentes entre pantallas.
+// - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
+// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../models/domain.dart';
+import '../models/validation.dart';
+import '../state/app_state.dart';
+import '../ui/ui.dart';
+
+/// Recoge y confirma la nueva contraseña de un alumno al cambiar su modo.
+/// La pantalla solo se abre desde los ajustes administrativos de accesibilidad.
+class StudentPasswordChangeScreen extends StatefulWidget {
+  const StudentPasswordChangeScreen({
+    super.key,
+    required this.student,
+    required this.imageMode,
+  });
+
+  final AppUser student;
+  final bool imageMode;
+
+  @override
+  State<StudentPasswordChangeScreen> createState() =>
+      _StudentPasswordChangeScreenState();
+}
+
+class _StudentPasswordChangeScreenState
+    extends State<StudentPasswordChangeScreen> {
+  final password = TextEditingController();
+  String? firstPassword;
+  bool mostrandoErrorConfirmacion = false;
+
+  bool get confirming => firstPassword != null;
+
+  @override
+  void dispose() {
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<List<PasswordLoginImage>> _passwordImages() async {
+    final images = await AppScope.of(context).repository.passwordImages();
+    if (images.length < minImagenesContrasena) {
+      throw const FormatException(
+        'El catálogo no tiene suficientes imágenes activas para crear la contraseña.',
+      );
+    }
+    return images;
+  }
+
+  void _alCambiarEntrada() => setState(() {});
+
+  void _continuar() {
+    if (password.text.length != minContrasenaAlumno) return;
+    if (!confirming) {
+      setState(() {
+        firstPassword = password.text;
+        password.clear();
+      });
+      return;
+    }
+    if (password.text != firstPassword) {
+      setState(() {
+        password.clear();
+        mostrandoErrorConfirmacion = true;
+      });
+      unawaited(_mostrarErrorConfirmacion());
+      return;
+    }
+    Navigator.of(context).pop(password.text);
+  }
+
+  Future<void> _mostrarErrorConfirmacion() async {
+    await showAppErrorDialog(
+      context,
+      title: 'Las contraseñas no coinciden',
+      message:
+          'La segunda contraseña es distinta. Pulsa «Volver» para empezar '
+          'de nuevo y repetir la contraseña.',
+      actionLabel: 'Volver',
+      actionIcon: Icons.arrow_back,
+      onAction: () {
+        Navigator.of(context).pop();
+        if (!mounted) return;
+        setState(() {
+          firstPassword = null;
+          password.clear();
+          mostrandoErrorConfirmacion = false;
+        });
+      },
+    );
+    if (mounted) setState(() => mostrandoErrorConfirmacion = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final esAdministrador = AppScope.of(context).user?.role == UserRole.admin;
+    return PageShell(
+      title: 'Nueva contraseña',
+      subtitle: widget.student.displayName,
+      headerAvatar: UserAvatar(user: widget.student, size: 64),
+      centerHeader: true,
+      maxContentWidth: widget.imageMode ? 1500 : 1000,
+      child: esAdministrador
+          ? widget.imageMode
+                ? LoadPanel<List<PasswordLoginImage>>(
+                    load: _passwordImages,
+                    builder: (images) => _panel(images),
+                  )
+                : _panel(const [])
+          : const Notice(
+              'Solo administración puede cambiar la contraseña de un alumno.',
+            ),
+    );
+  }
+
+  Widget _panel(List<PasswordLoginImage> images) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              confirming
+                  ? 'Confirma la nueva contraseña'
+                  : 'Crea la nueva contraseña',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            widget.imageMode
+                ? 'Selecciona cuatro imágenes. Puedes repetirlas.'
+                : 'Selecciona cuatro dígitos. Puedes repetirlos.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+          const SizedBox(height: 16),
+          if (widget.imageMode)
+            StudentImagePasswordPad(
+              password: password,
+              images: images,
+              habilitado: !mostrandoErrorConfirmacion,
+              puedeEnviar:
+                  !mostrandoErrorConfirmacion &&
+                  password.text.length == minImagenesContrasena,
+              enviando: false,
+              actionLabel: confirming ? 'Confirmar contraseña' : 'Continuar',
+              actionIcon: confirming ? Icons.check : Icons.arrow_forward,
+              onSubmit: _continuar,
+              onChange: _alCambiarEntrada,
+            )
+          else
+            StudentNumericPasswordPad(
+              password: password,
+              habilitado: !mostrandoErrorConfirmacion,
+              puedeEnviar:
+                  !mostrandoErrorConfirmacion &&
+                  password.text.length == minContrasenaAlumno,
+              enviando: false,
+              actionLabel: confirming ? 'Confirmar contraseña' : 'Continuar',
+              actionIcon: confirming ? Icons.check : Icons.arrow_forward,
+              onSubmit: _continuar,
+              onChange: _alCambiarEntrada,
+            ),
+        ],
+      ),
+    ),
+  );
+}

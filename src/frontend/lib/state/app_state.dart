@@ -7,6 +7,7 @@ import '../models/domain.dart';
 import '../services/api_client.dart';
 import '../services/arasaac.dart';
 import '../services/demo_repository.dart';
+import '../services/profile_photos.dart';
 import '../services/repository.dart';
 
 class AppState extends ChangeNotifier {
@@ -279,9 +280,13 @@ class AppState extends ChangeNotifier {
     final own =
         user?.username == account.username && user?.role == account.role;
     if (own && repository.canSetOwnAvatar) {
-      await repository.uploadAvatar(image, 'perfil.png');
+      await repository.uploadAvatar(image, profilePhotoFilename(image));
     } else {
-      await repository.uploadAvatarOf(account, image, 'perfil.png');
+      await repository.uploadAvatarOf(
+        account,
+        image,
+        profilePhotoFilename(image),
+      );
     }
     photoChanged();
   }

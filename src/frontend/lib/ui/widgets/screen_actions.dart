@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme.dart';
 
 /// Acciones al pie del contenido de una pantalla, siempre en el mismo sitio.
 ///
@@ -55,9 +56,9 @@ class ScreenActions extends StatelessWidget {
   static const _maximoDelRotulo = 1.4;
 
   @override
-  Widget build(BuildContext context) => MediaQuery.withClampedTextScaling(
-    maxScaleFactor: _maximoDelRotulo,
-    child: Padding(
+  Widget build(BuildContext context) => EscalaTextoPerfil.limitarTextoDeControl(
+    context,
+    Padding(
       padding: EdgeInsets.only(top: topPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,5 +86,6 @@ class ScreenActions extends StatelessWidget {
         ],
       ),
     ),
+    maxFactor: _maximoDelRotulo,
   );
 }

@@ -1,40 +1,31 @@
+// Criterios de calidad: pantalla compartida entre alumno y administración,
+// responsive para tablets, controles táctiles amplios y guardado aislado por
+// categoría. Los iconos de AccessEditor son provisionales y tienen preparado
+// el punto de sustitución por el proveedor compartido de pictogramas ARASAAC.
+
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../models/validation.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'access_editor.dart';
-import 'access_section_screen.dart';
+import 'student_password_change_screen.dart';
 
-/// Accesibilidad de un alumno: un menú con sus tres grupos.
-///
-/// Estaban incrustados en mitad del formulario de datos personales, de modo
-/// que para cambiar el tamaño de letra había que bajar entre el nombre de
-/// usuario y la contraseña. Son dos cosas distintas y se editan por separado.
-///
-/// Los doce ajustes caben en una pantalla, pero puestos en fila se leen como
-/// un amasijo: por eso se reparten en Personalización, Apoyos y Acciones,
-/// cada uno con su pantalla. Los ajustes son los mismos y se guardan juntos,
-/// así que el botón de guardar está aquí y en cada una de las tres.
-///
-/// Vale para las dos situaciones: administración editando a un alumno y el
-/// propio alumno en sus ajustes. Solo cambia quién puede tocar los permisos.
+/// Formulario reutilizable para una categoría de accesibilidad.
 class AccessSettingsScreen extends StatefulWidget {
   const AccessSettingsScreen({
     super.key,
     required this.user,
+    this.section = AccessSettingsSection.supports,
+    this.settings,
     this.permissions = false,
     this.enabled = true,
   });
 
-  /// Alumno cuyos ajustes se editan.
   final AppUser user;
-
-  /// Si se muestran los interruptores de permisos, que solo ve quien
-  /// administra la cuenta.
+  final AccessSettingsSection section;
+  final AccessSettings? settings;
   final bool permissions;
-
-  /// Si se pueden modificar. Un alumno sin permiso los ve pero no los cambia.
   final bool enabled;
 
   @override
@@ -42,86 +33,99 @@ class AccessSettingsScreen extends StatefulWidget {
 }
 
 class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
-  final form = GlobalKey<FormState>();
   final nuevaContrasena = TextEditingController();
-  final repetirContrasena = TextEditingController();
   late AccessSettings ajustes;
   late AccessSettings originales;
   bool guardando = false;
+  bool abriendoCambioContrasena = false;
+  bool? modoContrasenaActualizado;
   String? error;
 
+  bool get _esAdministrador =>
+      AppScope.of(context).user?.role == UserRole.admin;
+  bool get _puedeGestionarPermisos => widget.permissions && _esAdministrador;
   bool get _cambioModoImagenes =>
       ajustes.flag('img_pwd') != originales.flag('img_pwd');
+  bool get _necesitaActualizarContrasena =>
+      _cambioModoImagenes &&
+      modoContrasenaActualizado != ajustes.flag('img_pwd');
+
+  Set<String> get _clavesDeSeccion => switch (widget.section) {
+    AccessSettingsSection.personalization => {
+      'fontsize',
+      'ntasks_visible',
+      'ndays_visible',
+      'main_col',
+      'sec_col',
+    },
+    AccessSettingsSection.supports => {
+      'pictograms',
+      'contrast',
+      'talkback',
+      'timebar',
+    },
+    AccessSettingsSection.actions => {
+      'prof_mod',
+      'profile_mod',
+      'task_mod',
+      'img_pwd',
+    },
+  };
 
   @override
   void initState() {
     super.initState();
-    originales = widget.user.access.copy();
+    originales = (widget.settings ?? widget.user.access).copy();
     ajustes = originales.copy();
   }
 
   @override
   void dispose() {
     nuevaContrasena.dispose();
-    repetirContrasena.dispose();
     super.dispose();
   }
 
-  /// Solo se envía lo que ha cambiado: así esta pantalla no pisa datos que se
-  /// editan en la otra.
+  /// La petición contiene exclusivamente los campos de esta categoría.
   Json get _cambios => {
-    for (final entrada in ajustes.toJson().entries)
-      if (entrada.value != originales.values[entrada.key])
-        entrada.key: entrada.value,
-    if (_cambioModoImagenes) 'password': nuevaContrasena.text,
+    for (final clave in _clavesDeSeccion)
+      if (ajustes.values['stud_access_$clave'] !=
+          originales.values['stud_access_$clave'])
+        'stud_access_$clave': ajustes.values['stud_access_$clave'],
+    if (widget.section == AccessSettingsSection.actions &&
+        _cambioModoImagenes &&
+        !_necesitaActualizarContrasena)
+      'password': nuevaContrasena.text,
   };
 
-  String? _validarNuevaContrasena(String? value) {
+  String? _validarNuevaContrasena() {
     if (!_cambioModoImagenes) return null;
-    if (value == null || value.isEmpty) {
-      return 'Define una nueva contraseña para cambiar el modo de acceso.';
+    if (_necesitaActualizarContrasena || nuevaContrasena.text.isEmpty) {
+      return 'Actualiza la contraseña antes de guardar el cambio de modo.';
     }
     return ajustes.flag('img_pwd')
-        ? studentPasswordError(value)
-        : studentNumericPasswordError(value);
-  }
-
-  /// Abre uno de los tres grupos. Los ajustes son el mismo objeto, así que lo
-  /// que se cambia ahí dentro se ve al volver.
-  Future<void> abrir(AccessSection seccion) async {
-    await openPage<void>(
-      context,
-      AccessSectionScreen(
-        user: widget.user,
-        section: seccion,
-        settings: ajustes,
-        permissions: widget.permissions,
-        enabled: widget.enabled && !guardando,
-        form: form,
-        nuevaContrasena: nuevaContrasena,
-        repetirContrasena: repetirContrasena,
-        cambioModoImagenes: () => _cambioModoImagenes,
-        validarContrasena: _validarNuevaContrasena,
-        onSave: guardar,
-      ),
-    );
-    if (mounted) setState(() {});
+        ? studentPasswordError(nuevaContrasena.text)
+        : studentNumericPasswordError(nuevaContrasena.text);
   }
 
   Future<void> guardar() async {
     if (guardando || !widget.enabled) return;
-    // El formulario de la contraseña vive en la pantalla de Acciones: cuando
-    // se guarda desde el menú no hay nada que validar.
-    if (!(form.currentState?.validate() ?? true)) return;
-    final state = AppScope.of(context);
-    final cambios = _cambios;
-    if (cambios.isEmpty) {
-      state.confirm('No había cambios');
-      if (widget.permissions && mounted) {
-        Navigator.of(context).pop(ajustes.copy());
-      }
+    if (widget.section == AccessSettingsSection.actions &&
+        _necesitaActualizarContrasena) {
+      await _mostrarAvisoDeActualizacion();
       return;
     }
+    final errorContrasena = _validarNuevaContrasena();
+    if (errorContrasena != null) {
+      setState(() => error = errorContrasena);
+      return;
+    }
+
+    final cambios = _cambios;
+    if (cambios.isEmpty) {
+      Navigator.of(context).pop(ajustes.copy());
+      return;
+    }
+    final state = AppScope.of(context);
     setState(() {
       guardando = true;
       error = null;
@@ -131,85 +135,180 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       if (state.user?.username == widget.user.username) {
         await state.refreshProfile();
       }
-      if (mounted) {
-        state.confirm('Ajustes guardados');
-        if (widget.permissions) {
-          Navigator.of(context).pop(ajustes.copy());
-        } else {
-          setState(() => originales = ajustes.copy());
-        }
-      }
-    } on Object catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (!mounted) return;
+      state.confirm('Ajustes guardados');
+      Navigator.of(context).pop(ajustes.copy());
+    } on Object catch (exception) {
+      if (mounted) setState(() => error = exception.toString());
     } finally {
       if (mounted) setState(() => guardando = false);
     }
   }
 
+  Future<void> _mostrarAvisoDeActualizacion() => showAppErrorDialog(
+    context,
+    title: 'Actualiza la contraseña',
+    message: ajustes.flag('img_pwd')
+        ? 'Para activar la contraseña con imágenes, primero crea y confirma '
+              'la nueva contraseña con el botón «Actualizar contraseña».'
+        : 'Para volver a la contraseña numérica, primero crea y confirma '
+              'la nueva contraseña con el botón «Actualizar contraseña».',
+    actionLabel: 'Volver a ajustes',
+    actionIcon: Icons.arrow_back,
+    onAction: () => Navigator.of(context).pop(),
+  );
+
+  void _alCambiarAjustes() {
+    setState(() {
+      error = null;
+      if (modoContrasenaActualizado != ajustes.flag('img_pwd')) {
+        modoContrasenaActualizado = null;
+        nuevaContrasena.clear();
+      }
+    });
+  }
+
+  Future<void> _actualizarContrasena() async {
+    if (!_puedeGestionarPermisos ||
+        !widget.enabled ||
+        !_cambioModoImagenes ||
+        abriendoCambioContrasena) {
+      return;
+    }
+    final modoObjetivo = ajustes.flag('img_pwd');
+    setState(() {
+      abriendoCambioContrasena = true;
+      error = null;
+    });
+    try {
+      final nueva = await openPage<String>(
+        context,
+        StudentPasswordChangeScreen(
+          student: widget.user,
+          imageMode: modoObjetivo,
+        ),
+      );
+      if (!mounted) return;
+      if (nueva != null) {
+        setState(() {
+          nuevaContrasena.text = nueva;
+          modoContrasenaActualizado = modoObjetivo;
+        });
+      }
+    } on Object catch (exception) {
+      if (mounted) setState(() => error = exception.toString());
+    } finally {
+      if (mounted) setState(() => abriendoCambioContrasena = false);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => PageShell(
-    title: 'Accesibilidad',
-    subtitle: widget.user.displayName,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!widget.enabled) const Notice(_protegidos),
-        LayoutBuilder(
-          builder: (context, restricciones) {
-            final enFila =
-                restricciones.maxWidth >= Pantalla.media &&
-                !Pantalla.letraGrande(context);
-            final fichas = [
-              for (final seccion in AccessSection.values)
-                if (seccion != AccessSection.acciones || widget.permissions)
-                  _ficha(seccion, vertical: enFila),
-            ];
-            if (!enFila) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final ficha in fichas) ...[
-                    ficha,
-                    const SizedBox(height: 14),
-                  ],
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < fichas.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 18),
-                  Expanded(child: fichas[i]),
-                ],
-              ],
-            );
-          },
-        ),
-        if (error != null) Notice(error!, error: true),
-        FormActions(
-          busy: guardando || !widget.enabled,
-          onSave: guardar,
-          label: 'Guardar',
-          topPadding: 18,
-        ),
-      ],
+  Widget build(BuildContext context) {
+    // Esta categoría contiene permisos de cuenta y el cambio de credenciales;
+    // solo administración puede entrar. La pantalla y su editor son comunes.
+    final accionesNoAutorizadas =
+        widget.section == AccessSettingsSection.actions &&
+        !_puedeGestionarPermisos;
+    final titulo = switch (widget.section) {
+      AccessSettingsSection.personalization => 'Personalización',
+      AccessSettingsSection.supports => 'Apoyos',
+      AccessSettingsSection.actions => 'Acciones',
+    };
+    return PageShell(
+      title: 'Accesibilidad: $titulo',
+      subtitle: widget.user.displayName,
+      centerHeader: true,
+      headerAvatar: UserAvatar(
+        user: widget.user,
+        size: Medidas.avatarCabeceraAlumno,
+      ),
+      actionsEnabled: !guardando && !abriendoCambioContrasena,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!widget.enabled) const Notice(_ajustesProtegidos),
+          if (accionesNoAutorizadas)
+            const Notice(
+              'Esta categoría solo está disponible para administración.',
+            ),
+          if (!accionesNoAutorizadas) ...[
+            AccessEditor(
+              settings: ajustes,
+              section: widget.section,
+              enabled:
+                  widget.enabled && !guardando && !abriendoCambioContrasena,
+              onChange: _alCambiarAjustes,
+            ),
+            if (widget.section == AccessSettingsSection.actions &&
+                _puedeGestionarPermisos)
+              _controlActualizarContrasena(),
+            FormActions(
+              busy: guardando || !widget.enabled || abriendoCambioContrasena,
+              onSave: guardar,
+              label: 'Guardar',
+              responsive: true,
+              errorMessage: error,
+              topPadding: 18,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _controlActualizarContrasena() => Padding(
+    padding: const EdgeInsets.only(top: 18),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final boton = FilledButton.icon(
+          onPressed:
+              _cambioModoImagenes &&
+                  _necesitaActualizarContrasena &&
+                  !abriendoCambioContrasena &&
+                  widget.enabled
+              ? _actualizarContrasena
+              : null,
+          icon: abriendoCambioContrasena
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.lock_reset),
+          label: const Text('Actualizar contraseña'),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 68),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            textStyle: const TextStyle(fontSize: 20),
+          ),
+        );
+        final estado = _cambioModoImagenes
+            ? Text(
+                _necesitaActualizarContrasena
+                    ? 'Necesario para aplicar el cambio de modo.'
+                    : 'Contraseña confirmada. Ya puedes guardar.',
+                style: Theme.of(context).textTheme.bodyLarge,
+              )
+            : null;
+        if (constraints.maxWidth < 520) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              boton,
+              if (estado != null) ...[const SizedBox(height: 8), estado],
+            ],
+          );
+        }
+        return Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [boton, ?estado],
+        );
+      },
     ),
   );
 
-  Widget _ficha(AccessSection seccion, {required bool vertical}) => ActionTile(
-    title: seccion.rotulo,
-    subtitle: seccion.descripcion,
-    icon: switch (seccion) {
-      AccessSection.personalizacion => Icons.tune,
-      AccessSection.apoyos => Icons.volunteer_activism_outlined,
-      AccessSection.acciones => Icons.manage_accounts_outlined,
-    },
-    vertical: vertical,
-    edge: Paleta.bosque,
-    onTap: guardando ? null : () => abrir(seccion),
-  );
-
-  static const _protegidos =
+  static const _ajustesProtegidos =
       'Estos ajustes están protegidos. Pide ayuda al administrador.';
 }

@@ -18,6 +18,7 @@ class ActionTile extends StatelessWidget {
     this.vertical = false,
     this.badges = const [],
     this.edge = Paleta.bosque,
+    this.showEdge = true,
     this.height,
   });
 
@@ -37,6 +38,9 @@ class ActionTile extends StatelessWidget {
   final List<Widget> badges;
   final Color edge;
 
+  /// Permite quitar el filo decorativo cuando el contexto pide una tarjeta neutra.
+  final bool showEdge;
+
   /// Altura fija, para las fichas que deben llenar la pantalla.
   final double? height;
 
@@ -50,11 +54,11 @@ class ActionTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Filo de color: identifica la ficha sin añadir texto ni sombras.
-            SizedBox(
-              width: Medidas.filoTarjeta,
-              child: ColoredBox(color: edge),
-            ),
+            if (showEdge)
+              SizedBox(
+                width: Medidas.filoTarjeta,
+                child: ColoredBox(color: edge),
+              ),
             Expanded(
               child: InkWell(
                 onTap: onTap,
@@ -135,40 +139,44 @@ class ActionTile extends StatelessWidget {
 
   Widget _textos(BuildContext context) {
     final alineacionTexto = vertical ? TextAlign.center : TextAlign.start;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: vertical
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          textAlign: alineacionTexto,
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w600,
-            letterSpacing: .15,
-            height: 1.25,
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 6),
+    return EscalaTextoPerfil.limitarTextoDeControl(
+      context,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: vertical
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
           Text(
-            subtitle!,
+            title,
             textAlign: alineacionTexto,
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .15,
+              height: 1.25,
+            ),
           ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              subtitle!,
+              textAlign: alineacionTexto,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+          if (badges.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: vertical ? WrapAlignment.center : WrapAlignment.start,
+              children: badges,
+            ),
+          ],
         ],
-        if (badges.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: vertical ? WrapAlignment.center : WrapAlignment.start,
-            children: badges,
-          ),
-        ],
-      ],
+      ),
+      maxFactor: 1.35,
     );
   }
 }
