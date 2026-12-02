@@ -28,7 +28,7 @@ class PageShell extends StatelessWidget {
     this.showBackButton = true,
     this.maxContentWidth = Medidas.anchoMaximo,
     this.backButtonHeight = 76,
-    this.backButtonIconSize = 34,
+    this.backButtonIconSize = Medidas.dibujoDeBarra,
     this.backButtonFontSize = 22,
     this.fitContentToViewport = false,
   });

@@ -220,6 +220,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
             icon: Icons.calendar_month_outlined,
             concept: 'elegir_dia',
             label: 'Elegir día',
+            iconSize: Medidas.dibujoDeBarra,
             onPressed: elegirDia,
           ),
       ],

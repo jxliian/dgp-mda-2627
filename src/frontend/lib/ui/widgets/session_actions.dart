@@ -52,17 +52,21 @@ class _SessionActionsState extends State<SessionActions> {
     );
   }
 
+  static const _tamanoDelDibujo = Medidas.dibujoDeBarra;
+
   List<Widget> _iconos(BuildContext context) => [
     IconAction(
       icon: Icons.home_outlined,
       concept: 'inicio',
       label: 'Inicio',
+      iconSize: _tamanoDelDibujo,
       onPressed: widget.enabled ? () => goHome(context) : null,
     ),
     IconAction(
       icon: Icons.logout,
       concept: 'salir',
       label: 'Salir',
+      iconSize: _tamanoDelDibujo,
       onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
     ),
   ];

@@ -46,6 +46,11 @@ class Medidas {
 
   static const alturaBoton = 84.0; // Acción principal
   static const alturaBotonMenor = 64.0; // Secundarias (mínimo WCAG 2.2: 24)
+
+  /// Lado del pictograma de un botón de la barra. Sin rótulo al lado, el
+  /// dibujo es lo único que se ve: a 24 dentro de un botón de 64 se quedaba
+  /// pequeño y sobraba marco.
+  static const dibujoDeBarra = 38.0;
   static const alturaFicha = 132.0; // Fila de una lista pulsable
   static const iconoFicha = 60.0; // Icono de una fila
   static const iconoFichaVertical = 108.0; // Icono de una tarjeta en rejilla
