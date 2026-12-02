@@ -48,6 +48,7 @@ def subir_foto(
     rol_destino="student",
     username_destino="pablo",
     propia=False,
+    alt_text=None,
 ):
     ruta = (
         "/users/me/avatar"
@@ -57,6 +58,7 @@ def subir_foto(
     return client.put(
         ruta,
         files={"file": (nombre, contenido)},
+        data={"alt_text": alt_text} if alt_text is not None else None,
         headers=as_user(usuario),
     )
 
@@ -297,9 +299,12 @@ def test_personal_de_otra_clase_no_gestiona_sus_tareas(client):
 # --------------------------------------------------------- foto de perfil
 
 def test_admin_establece_un_png_en_el_perfil_comun(client):
-    assert subir_foto(client, "admin", PNG).status_code == 200
+    upload = subir_foto(client, "admin", PNG, alt_text="Retrato de Pablo")
+    assert upload.status_code == 200
+    assert upload.json()["alt_text"] == "Retrato de Pablo"
     foto = client.get("/users/student/pablo/avatar-image", headers=as_user("pablo"))
     assert foto.headers["content-type"] == "image/png"
+    assert foto.headers["x-alt-text"] == "Retrato%20de%20Pablo"
     assert foto.content == PNG
 
 

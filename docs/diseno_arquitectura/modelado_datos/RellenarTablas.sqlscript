@@ -1,7 +1,7 @@
 -- Datos locales de prueba. Contraseña de todas las cuentas: 1234.
 -- Los hashes bcrypt son independientes y se generaron para esta contraseña.
 
-INSERT INTO Avatar (avatar_alt, avatar_bin)
+INSERT INTO Avatar (alt_text, avatar_bin)
 SELECT
     'Foto de perfil predeterminada de ' || account.username,
     convert_to($avatar$
@@ -23,7 +23,7 @@ FROM (VALUES
     ('ana', 'Ana García', '$2b$12$Gw3NF.DENYx0dOmqkzbKve2YSqtUAMpN3.dcUjyeJrzEQfIw60TMO')
 ) AS account(username, full_name, password)
 JOIN Avatar AS avatar
-  ON avatar.avatar_alt = 'Foto de perfil predeterminada de ' || account.username;
+  ON avatar.alt_text = 'Foto de perfil predeterminada de ' || account.username;
 
 INSERT INTO Admn (admn_usr) VALUES ('admin');
 INSERT INTO Staff (staff_usr) VALUES ('lucia');

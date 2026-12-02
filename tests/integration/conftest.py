@@ -76,7 +76,7 @@ def engine():
 def _add_account(conn, username, full_name):
     avatar_id = conn.execute(
         text(
-            "INSERT INTO Avatar (avatar_alt, avatar_bin) "
+            "INSERT INTO Avatar (alt_text, avatar_bin) "
             "VALUES (:alt, :image) RETURNING avatar_id"
         ),
         {"alt": "Foto de perfil de prueba", "image": b"<svg xmlns='http://www.w3.org/2000/svg'></svg>"},

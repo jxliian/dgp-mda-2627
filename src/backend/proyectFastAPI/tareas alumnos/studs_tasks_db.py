@@ -51,7 +51,7 @@ def _load_steps_for_student(
         return {}
     step_rows = db.execute(
         text(
-            "SELECT step.step_id, step.step_description, step.step_pictogram_id, "
+            "SELECT step.step_id, step.step_description, step.step_pictogram_id, step.step_pictogram_alt_text, "
             "COALESCE(progress.step_finished, step.step_finished, FALSE) AS step_finished, "
             "step.step_index, step.generic_task_id_fk "
             "FROM Steps step "
@@ -75,6 +75,7 @@ def _load_steps_for_student(
                 "step_id": step["step_id"],
                 "step_description": step["step_description"],
                 "step_pictogram_id": step["step_pictogram_id"],
+                "step_pictogram_alt_text": step["step_pictogram_alt_text"],
                 "step_finished": bool(step["step_finished"]),
                 "step_index": step["step_index"],
             }
@@ -222,7 +223,7 @@ def list_student_tasks(
         text(
             "SELECT * FROM ("
             "SELECT task.task_id, task.task_title, "
-            "task.task_pictogram_id, "
+            "task.task_pictogram_id, task.task_pictogram_alt_text, "
             "COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS task_start_hour, "
             "task.task_duration, task.task_creator, assigned.task_finished, "
             f"{EFFECTIVE_TASK_STATUS_SQL} AS task_status, "
@@ -296,7 +297,7 @@ def update_student_task_progress(
 
         existing = db.execute(
             text(
-                "SELECT task.task_id, task.task_title, task.task_pictogram_id, "
+                "SELECT task.task_id, task.task_title, task.task_pictogram_id, task.task_pictogram_alt_text, "
                 "COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS task_start_hour, "
                 "task.task_start_hour AS base_start_hour, "
                 "task.task_duration, task.task_creator, task.alt_task_id_fk, "
@@ -508,6 +509,7 @@ def update_student_task_progress(
             "task_id": existing["task_id"],
             "task_title": existing["task_title"],
             "task_pictogram_id": existing["task_pictogram_id"],
+            "task_pictogram_alt_text": existing["task_pictogram_alt_text"],
             "task_start_hour": existing["task_start_hour"],
             "task_duration": existing["task_duration"],
             "task_creator": existing["task_creator"],
@@ -544,6 +546,7 @@ def create_task(
     task_duration: int,
     alt_task_id_fk: int | None,
     task_pictogram_id: int | None = None,
+    task_pictogram_alt_text: str | None = None,
 ) -> dict:
     """Crea una tarea asociada al usuario autorizado que la solicita."""
     if creator_role not in {"staff", "parent", "student"}:
@@ -601,14 +604,15 @@ def create_task(
         task = db.execute(
             text(
                 "INSERT INTO Tasks "
-                "(task_title, task_pictogram_id, task_start_hour, task_duration, task_creator, alt_task_id_fk) "
-                "VALUES (:task_title, :task_pictogram_id, :task_start_hour, :task_duration, :creator_username, :alt_task_id_fk) "
-                "RETURNING task_id, task_title, task_pictogram_id, task_start_hour, task_duration, task_creator, "
+                "(task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, alt_task_id_fk) "
+                "VALUES (:task_title, :task_pictogram_id, :task_pictogram_alt_text, :task_start_hour, :task_duration, :creator_username, :alt_task_id_fk) "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, "
                 "FALSE AS task_finished, alt_task_id_fk"
             ),
             {
                 "task_title": task_title,
                 "task_pictogram_id": task_pictogram_id,
+                "task_pictogram_alt_text": task_pictogram_alt_text if task_pictogram_id is not None else None,
                 "task_start_hour": task_start_hour,
                 "task_duration": task_duration,
                 "creator_username": creator_username,
@@ -700,7 +704,7 @@ def set_alternative_task(
             text(
                 "UPDATE Tasks SET alt_task_id_fk = :alt_task_id_fk "
                 "WHERE task_id = :task_id AND task_creator = :creator_username "
-                "RETURNING task_id, task_title, task_pictogram_id, task_start_hour, task_duration, task_creator, "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, "
                 f"{TASK_FINISHED_SQL} AS task_finished, alt_task_id_fk"
             ),
             {
@@ -900,7 +904,7 @@ def reorder_task_steps(
             )
         ordered_steps = db.execute(
             text(
-                "SELECT step_id, step_description, step_pictogram_id, step_finished, step_index "
+                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, step_index "
                 "FROM Steps WHERE generic_task_id_fk = :task_id "
                 "ORDER BY step_index, step_id"
             ),
@@ -931,9 +935,11 @@ def update_task_step(
     class_name: str | None = None,
     step_pictogram_id: int | None = None,
     update_pictogram: bool = False,
+    step_pictogram_alt_text: str | None = None,
+    update_pictogram_alt_text: bool = False,
 ) -> dict:
     """Actualiza el contenido o índice de un paso y conserva su secuencia."""
-    if step_description is None and step_index is None and not update_pictogram:
+    if step_description is None and step_index is None and not update_pictogram and not update_pictogram_alt_text:
         raise CatalogError(ErrorCode.NO_UPDATE_FIELDS)
 
     try:
@@ -1012,18 +1018,29 @@ def update_task_step(
         if update_pictogram:
             db.execute(
                 text(
-                    "UPDATE Steps SET step_pictogram_id = :pictogram_id "
+                    "UPDATE Steps SET step_pictogram_id = :pictogram_id, "
+                    "step_pictogram_alt_text = :pictogram_alt_text "
                     "WHERE step_id = :step_id AND generic_task_id_fk = :task_id"
                 ),
                 {
                     "pictogram_id": step_pictogram_id,
+                    "pictogram_alt_text": step_pictogram_alt_text if step_pictogram_id is not None else None,
                     "step_id": step_id,
                     "task_id": task_id,
                 },
             )
+        elif update_pictogram_alt_text:
+            db.execute(
+                text(
+                    "UPDATE Steps SET step_pictogram_alt_text = CASE "
+                    "WHEN step_pictogram_id IS NULL THEN NULL ELSE :pictogram_alt_text END "
+                    "WHERE step_id = :step_id AND generic_task_id_fk = :task_id"
+                ),
+                {"pictogram_alt_text": step_pictogram_alt_text, "step_id": step_id, "task_id": task_id},
+            )
         updated_step = db.execute(
             text(
-                "SELECT step_id, step_description, step_pictogram_id, step_finished, "
+                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, "
                 "step_index, generic_task_id_fk FROM Steps "
                 "WHERE step_id = :step_id AND generic_task_id_fk = :task_id"
             ),
@@ -1050,6 +1067,7 @@ def create_task_step(
     step_description: str,
     class_name: str | None = None,
     step_pictogram_id: int | None = None,
+    step_pictogram_alt_text: str | None = None,
 ) -> dict:
     """Añade un paso a una tarea autorizada y lo coloca al final de su orden."""
     try:
@@ -1068,14 +1086,15 @@ def create_task_step(
         step = db.execute(
             text(
                 "INSERT INTO Steps "
-                "(step_description, step_pictogram_id, step_finished, step_index, generic_task_id_fk) "
-                "VALUES (:description, :pictogram_id, FALSE, :step_index, :task_id) "
-                "RETURNING step_id, step_description, step_pictogram_id, step_finished, "
+                "(step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, step_index, generic_task_id_fk) "
+                "VALUES (:description, :pictogram_id, :pictogram_alt_text, FALSE, :step_index, :task_id) "
+                "RETURNING step_id, step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, "
                 "step_index, generic_task_id_fk"
             ),
             {
                 "description": step_description,
                 "pictogram_id": step_pictogram_id,
+                "pictogram_alt_text": step_pictogram_alt_text if step_pictogram_id is not None else None,
                 "step_index": next_index,
                 "task_id": task_id,
             },
@@ -1149,6 +1168,7 @@ def update_student_task(
     task_duration: int,
     alt_task_id_fk: int | None,
     task_pictogram_id: int | None = None,
+    task_pictogram_alt_text: str | None = None,
 ) -> dict:
     """Actualiza una tarea individual de un alumno respetando rol, autoría, relación y horario."""
     if creator_role not in {"staff", "parent", "student"}:
@@ -1277,9 +1297,10 @@ def update_student_task(
                 "UPDATE Tasks "
                 "SET task_title = :task_title, task_start_hour = :task_start_hour, "
                 "task_duration = :task_duration, alt_task_id_fk = :alt_task_id_fk, "
-                "task_pictogram_id = :task_pictogram_id "
+                "task_pictogram_id = :task_pictogram_id, "
+                "task_pictogram_alt_text = :task_pictogram_alt_text "
                 "WHERE task_id = :task_id "
-                "RETURNING task_id, task_title, task_pictogram_id, task_start_hour, task_duration, "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, "
                 "task_creator, alt_task_id_fk"
             ),
             {
@@ -1289,6 +1310,7 @@ def update_student_task(
                 "task_duration": task_duration,
                 "alt_task_id_fk": alt_task_id_fk,
                 "task_pictogram_id": task_pictogram_id,
+                "task_pictogram_alt_text": task_pictogram_alt_text if task_pictogram_id is not None else None,
             },
         ).mappings().one()
 

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Path, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
@@ -154,21 +154,22 @@ def get_login_mode(
 
 @router.post("/password-images", status_code=201, dependencies=[Depends(require_admin)])
 async def create_password_image(
-    file: UploadFile = File(...), db: Session = Depends(get_db)
+    file: UploadFile = File(...), alt_text: str | None = Form(None, max_length=255), db: Session = Depends(get_db)
 ) -> dict:
     """Añade una imagen al catálogo; requiere administrador."""
     return _password_image_response(
-        auth_db.create_password_image(db, await _read_password_image(file))
+        auth_db.create_password_image(db, await _read_password_image(file), alt_text.strip() if alt_text and alt_text.strip() else None)
     )
 
 
 @router.put("/password-images/{pwd_id}", dependencies=[Depends(require_admin)])
 async def update_password_image(
-    pwd_id: int = Path(ge=0, le=9), file: UploadFile = File(...), db: Session = Depends(get_db)
+    pwd_id: int = Path(ge=0, le=9), file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255), db: Session = Depends(get_db)
 ) -> dict:
     """Reemplaza el binario de una imagen activa; requiere administrador."""
     return _password_image_response(
-        auth_db.update_password_image(db, pwd_id, await _read_password_image(file))
+        auth_db.update_password_image(db, pwd_id, await _read_password_image(file), alt_text.strip() if alt_text and alt_text.strip() else None)
     )
 
 

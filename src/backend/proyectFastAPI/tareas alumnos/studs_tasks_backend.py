@@ -33,6 +33,7 @@ class CreateTaskRequest(BaseModel):
     task_duration: StrictInt = Field(gt=0)
     alt_task_id_fk: StrictInt | None = Field(default=None, gt=0)
     task_pictogram_id: StrictInt | None = Field(default=None, gt=0)
+    task_pictogram_alt_text: str | None = Field(default=None, max_length=255)
 
     @field_validator("task_title")
     @classmethod
@@ -49,6 +50,12 @@ class CreateTaskRequest(BaseModel):
             raise ValueError("La hora debe expresarse sin zona horaria")
         return value
 
+    @field_validator("task_pictogram_alt_text")
+    @classmethod
+    def clean_task_alt_text(cls, value: str | None) -> str | None:
+        value = value.strip() if value is not None else None
+        return value or None
+
 
 class SetAlternativeTaskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -61,6 +68,7 @@ class CreateTaskStepRequest(BaseModel):
 
     step_description: str = Field(strict=True, min_length=1)
     step_pictogram_id: StrictInt | None = Field(default=None, gt=0)
+    step_pictogram_alt_text: str | None = Field(default=None, max_length=255)
 
     @field_validator("step_description")
     @classmethod
@@ -69,6 +77,12 @@ class CreateTaskStepRequest(BaseModel):
         if not value:
             raise ValueError("La descripción del paso no puede estar vacía")
         return value
+
+    @field_validator("step_pictogram_alt_text")
+    @classmethod
+    def clean_step_alt_text(cls, value: str | None) -> str | None:
+        value = value.strip() if value is not None else None
+        return value or None
 
 
 class ReorderTaskStepsRequest(BaseModel):
@@ -90,6 +104,7 @@ class UpdateTaskStepRequest(BaseModel):
     step_description: str | None = Field(default=None, strict=True, min_length=1)
     step_index: StrictInt | None = Field(default=None, ge=0)
     step_pictogram_id: StrictInt | None = Field(default=None, gt=0)
+    step_pictogram_alt_text: str | None = Field(default=None, max_length=255)
 
     @field_validator("step_description")
     @classmethod
@@ -100,6 +115,12 @@ class UpdateTaskStepRequest(BaseModel):
         if not value:
             raise ValueError("La descripción del paso no puede estar vacía")
         return value
+
+    @field_validator("step_pictogram_alt_text")
+    @classmethod
+    def clean_step_alt_text(cls, value: str | None) -> str | None:
+        value = value.strip() if value is not None else None
+        return value or None
 
 
 class UpdateTaskProgressRequest(BaseModel):
@@ -131,6 +152,7 @@ def create_task_step(
         payload.step_description,
         None,
         payload.step_pictogram_id,
+        payload.step_pictogram_alt_text,
     )
 
 
@@ -177,6 +199,8 @@ def update_individual_task_step(
         None,
         payload.step_pictogram_id,
         "step_pictogram_id" in payload.model_fields_set,
+        payload.step_pictogram_alt_text,
+        "step_pictogram_alt_text" in payload.model_fields_set,
     )
 
 
@@ -224,6 +248,7 @@ def create_student_task(
         payload.task_duration,
         payload.alt_task_id_fk,
         payload.task_pictogram_id,
+        payload.task_pictogram_alt_text,
     )
 
 
@@ -287,6 +312,7 @@ def update_student_task(
         payload.task_duration,
         payload.alt_task_id_fk,
         payload.task_pictogram_id,
+        payload.task_pictogram_alt_text,
     )
 
 
@@ -312,6 +338,7 @@ def create_my_task(
         payload.task_duration,
         payload.alt_task_id_fk,
         payload.task_pictogram_id,
+        payload.task_pictogram_alt_text,
     )
 
 
@@ -437,6 +464,7 @@ def update_my_task(
         payload.task_duration,
         payload.alt_task_id_fk,
         payload.task_pictogram_id,
+        payload.task_pictogram_alt_text,
     )
 
 

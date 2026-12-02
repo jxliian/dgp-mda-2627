@@ -256,10 +256,10 @@ class UsersManagementDB:
 
             avatar_id = db.execute(
                 text(
-                    "INSERT INTO Avatar (avatar_alt, avatar_bin) "
-                    "VALUES (:avatar_alt, :avatar_bin) RETURNING avatar_id"
+                    "INSERT INTO Avatar (alt_text, avatar_bin) "
+                    "VALUES (:alt_text, :avatar_bin) RETURNING avatar_id"
                 ),
-                {"avatar_alt": "Foto de perfil predeterminada", "avatar_bin": DEFAULT_AVATAR},
+                {"alt_text": "Foto de perfil predeterminada", "avatar_bin": DEFAULT_AVATAR},
             ).scalar_one()
             db.execute(
                 text(
@@ -475,7 +475,7 @@ class UsersManagementDB:
             db.rollback()
             return _error(ErrorCode.USER_UPDATE_FAILED)
 
-    def updateAvatar(self, db: Session, username: str, image: bytes) -> dict:
+    def updateAvatar(self, db: Session, username: str, image: bytes, alt_text: str | None = None) -> dict:
         """Reemplaza la imagen de perfil vinculada a la cuenta común."""
         try:
             user = db.execute(
@@ -491,10 +491,10 @@ class UsersManagementDB:
 
             avatar_id = db.execute(
                 text(
-                    "INSERT INTO Avatar (avatar_alt, avatar_bin) "
-                    "VALUES (:avatar_alt, :avatar_bin) RETURNING avatar_id"
+                    "INSERT INTO Avatar (alt_text, avatar_bin) "
+                    "VALUES (:alt_text, :avatar_bin) RETURNING avatar_id"
                 ),
-                {"avatar_alt": "Foto de perfil", "avatar_bin": image},
+                {"alt_text": alt_text or f"Foto de perfil de {username}", "avatar_bin": image},
             ).scalar_one()
             db.execute(
                 text("UPDATE users SET avatar_id_fk = :avatar_id WHERE username = :username"),
@@ -521,7 +521,7 @@ class UsersManagementDB:
         try:
             row = db.execute(
                 text(
-                    "SELECT u.avatar_id_fk AS avatar_id, a.avatar_bin "
+                    "SELECT u.avatar_id_fk AS avatar_id, a.avatar_bin, a.alt_text "
                     "FROM users u LEFT JOIN Avatar a ON a.avatar_id = u.avatar_id_fk "
                     "WHERE u.username = :username"
                 ),
@@ -533,6 +533,7 @@ class UsersManagementDB:
             return _ok(
                 avatar_id=row["avatar_id"],
                 avatar_bin=bytes(image) if image is not None else None,
+                alt_text=row["alt_text"],
             )
         except Exception:
             return _error(ErrorCode.USER_LOOKUP_FAILED)

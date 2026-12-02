@@ -14,11 +14,12 @@ PNG_1X1 = base64.b64decode(
 )
 
 
-def upload(client, image=PNG_1X1, user="admin"):
+def upload(client, image=PNG_1X1, user="admin", alt_text=None):
     return client.post(
         "/auth/password-images",
         headers=as_user(user),
         files={"file": ("pictograma.png", image, "image/png")},
+        data={"alt_text": alt_text} if alt_text is not None else None,
     )
 
 
@@ -107,10 +108,11 @@ def test_borrar_desactiva_conserva_imagen_y_no_rompe_login_existente(client, eng
     assert removed.status_code == 200
     with engine.connect() as conn:
         row = conn.execute(
-            text("SELECT pwd_bin, pwd_active FROM passwords WHERE pwd_id = :id"), {"id": ids[0]}
+            text("SELECT pwd_bin, pwd_active, alt_text FROM passwords WHERE pwd_id = :id"), {"id": ids[0]}
         ).one()
     assert bytes(row.pwd_bin) == PNG_1X1
     assert row.pwd_active is False
+    assert row.alt_text == "Imagen de contraseña"
 
     login = client.post(
         "/auth/login", json={"username": "pablo", "password": password, "role": "student"}
@@ -120,24 +122,37 @@ def test_borrar_desactiva_conserva_imagen_y_no_rompe_login_existente(client, eng
 
 def test_solo_se_modifica_imagen_activa_y_el_catalogo_informa_binario_estado_e_id(client, engine):
     reset_catalog(engine)
-    image_id = upload(client).json()["pwd_id"]
+    created = upload(client, alt_text="Pictograma de un gato").json()
+    image_id = created["pwd_id"]
+    assert created["alt_text"] == "Pictograma de un gato"
     response = client.get("/auth/password-images", headers=as_user("admin"))
     assert response.status_code == 200
     item = response.json()["images"][0]
-    assert item == {"pwd_id": image_id, "pwd_bin": base64.b64encode(PNG_1X1).decode(), "pwd_active": True}
+    assert item == {"pwd_id": image_id, "pwd_bin": base64.b64encode(PNG_1X1).decode(), "pwd_active": True, "alt_text": "Pictograma de un gato"}
 
     replacement = b"\xff\xd8\xffupdated\xff\xd9"
     assert client.put(
         f"/auth/password-images/{image_id}",
         headers=as_user("admin"),
         files={"file": ("actualizada.jpg", replacement, "image/jpeg")},
+        data={"alt_text": "Imagen alternativa"},
     ).status_code == 200
     with engine.connect() as conn:
         stored_image = conn.execute(
-            text("SELECT pwd_bin FROM passwords WHERE pwd_id = :id"), {"id": image_id}
-        ).scalar_one()
-        assert bytes(stored_image) == replacement
-    assert client.delete(f"/auth/password-images/{image_id}", headers=as_user("admin")).status_code == 200
+            text("SELECT pwd_bin, alt_text FROM passwords WHERE pwd_id = :id"), {"id": image_id}
+        ).one()
+        assert bytes(stored_image.pwd_bin) == replacement
+        assert stored_image.alt_text == "Imagen alternativa"
+    preserved = client.put(
+        f"/auth/password-images/{image_id}",
+        headers=as_user("admin"),
+        files={"file": ("otra.jpg", replacement, "image/jpeg")},
+    )
+    assert preserved.status_code == 200
+    assert preserved.json()["alt_text"] == "Imagen alternativa"
+    deleted = client.delete(f"/auth/password-images/{image_id}", headers=as_user("admin"))
+    assert deleted.status_code == 200
+    assert deleted.json()["alt_text"] == "Imagen alternativa"
     inactive = client.put(
         f"/auth/password-images/{image_id}",
         headers=as_user("admin"),

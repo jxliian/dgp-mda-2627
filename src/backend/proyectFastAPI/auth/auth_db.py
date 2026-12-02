@@ -122,7 +122,7 @@ class AuthDB:
     def get_password_images(self, db: Session) -> dict:
         """Devuelve el catálogo de imágenes, codificando los binarios en Base64."""
         rows = db.execute(
-            text("SELECT pwd_id, pwd_bin, pwd_active FROM passwords ORDER BY pwd_id")
+            text("SELECT pwd_id, pwd_bin, pwd_active, alt_text FROM passwords ORDER BY pwd_id")
         ).mappings().all()
         return success_response(
             images=[
@@ -130,6 +130,7 @@ class AuthDB:
                     "pwd_id": row["pwd_id"],
                     "pwd_bin": base64.b64encode(row["pwd_bin"]).decode("ascii"),
                     "pwd_active": row["pwd_active"],
+                    "alt_text": row["alt_text"],
                 }
                 for row in rows
             ]
@@ -147,34 +148,35 @@ class AuthDB:
             )
         return success_response(stud_access_img_pwd=enabled)
 
-    def create_password_image(self, db: Session, image: bytes) -> dict:
+    def create_password_image(self, db: Session, image: bytes, alt_text: str | None = None) -> dict:
         try:
             db.execute(text("LOCK TABLE passwords IN EXCLUSIVE MODE"))
             image_count = db.execute(text("SELECT COUNT(*) FROM passwords")).scalar_one()
             if image_count >= 10:
                 db.rollback()
                 return error_response(ErrorCode.PASSWORD_IMAGE_LIMIT)
-            pwd_id = db.execute(
-                text("INSERT INTO passwords (pwd_bin) VALUES (:image) RETURNING pwd_id"),
-                {"image": image},
-            ).scalar_one()
+            row = db.execute(
+                text("INSERT INTO passwords (pwd_bin, alt_text) VALUES (:image, :alt_text) RETURNING pwd_id, alt_text"),
+                {"image": image, "alt_text": alt_text or "Imagen de contraseña"},
+            ).mappings().one()
             db.commit()
-            return success_response(pwd_id=pwd_id)
+            return success_response(pwd_id=row["pwd_id"], alt_text=row["alt_text"])
         except Exception:
             db.rollback()
             return error_response(ErrorCode.INTERNAL_ERROR)
 
-    def update_password_image(self, db: Session, pwd_id: int, image: bytes) -> dict:
+    def update_password_image(self, db: Session, pwd_id: int, image: bytes, alt_text: str | None = None) -> dict:
         try:
             result = db.execute(
-                text("UPDATE passwords SET pwd_bin = :image WHERE pwd_id = :pwd_id AND pwd_active = TRUE"),
-                {"image": image, "pwd_id": pwd_id},
-            )
-            if not result.rowcount:
+                text("UPDATE passwords SET pwd_bin = :image, alt_text = COALESCE(:alt_text, alt_text) "
+                     "WHERE pwd_id = :pwd_id AND pwd_active = TRUE RETURNING alt_text"),
+                {"image": image, "pwd_id": pwd_id, "alt_text": alt_text},
+            ).mappings().first()
+            if not result:
                 db.rollback()
                 return error_response(ErrorCode.USER_NOT_FOUND)
             db.commit()
-            return success_response(pwd_id=pwd_id)
+            return success_response(pwd_id=pwd_id, alt_text=result["alt_text"])
         except Exception:
             db.rollback()
             return error_response(ErrorCode.INTERNAL_ERROR)
@@ -182,14 +184,14 @@ class AuthDB:
     def deactivate_password_image(self, db: Session, pwd_id: int) -> dict:
         try:
             result = db.execute(
-                text("UPDATE passwords SET pwd_active = FALSE WHERE pwd_id = :pwd_id AND pwd_active = TRUE"),
+                text("UPDATE passwords SET pwd_active = FALSE WHERE pwd_id = :pwd_id AND pwd_active = TRUE RETURNING alt_text"),
                 {"pwd_id": pwd_id},
-            )
-            if not result.rowcount:
+            ).mappings().first()
+            if not result:
                 db.rollback()
                 return error_response(ErrorCode.USER_NOT_FOUND)
             db.commit()
-            return success_response(pwd_id=pwd_id)
+            return success_response(pwd_id=pwd_id, alt_text=result["alt_text"])
         except Exception:
             db.rollback()
             return error_response(ErrorCode.INTERNAL_ERROR)

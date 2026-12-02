@@ -1,6 +1,6 @@
 # Modelo relacional de cuentas y perfiles
 
-La foto de perfil pertenece a la entidad común `users`. Las especializaciones de rol heredan esa propiedad al referenciar `users.username`.
+La foto de perfil pertenece a la entidad común `users`. Las especializaciones de rol heredan esa propiedad al referenciar `users.username`. Tanto `Avatar` como `passwords` almacenan un `alt_text` obligatorio y no vacío para cada imagen.
 
 ```mermaid
 erDiagram
@@ -13,12 +13,13 @@ erDiagram
     passwords {
         smallint pwd_id PK
         bytes pwd_bin
+        string alt_text
         boolean pwd_active
     }
 
     Avatar {
         int avatar_id PK
-        string avatar_alt
+        string alt_text
         bytes avatar_bin
     }
     users {
@@ -58,11 +59,13 @@ erDiagram
         int task_id PK
         string task_title
         int task_pictogram_id "opcional; ID ARASAAC"
+        string task_pictogram_alt_text "opcional"
     }
     Steps {
         int step_id PK
         string step_description
         int step_pictogram_id "opcional; ID ARASAAC"
+        string step_pictogram_alt_text "opcional"
         int step_index
         int generic_task_id_fk FK
     }
@@ -70,9 +73,11 @@ erDiagram
 
 `users.avatar_id_fk` es obligatorio y referencia `Avatar.avatar_id`. En cada alta se crea una silueta predeterminada. Al cambiar la foto se actualiza la referencia común y se retira la imagen anterior cuando ninguna cuenta la usa. Cada cuenta pertenece a una especialización de rol; solo `Student` añade los campos de accesibilidad.
 
-`passwords` es un catálogo independiente de imágenes para el inicio gráfico del alumnado; no guarda contraseñas ni una relación por usuario. `pwd_id` es un dígito entre 0 y 9 que identifica la imagen enviada en la secuencia de acceso. El catálogo admite diez imágenes en total y no reutiliza los IDs desactivados. Por eso, una secuencia como los IDs 1, 2, 3 y 4 se representa como `1234`. La secuencia se hashea y se almacena en `users.password`, igual que las credenciales de texto. `Student.stud_access_img_pwd` activa este modo solo para la cuenta del alumno. `pwd_active` permite retirar una imagen de nuevas selecciones sin eliminar IDs que ya forman parte de contraseñas existentes.
+`passwords` es un catálogo independiente de imágenes para el inicio gráfico del alumnado; no guarda contraseñas ni una relación por usuario. `pwd_id` es un dígito entre 0 y 9 que identifica la imagen enviada en la secuencia de acceso. El catálogo admite diez imágenes en total y no reutiliza los IDs desactivados. Por eso, una secuencia como los IDs 1, 2, 3 y 4 se representa como `1234`. La secuencia se hashea y se almacena en `users.password`, igual que las credenciales de texto. `Student.stud_access_img_pwd` activa este modo solo para la cuenta del alumno. `pwd_active` permite retirar una imagen de nuevas selecciones sin eliminar IDs que ya forman parte de contraseñas existentes. El `alt_text` acompaña a cada imagen del catálogo y se devuelve en las respuestas de la API.
 
 ## Acceso a las fotos
+
+La API devuelve el texto alternativo junto con las respuestas de carga. Al servir la imagen binaria, incluye su `alt_text` en la cabecera `X-Alt-Text` con codificación percent-encoding UTF-8. Si una carga de avatar omite el campo opcional `alt_text`, se genera una descripción basada en el nombre del usuario.
 
 La API autoriza cada consulta con las relaciones existentes, sin añadir tablas. Antes del inicio de sesión, se pueden consultar únicamente fotos del alumnado matriculado para que cada estudiante elija su perfil en el acceso visual:
 
@@ -87,6 +92,6 @@ Para una base nueva, la definición vigente está en [CreacionTablas.sqlscript](
 
 ## Pictogramas de tareas y pasos
 
-`Tasks.task_pictogram_id` y `Steps.step_pictogram_id` son campos opcionales que guardan el identificador numérico positivo del pictograma seleccionado en ARASAAC. No tienen clave foránea porque el catálogo pertenece al servicio externo. El backend conserva únicamente el ID; el frontend busca los pictogramas en `https://api.arasaac.org/v1/pictograms/es/search/{keyword}` y usa el ID para mostrar el recurso. Enviar `null` deja la tarea o el paso sin pictograma.
+`Tasks.task_pictogram_id` y `Steps.step_pictogram_id` son campos opcionales que guardan el identificador numérico positivo del pictograma seleccionado en ARASAAC. No tienen clave foránea porque el catálogo pertenece al servicio externo. `task_pictogram_alt_text` y `step_pictogram_alt_text` guardan opcionalmente el texto alternativo escogido por el frontend junto al ID correspondiente. El backend no descarga la imagen: el frontend busca pictogramas en `https://api.arasaac.org/v1/pictograms/es/search/{keyword}` y usa el ID para mostrar el recurso. Enviar el ID como `null` quita también su texto alternativo.
 
 El diagrama gráfico [Base Datos MDA-DGP.jpg](Base%20Datos%20MDA-DGP.jpg) incluye ambos atributos en las entidades `Tasks` y `Steps`.

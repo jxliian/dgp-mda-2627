@@ -1,6 +1,7 @@
 from typing import Annotated, Literal, Union
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Path, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Path, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 from sqlalchemy.orm import Session
 
@@ -239,6 +240,7 @@ def get_my_user(db: Session = Depends(get_db), user: dict = Depends(get_current_
 @router.put("/me/avatar", status_code=200)
 async def update_my_avatar(
     file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255),
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
@@ -247,7 +249,7 @@ async def update_my_avatar(
         profile = users_mng_db.getUserByUsername(db, user["username"], user["role"])
         if profile.get("stud_access_profile_mod") is not True:
             raise_api_error(ErrorCode.PROFILE_UPDATE_DENIED)
-    return await _store_avatar(user["username"], user["role"], file, db)
+    return await _store_avatar(user["username"], user["role"], file, db, alt_text)
 
 
 @router.get("/me/avatar")
@@ -315,7 +317,7 @@ def delete_user(role: Role, username: UsernamePath, db: Session = Depends(get_db
     return result
 
 
-async def _store_avatar(username: str, role: str, file: UploadFile, db: Session) -> dict:
+async def _store_avatar(username: str, role: str, file: UploadFile, db: Session, alt_text: str | None = None) -> dict:
     """Valida y guarda una foto para la cuenta del rol indicado."""
     try:
         image = await file.read(MAX_AVATAR_BYTES + 1)
@@ -327,13 +329,15 @@ async def _store_avatar(username: str, role: str, file: UploadFile, db: Session)
         account = users_mng_db.getUserByUsername(db, username, role)
         if account["errorCode"] != 0:
             raise_api_error(account["errorCode"])
-        result = users_mng_db.updateAvatar(db, username, image)
+        alt_text = alt_text.strip() if alt_text and alt_text.strip() else f"Foto de perfil de {account.get('full_name') or username}"
+        result = users_mng_db.updateAvatar(db, username, image, alt_text)
         if result["errorCode"] != 0:
             raise_api_error(result["errorCode"])
         return {
             **result,
             "media_type": media_type,
             "avatar_url": f"/users/{role}/{username}/avatar-image",
+            "alt_text": alt_text,
         }
     finally:
         await file.close()
@@ -342,6 +346,7 @@ async def _store_avatar(username: str, role: str, file: UploadFile, db: Session)
 @router.put("/students/me/avatar", status_code=200)
 async def update_my_student_avatar_legacy(
     file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255),
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
@@ -351,17 +356,18 @@ async def update_my_student_avatar_legacy(
     profile = users_mng_db.getUserByUsername(db, user["username"], user["role"])
     if profile.get("stud_access_profile_mod") is not True:
         raise_api_error(ErrorCode.PROFILE_UPDATE_DENIED)
-    return await _store_avatar(user["username"], user["role"], file, db)
+    return await _store_avatar(user["username"], user["role"], file, db, alt_text)
 
 
 @router.put("/students/{student_username}/avatar", status_code=200, dependencies=[Depends(require_admin)])
 async def update_student_avatar_legacy(
     student_username: UsernamePath,
     file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255),
     db: Session = Depends(get_db),
 ) -> dict:
     """Mantiene la ruta anterior de actualización para cuentas de alumno."""
-    return await _store_avatar(student_username, "student", file, db)
+    return await _store_avatar(student_username, "student", file, db, alt_text)
 
 
 @router.put("/{role}/{username}/avatar", status_code=200, dependencies=[Depends(require_admin)])
@@ -369,10 +375,11 @@ async def update_user_avatar(
     role: Role,
     username: UsernamePath,
     file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255),
     db: Session = Depends(get_db),
 ) -> dict:
     """Permite al administrador cambiar la foto de cualquier cuenta."""
-    return await _store_avatar(username, role, file, db)
+    return await _store_avatar(username, role, file, db, alt_text)
 
 
 def _image_response(db: Session, username: str) -> Response:
@@ -380,17 +387,18 @@ def _image_response(db: Session, username: str) -> Response:
     if result["errorCode"] != 0:
         raise_api_error(result["errorCode"])
     image = result.get("avatar_bin")
+    alt_text = result.get("alt_text") or "Avatar predeterminado"
     media_type = _image_media_type(image) if image else None
     if media_type is None:
         return Response(
             content=DEFAULT_AVATAR_SVG,
             media_type="image/svg+xml",
-            headers={"Cache-Control": "no-store"},
+            headers={"Cache-Control": "no-store", "X-Alt-Text": quote("Avatar predeterminado", safe="")},
         )
     return Response(
         content=image,
         media_type=media_type,
-        headers={"Cache-Control": "no-store"},
+        headers={"Cache-Control": "no-store", "X-Alt-Text": quote(alt_text, safe="")},
     )
 
 

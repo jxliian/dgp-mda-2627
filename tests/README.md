@@ -200,7 +200,7 @@ La última ejecución de la suite completa fue `392 passed, 0 failed`. Incluyó 
 
 | **Prueba** | **Qué comprueba** | **Resultado esperado** |
 | --- | --- | --- |
-| `test_admin_subir_png_jpg_y_webp_de_hasta_5mb` | El administrador sube PNG, JPEG y WebP; se admite una imagen de hasta 5 MB y se conserva su binario | HTTP 201 y bytes iguales en `passwords.pwd_bin` |
+| `test_admin_subir_png_jpg_y_webp_de_hasta_5mb` | El administrador sube PNG, JPEG y WebP; se admite una imagen de hasta 5 MB y se conserva su binario | HTTP 201, bytes iguales en `passwords.pwd_bin` y `alt_text` presente en la respuesta y la fila |
 | `test_rechaza_archivo_no_imagen_y_archivo_mayor_de_5mb` | Se rechazan archivos inválidos y archivos que superan 5 MB | HTTP 422 y 413; no se guarda ninguna fila |
 | `test_solo_administrador_puede_anadir_modificar_y_eliminar_imagenes` × 3 | Personal, familia y alumno intentan gestionar imágenes | HTTP 403; el administrador sí puede hacerlo |
 | `test_el_catalogo_no_supera_10_imagenes_activas` | Límite de diez imágenes en el catálogo | La undécima alta se rechaza y se mantienen diez imágenes |
