@@ -237,7 +237,7 @@ cargar_imagenes_contrasena() {
 arrancar_api() {
   paso "API en http://127.0.0.1:$PUERTO_API  (documentación en /docs)"
   (cd "$BACKEND" && exec "$VENV/bin/python" -m uvicorn proyectFastAPI.main:app \
-    --host 127.0.0.1 --port "$PUERTO_API" --reload)
+    --host 0.0.0.0 --port "$PUERTO_API" --reload)
 }
 
 hay_escritorio_linux() {

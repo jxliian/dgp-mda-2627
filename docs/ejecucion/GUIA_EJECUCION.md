@@ -173,7 +173,7 @@ flutter run -d IDENTIFICADOR_DEL_EMULADOR \
   --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
-En un dispositivo físico, la URL debe ser accesible desde su red. El lanzador escucha en `127.0.0.1`, por lo que esa ejecución local no queda expuesta automáticamente a otros dispositivos. HTTP se permite en debug/profile; la configuración release requiere revisión de red y firma.
+En un dispositivo físico, compila Flutter con la IPv4 local del equipo servidor en `API_BASE_URL`; el lanzador configura Uvicorn para escuchar en `0.0.0.0:8000`. Para los pasos de `ifconfig`, compilación e instalación, consulta la [guía de despliegue Android](guiaDespliegue.md).
 
 ### 1.7. Parada
 
