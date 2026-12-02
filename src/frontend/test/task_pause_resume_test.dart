@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/models/task_timer.dart';
 import 'package:autovida/screens/task_detail_screen.dart';
+import 'package:autovida/screens/access_editor.dart';
 import 'package:autovida/screens/access_settings_screen.dart';
 import 'package:autovida/services/api_client.dart';
 import 'package:autovida/services/repository.dart';
@@ -130,15 +131,34 @@ void main() {
       (tester) async {
         final server = _Server()..timerEnabled = !enabled;
         final state = await server.login();
+        // Los apoyos tienen pantalla propia dentro de accesibilidad, y al
+        // guardar vuelve sola: se abre empujada, como en la aplicación.
         await tester.pumpWidget(
           AppScope(
             state: state,
-            child: MaterialApp(home: AccessSettingsScreen(user: state.user!)),
+            child: MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AccessSettingsScreen(
+                            user: state.user!,
+                            section: AccessSettingsSection.supports,
+                          ),
+                        ),
+                      ),
+                      child: const Text('abrir apoyos'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         );
         await tester.pumpAndSettle();
-        // El ajuste vive en el grupo de Apoyos, que tiene pantalla propia.
-        await tester.tap(find.text('Apoyos'));
+        await tester.tap(find.text('abrir apoyos'));
         await tester.pumpAndSettle();
         final toggle = find.widgetWithText(SwitchListTile, 'Tiempo en números');
         await tester.ensureVisible(toggle);
@@ -151,10 +171,6 @@ void main() {
         expect(server.timerEnabled, enabled);
         expect(state.access.flag('timebar'), enabled);
         expect(server.requests.where((r) => r.method == 'PUT'), hasLength(1));
-        // Se vuelve al menú antes de salir de los ajustes.
-        await tester.tap(find.text('Volver'));
-        await tester.pumpAndSettle();
-        expect(find.text('Accesibilidad'), findsWidgets);
         await _show(tester, state, _task());
         // El aro está siempre, porque toda tarea tiene duración; lo que
         // enciende el ajuste es el tiempo escrito dentro de él.

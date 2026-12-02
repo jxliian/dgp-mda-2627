@@ -1,10 +1,14 @@
 // Criterios de calidad: controles táctiles amplios, texto accesible, diseño
 // adaptable a tablets, estados estables y lógica común para cada perfil.
-// Los iconos actuales son provisionales: un proveedor compartido de ARASAAC
-// podrá resolverlos después sin cambiar la estructura ni los datos del ajuste.
+// Cada interruptor lleva el pictograma de ARASAAC de su ajuste, resuelto por
+// el proveedor compartido y con su icono de siempre como respaldo. Los
+// símbolos de tamaño de letra, tareas y días **no** se sustituyen: no son
+// adorno, son la diferencia entre una opción y otra ---enseñan la proporción
+// que se está eligiendo---, y un pictograma la escondería.
 
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
+import '../services/pictogram_provider.dart';
 import '../ui/ui.dart';
 import 'color_settings_screen.dart';
 
@@ -201,11 +205,28 @@ class _AccessEditorState extends State<AccessEditor> {
     ],
   );
 
+  /// Pictograma del ajuste, con su icono detrás por si no llega.
+  Widget _simboloDelAjuste(String clave, IconData icono) {
+    final id = Pictograms.delInterfaz(clave);
+    final respaldo = Icon(icono, size: 28);
+    if (id == null) return respaldo;
+    return SizedBox.square(
+      dimension: 34,
+      child: Image(
+        image: Pictograms.compartido.imagen(id),
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stack) => respaldo,
+        loadingBuilder: (context, child, progreso) =>
+            progreso == null ? child : respaldo,
+      ),
+    );
+  }
+
   Widget _interruptor(String clave, (String, IconData) definicion) {
     final (etiqueta, icono) = definicion;
     return SwitchListTile.adaptive(
       contentPadding: EdgeInsets.zero,
-      secondary: Icon(icono, size: 28),
+      secondary: _simboloDelAjuste(clave, icono),
       visualDensity: VisualDensity.compact,
       title: Text(etiqueta),
       value: widget.settings.flag(clave),

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import '../../services/arasaac.dart';
+import '../../services/pictogram_provider.dart';
 import '../theme.dart';
 
 /// Apoyo visual de una tarea: su pictograma de ARASAAC, su imagen propia o,
@@ -10,12 +10,11 @@ import '../theme.dart';
 /// los lectores de pantalla para no repetir información. Si el pictograma no
 /// se puede cargar, se muestra el icono de respaldo y la pantalla sigue
 /// funcionando; el título conserva la información para el usuario.
-/// ARASAAC (pendiente): este widget es un punto visual de sustitución, pero
-/// `taskIcon()` todavía asigna iconos Material mediante palabras del título.
-/// Cuando exista contrato de pictogramas, resolverlos con una clave estable de
-/// tarea y un proveedor/caché compartido, nunca con peticiones por tarjeta.
-/// Mantener el marco y el encaje `contain`; ofrecer semántica si la imagen
-/// aporta información que no esté ya expresada por el título.
+/// La imagen la entrega el proveedor compartido (`Pictograms`), que devuelve
+/// siempre el mismo objeto para un mismo número: así la caché de Flutter la
+/// reconoce y no se pide una vez por tarjeta. `taskIcon()` sigue dando el
+/// icono de respaldo a partir de palabras del título, para las tareas a las
+/// que nadie ha elegido pictograma.
 class ContentPicture extends StatelessWidget {
   const ContentPicture({
     super.key,
@@ -56,8 +55,8 @@ class ContentPicture extends StatelessWidget {
 
   Widget _contenido(ColorScheme scheme) {
     if (pictogramId != null) {
-      return Image.network(
-        Pictogram.urlDe(pictogramId!),
+      return Image(
+        image: Pictograms.compartido.imagen(pictogramId!),
         fit: BoxFit.contain,
         // El pictograma se dibuja sobre blanco: ARASAAC los sirve con fondo
         // transparente y pensados para verse sobre papel.

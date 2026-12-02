@@ -218,14 +218,32 @@ void main() {
       final state = AppState(repository: repo);
       await _mount(tester, state, const SettingsScreen());
       _expectNoContactField(tester);
+      // La foto del alumno se elige en su propia pantalla desde «Mi foto».
+      if (role == UserRole.student) {
+        await tester.ensureVisible(find.text('Mi foto'));
+        await tester.tap(find.text('Mi foto'));
+        await tester.pumpAndSettle();
+      }
       await tester
           .widget<ProfilePhotoEditor>(find.byType(ProfilePhotoEditor))
           .onSelected(_photo);
       await tester.pumpAndSettle();
-      expect(
-        find.text('Tu foto se ha guardado en el servidor.'),
-        findsOneWidget,
-      );
+      // En la pantalla del alumno la foto se confirma con su botón.
+      if (role == UserRole.student) {
+        await tester.ensureVisible(find.text('Guardar foto'));
+        await tester.tap(find.text('Guardar foto'));
+        await tester.pumpAndSettle();
+      }
+      // En su pantalla el aviso no es un texto: la confirmación viaja en el
+      // estado y se ve como un tick sobre su avatar.
+      if (role == UserRole.student) {
+        expect(state.confirmation, 'Tu foto se ha guardado en el servidor.');
+      } else {
+        expect(
+          find.text('Tu foto se ha guardado en el servidor.'),
+          findsOneWidget,
+        );
+      }
       expect(await state.profilePhoto(state.user!), _photo);
       expect(server.photoUploads.single.url.path, '/users/me/avatar');
       expect(tester.takeException(), isNull);

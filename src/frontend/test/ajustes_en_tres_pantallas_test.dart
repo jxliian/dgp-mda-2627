@@ -1,5 +1,5 @@
 import 'package:autovida/models/domain.dart';
-import 'package:autovida/screens/access_settings_screen.dart';
+import 'package:autovida/screens/accessibility_settings_menu_screen.dart';
 import 'package:autovida/services/demo_repository.dart';
 import 'package:autovida/state/app_state.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +42,10 @@ void main() {
           locale: const Locale('es', 'ES'),
           supportedLocales: const [Locale('es', 'ES')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          home: AccessSettingsScreen(user: alumno, permissions: permisos),
+          home: AccessibilitySettingsMenuScreen(
+            user: alumno,
+            managePermissions: permisos,
+          ),
         ),
       ),
     );
@@ -123,9 +126,8 @@ void main() {
 
     await pulsar(tester, 'Apoyos');
     await pulsar(tester, 'Alto contraste');
-    await pulsar(tester, 'Volver');
 
-    // El menú guarda lo de los tres grupos de una vez.
+    // Cada grupo guarda lo suyo y vuelve al menú.
     await pulsar(tester, 'Guardar');
     expect(state.access.flag('contrast'), true);
 

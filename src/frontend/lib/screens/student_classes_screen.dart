@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../services/api_client.dart';
 import '../state/app_state.dart';
+import '../services/pictogram_provider.dart';
 import '../ui/ui.dart';
 import 'login_screen.dart';
 
@@ -30,22 +31,21 @@ class StudentClassesScreen extends StatelessWidget {
       load: () => _aulas(context),
       errorBuilder: (context, error) => _ErrorCargaAulas(error: error),
       builder: (aulas) {
-        if (aulas.isEmpty) {
-          return const Notice('Todavía no hay aulas disponibles.');
-        }
+        if (aulas.isEmpty) return const _EntrarConUsuario();
         return LayoutBuilder(
           builder: (context, constraints) {
             final anchoPantalla = MediaQuery.sizeOf(context).width;
             final anchoZonaTarjetas = constraints.maxWidth >= Pantalla.media
                 ? constraints.maxWidth -
-                    2 * PagedItems.lateralNavigationSlotWidth
+                      2 * PagedItems.lateralNavigationSlotWidth
                 : constraints.maxWidth;
             const separacionTarjetas = 18.0;
-            final columnas = ((anchoZonaTarjetas + separacionTarjetas) /
-                    (180 + separacionTarjetas))
-                .floor()
-                .clamp(1, 3)
-                .toInt();
+            final columnas =
+                ((anchoZonaTarjetas + separacionTarjetas) /
+                        (180 + separacionTarjetas))
+                    .floor()
+                    .clamp(1, 3)
+                    .toInt();
             final anchoTarjeta =
                 (anchoZonaTarjetas - (columnas - 1) * separacionTarjetas) /
                 columnas;
@@ -57,11 +57,7 @@ class StudentClassesScreen extends StatelessWidget {
                 ? 88.0
                 : 156.0;
             final espacioFijo =
-                alturaCabecera +
-                36 +
-                62 * escalaTexto +
-                altoControles +
-                8;
+                alturaCabecera + 36 + 62 * escalaTexto + altoControles + 8;
             final altoMaximoTarjeta =
                 ((MediaQuery.sizeOf(context).height - espacioFijo) / 2)
                     .clamp(160.0, 280.0)
@@ -113,7 +109,16 @@ class StudentClassesScreen extends StatelessWidget {
   /// La carga conserva sus errores para que LoadPanel muestre el diálogo
   /// de fallo en vez de confundirlos con un directorio vacío.
   Future<List<Classroom>> _aulas(BuildContext context) async {
-    return AppScope.of(context).repository.directory();
+    try {
+      return await AppScope.of(context).repository.directory();
+    } on FeatureUnavailable {
+      // Un servidor sin directorio no es un error que explicar con un diálogo:
+      // es una función que no ofrece, y para eso está la entrada escribiendo
+      // el usuario. No se consulta `canBrowseDirectory` porque las capacidades
+      // del servidor no se conocen hasta iniciar sesión, y esta pantalla va
+      // antes: preguntarlo aquí daría «no hay directorio» siempre.
+      return const [];
+    }
   }
 }
 
@@ -235,15 +240,31 @@ class _FichaDeAula extends StatelessWidget {
   }
 }
 
-/// Icono provisional compartido por la tarjeta de aula y su cabecera.
+/// Pictograma de aula, compartido por la tarjeta y su cabecera.
 ///
-/// El modelo `Classroom` todavía no trae pictograma. Al integrar ARASAAC,
-/// resolver la imagen con un proveedor/caché compartido a partir del aula y
-/// conservar este encaje `contain`; no hacer peticiones desde cada tarjeta.
+/// El modelo `Classroom` no trae pictograma propio, así que todas las aulas
+/// enseñan el mismo dibujo de ARASAAC: lo que distingue a una de otra es su
+/// nombre, debajo. La imagen la da el proveedor compartido ---una sola por
+/// toda la pantalla, no una por tarjeta--- y si no llega queda el icono de
+/// siempre.
 Widget _pictogramaAulaProvisional({
   required double size,
   required Color color,
-}) => Icon(Icons.school_outlined, size: size, color: color);
+}) {
+  final id = Pictograms.delInterfaz('aula');
+  final respaldo = Icon(Icons.school_outlined, size: size, color: color);
+  if (id == null) return respaldo;
+  return SizedBox.square(
+    dimension: size,
+    child: Image(
+      image: Pictograms.compartido.imagen(id),
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stack) => respaldo,
+      loadingBuilder: (context, child, progreso) =>
+          progreso == null ? child : respaldo,
+    ),
+  );
+}
 
 Widget _iconoAulaCabecera(BuildContext context) {
   final scheme = Theme.of(context).colorScheme;
@@ -286,29 +307,30 @@ class StudentSelectionScreen extends StatelessWidget {
     // forzar scroll; con letra ampliada se prioriza una sola fila.
     final dimensiones = MediaQuery.sizeOf(context);
     final escalaTexto = Pantalla.escalaDeTexto(context);
-    final anchoContenido = (dimensiones.width -
-            (dimensiones.width < Pantalla.compacta ? 36.0 : 96.0))
-        .clamp(0.0, 1300.0)
-        .toDouble();
+    final anchoContenido =
+        (dimensiones.width -
+                (dimensiones.width < Pantalla.compacta ? 36.0 : 96.0))
+            .clamp(0.0, 1300.0)
+            .toDouble();
     final flechasDebajo = anchoContenido < Pantalla.media;
     final reservaVertical =
         _reservaVerticalPantalla + (flechasDebajo ? 72.0 : 0.0);
     final altoDisponiblePorTarjeta =
         (dimensiones.height -
-                reservaVertical -
-                2 * _margenInferiorTarjeta -
-                8) /
-            2;
-    final filas = !flechasDebajo &&
+            reservaVertical -
+            2 * _margenInferiorTarjeta -
+            8) /
+        2;
+    final filas =
+        !flechasDebajo &&
             escalaTexto <= 1.2 &&
             altoDisponiblePorTarjeta >= _altoTarjetaMinimoParaDosFilas
         ? 2
         : 1;
     final altoTarjeta = filas == 2
-        ? altoDisponiblePorTarjeta.clamp(
-            _altoTarjetaMinimoParaDosFilas,
-            _altoTarjetaMaximo,
-          ).toDouble()
+        ? altoDisponiblePorTarjeta
+              .clamp(_altoTarjetaMinimoParaDosFilas, _altoTarjetaMaximo)
+              .toDouble()
         : _altoTarjetaMaximo;
     final tamanoFoto = (altoTarjeta - 100).clamp(120.0, 200.0).toDouble();
     return PageShell(
@@ -320,14 +342,14 @@ class StudentSelectionScreen extends StatelessWidget {
         builder: (context, constraints) {
           const separacion = 18.0;
           final anchoRejilla = constraints.maxWidth >= Pantalla.media
-              ? constraints.maxWidth -
-                    2 * PagedItems.lateralNavigationSlotWidth
+              ? constraints.maxWidth - 2 * PagedItems.lateralNavigationSlotWidth
               : constraints.maxWidth;
-          final columnas = ((anchoRejilla + separacion) /
-                  (Pantalla.anchoDeTarjeta + separacion))
-              .floor()
-              .clamp(1, 3)
-              .toInt();
+          final columnas =
+              ((anchoRejilla + separacion) /
+                      (Pantalla.anchoDeTarjeta + separacion))
+                  .floor()
+                  .clamp(1, 3)
+                  .toInt();
           final elementosPorPagina = escalaTexto <= 1.2
               ? columnas * filas
               : ((columnas * filas) / escalaTexto)
@@ -410,4 +432,32 @@ class _ErrorCargaAulasState extends State<_ErrorCargaAulas> {
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+/// Salida para un servidor que no tiene directorio de aulas.
+///
+/// Sin esto, el alumno de un servidor así se queda en «no hay aulas» y no
+/// puede iniciar sesión de ninguna manera. Se ha perdido ya tres veces en
+/// rediseños de esta pantalla; `limited_server_test` existe para cazarlo.
+class _EntrarConUsuario extends StatelessWidget {
+  const _EntrarConUsuario();
+
+  static const _sinDirectorio =
+      'Este servidor no muestra las fotos de las aulas. Puedes entrar '
+      'escribiendo tu usuario y tu contraseña.';
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const Notice(_sinDirectorio),
+      const SizedBox(height: 20),
+      FilledButton.icon(
+        onPressed: () =>
+            openPage(context, const LoginScreen(roles: [UserRole.student])),
+        icon: const Icon(Icons.keyboard_outlined),
+        label: const Text('Entrar con mi usuario'),
+      ),
+    ],
+  );
 }

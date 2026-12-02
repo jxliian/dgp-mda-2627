@@ -11,7 +11,7 @@ import 'apoyo/servidor_con_dibujos.dart';
 void main() {
   /// Las teclas no llevan texto, solo la imagen; se buscan por su etiqueta.
   Finder tecla(int id) =>
-      find.bySemanticsLabel('Seleccionar imagen de animal ${id + 1}');
+      find.bySemanticsLabel('Seleccionar imagen ${id + 1}');
 
   Finder marcadorDeDibujos() =>
       find.bySemanticsLabel(RegExp(r'imágenes seleccionadas; máximo'));

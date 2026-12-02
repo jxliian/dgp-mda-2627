@@ -7,6 +7,7 @@ import 'package:autovida/screens/task_detail_screen.dart';
 import 'package:autovida/screens/task_steps_screen.dart';
 import 'package:autovida/services/arasaac.dart';
 import 'package:autovida/services/demo_repository.dart';
+import 'package:autovida/services/pictogram_provider.dart';
 import 'package:autovida/state/app_state.dart';
 import 'package:autovida/ui/ui.dart';
 import 'package:flutter/material.dart';
@@ -97,6 +98,46 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('el proveedor compartido', () {
+    test('un mismo pictograma se pide una sola vez', () {
+      final proveedor = Pictograms.compartido..olvidar();
+      final primera = proveedor.imagen(2462);
+      final segunda = proveedor.imagen(2462);
+      final otra = proveedor.imagen(1345);
+
+      // El mismo objeto para el mismo número: la caché de Flutter lo reconoce
+      // y no vuelve a pedirlo, aunque veinte fichas lleven el mismo dibujo.
+      expect(identical(primera, segunda), isTrue);
+      expect(identical(primera, otra), isFalse);
+      expect(
+        (primera as NetworkImage).url,
+        'https://static.arasaac.org/pictograms/2462/2462_300.png',
+      );
+    });
+
+    test('los elementos fijos de la interfaz tienen su pictograma', () {
+      for (final concepto in [
+        'aula',
+        'personalizacion',
+        'apoyos',
+        'acciones',
+        'pictograms',
+        'contrast',
+        'talkback',
+        'timebar',
+        'task_mod',
+        'img_pwd',
+      ]) {
+        expect(
+          Pictograms.delInterfaz(concepto),
+          isNotNull,
+          reason: 'falta el pictograma de $concepto',
+        );
+      }
+      expect(Pictograms.delInterfaz('loquesea'), isNull);
     });
   });
 

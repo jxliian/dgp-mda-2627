@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
+import '../services/pictogram_provider.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'access_editor.dart';
@@ -81,18 +82,21 @@ class _AccessibilitySettingsMenuScreenState
         _CategoriaAccesibilidad(
           titulo: 'Personalización',
           icono: Icons.tune,
+          concepto: 'personalizacion',
           alPulsar: () =>
               _abrirCategoria(AccessSettingsSection.personalization),
         ),
         _CategoriaAccesibilidad(
           titulo: 'Apoyos',
           icono: Icons.volunteer_activism_outlined,
+          concepto: 'apoyos',
           alPulsar: () => _abrirCategoria(AccessSettingsSection.supports),
         ),
         if (_esAdministrador)
           _CategoriaAccesibilidad(
             titulo: 'Acciones',
             icono: Icons.rule_folder_outlined,
+            concepto: 'acciones',
             alPulsar: () => _abrirCategoria(AccessSettingsSection.actions),
           ),
       ];
@@ -125,7 +129,12 @@ class _AccessibilitySettingsMenuScreenState
                   child: ActionTile(
                     title: categoria.titulo,
                     icon: categoria.icono,
-                    leading: _pictograma(context, categoria.icono, ancho),
+                    leading: _pictograma(
+                      context,
+                      categoria.icono,
+                      ancho,
+                      concepto: categoria.concepto,
+                    ),
                     vertical: true,
                     showEdge: false,
                     height: altura,
@@ -139,16 +148,29 @@ class _AccessibilitySettingsMenuScreenState
     },
   );
 
-  /// La caja mantiene su tamaño y encaje aunque se sustituya el icono por un
-  /// pictograma ARASAAC resuelto desde el proveedor común de la aplicación.
-  Widget _pictograma(BuildContext context, IconData icono, double ancho) {
+  /// La caja mantiene su tamaño y su encaje; dentro va el pictograma de
+  /// ARASAAC que el proveedor común resuelve para ese concepto, y si no llega
+  /// queda el icono.
+  Widget _pictograma(
+    BuildContext context,
+    IconData icono,
+    double ancho, {
+    String? concepto,
+  }) {
     final scheme = Theme.of(context).colorScheme;
     final lado = (ancho * .56).clamp(100.0, 220.0).toDouble();
+    final id = concepto == null ? null : Pictograms.delInterfaz(concepto);
+    final respaldo = Icon(
+      icono,
+      size: lado * .72,
+      color: scheme.onPrimaryContainer,
+    );
     return ExcludeSemantics(
       child: Container(
         width: lado,
         height: lado,
         alignment: Alignment.center,
+        padding: EdgeInsets.all(id == null ? 0 : lado * .1),
         decoration: BoxDecoration(
           color: scheme.primaryContainer,
           borderRadius: BorderRadius.circular(Medidas.radioTarjeta),
@@ -157,7 +179,15 @@ class _AccessibilitySettingsMenuScreenState
             width: Medidas.trazo,
           ),
         ),
-        child: Icon(icono, size: lado * .72, color: scheme.onPrimaryContainer),
+        child: id == null
+            ? respaldo
+            : Image(
+                image: Pictograms.compartido.imagen(id),
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stack) => respaldo,
+                loadingBuilder: (context, child, progreso) =>
+                    progreso == null ? child : respaldo,
+              ),
       ),
     );
   }
@@ -167,10 +197,14 @@ class _CategoriaAccesibilidad {
   const _CategoriaAccesibilidad({
     required this.titulo,
     required this.icono,
+    required this.concepto,
     required this.alPulsar,
   });
 
   final String titulo;
   final IconData icono;
+
+  /// Concepto con el que el proveedor compartido resuelve su pictograma.
+  final String concepto;
   final VoidCallback alPulsar;
 }

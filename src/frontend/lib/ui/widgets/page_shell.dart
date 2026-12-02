@@ -191,11 +191,15 @@ class _Barra extends StatelessWidget {
           // Con la letra muy grande los botones de la barra con texto
           // ocupan tres filas y dejan sin sitio al contenido: pasan a iconos,
           // que conservan su nombre accesible.
-          final estrecha =
-              restricciones.maxWidth < Pantalla.media ||
-              Pantalla.letraGrande(context);
           final alturaBaja =
               MediaQuery.sizeOf(context).height < Pantalla.altoHolgado;
+          // En una pantalla baja ---la tablet del centro mide 800--- la barra
+          // con rótulos se come una quinta parte del alto y deja al contenido
+          // sin sitio. Se compacta, igual que ya hace la cabecera centrada.
+          final estrecha =
+              restricciones.maxWidth < Pantalla.media ||
+              Pantalla.letraGrande(context) ||
+              alturaBaja;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -254,16 +258,25 @@ class _Barra extends StatelessWidget {
           (!studentHeader && alturaBaja);
       final compactarVolver = estrecha || alturaBaja;
       final hayAccionesDerecha = session || actions.isNotEmpty;
+      // Los anchos de abajo son los cómodos en una tablet. En un móvil, y más
+      // con la letra del sistema ampliada, no caben: se acotan a una parte del
+      // ancho real para que la fila no se salga de la pantalla.
       final anchoVolver = !showBackButton
           ? 0.0
-          : compactarVolver
-          ? 64.0
-          : 150.0;
+          : (compactarVolver ? 64.0 : 150.0).clamp(
+              0.0,
+              constraints.maxWidth * .3,
+            );
       final anchoAcciones = !hayAccionesDerecha
           ? 0.0
-          : compactarAcciones
-          ? (actions.isEmpty ? (studentHeader ? 144.0 : 220.0) : 320.0)
-          : (actions.isEmpty ? (studentHeader ? 260.0 : 360.0) : 460.0);
+          : (compactarAcciones
+                    ? (actions.isEmpty
+                          ? (studentHeader ? 144.0 : 220.0)
+                          : 320.0)
+                    : (actions.isEmpty
+                          ? (studentHeader ? 260.0 : 360.0)
+                          : 460.0))
+                .clamp(0.0, constraints.maxWidth * .62);
       final desplazarAlCentro = (anchoAcciones - anchoVolver) / 2;
       final alturaMinima = compactarVolver ? 64.0 : backButtonHeight;
       return Row(

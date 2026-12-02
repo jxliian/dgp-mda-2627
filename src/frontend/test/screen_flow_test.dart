@@ -89,7 +89,7 @@ void main() {
       expect(tester.getSize(erase).height, greaterThanOrEqualTo(88));
       expect(tester.getSize(erase).width, greaterThan(300));
       expect(tester.getSize(erase).width, tester.getSize(entrar).width);
-      await tester.tap(find.bySemanticsLabel('Seleccionar imagen de animal 1'));
+      await tester.tap(find.bySemanticsLabel('Seleccionar imagen 1'));
       await tester.pump();
       await tester.ensureVisible(erase);
       await tester.tap(erase);
@@ -99,7 +99,7 @@ void main() {
       // ocupan las posiciones 2 a 5 del catálogo.
       for (var posicion = 2; posicion <= 5; posicion++) {
         final tecla = find.bySemanticsLabel(
-          'Seleccionar imagen de animal $posicion',
+          'Seleccionar imagen $posicion',
         );
         await tester.ensureVisible(tecla);
         await tester.tap(tecla);

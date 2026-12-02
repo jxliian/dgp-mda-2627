@@ -9,6 +9,7 @@ import '../theme.dart';
 /// contenido/navegación deben resolverse por separado.
 class StudentImagePasswordPad extends StatelessWidget {
   const StudentImagePasswordPad({
+    super.key,
     required this.password,
     required this.images,
     required this.habilitado,
@@ -234,6 +235,7 @@ class StudentImagePasswordPad extends StatelessWidget {
 /// Las cifras se muestran en las casillas para que no queden censuradas.
 class StudentNumericPasswordPad extends StatelessWidget {
   const StudentNumericPasswordPad({
+    super.key,
     required this.password,
     required this.habilitado,
     required this.puedeEnviar,
