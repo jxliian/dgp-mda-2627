@@ -1,34 +1,159 @@
--- Datos locales de prueba. Contraseña de todas las cuentas: 1234.
--- Los hashes bcrypt son independientes y se generaron para esta contraseña.
+-- Datos locales ficticios para pruebas. Contraseña de todas las cuentas: 1234.
+-- Los retratos del alumnado son ilustraciones SVG originales y no identificables;
+-- no representan a menores reales.
+-- Los IDs externos se refieren a pictogramas de ARASAAC; no se copian sus
+-- binarios aquí. Atribución: Sergio Palao, ARASAAC, Gobierno de Aragón,
+-- licencia CC BY-NC-SA. Uso previsto: datos de demostración no comerciales.
 
 INSERT INTO Avatar (alt_text, avatar_bin)
 SELECT
-    'Foto de perfil predeterminada de ' || account.username,
-    convert_to($avatar$
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Foto de perfil predeterminada">
+    'Avatar ilustrado ficticio de ' || perfil.username,
+    convert_to(perfil.svg, 'UTF8')
+FROM (VALUES
+    ('admin', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
 <rect width="128" height="128" rx="64" fill="#e5e7eb"/>
-<circle cx="64" cy="45" r="23" fill="#9ca3af"/>
-<path d="M22 113c4-25 19-38 42-38s38 13 42 38" fill="#9ca3af"/>
+<circle cx="64" cy="46" r="23" fill="#9ca3af"/>
+<path d="M22 116c4-26 19-40 42-40s38 14 42 40" fill="#9ca3af"/>
 </svg>
-$avatar$, 'UTF8')
-FROM (VALUES ('admin'), ('lucia'), ('familia'), ('pablo'), ('ana')) AS account(username);
+$avatar$),
+    ('lucia', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#e5e7eb"/>
+<circle cx="64" cy="46" r="23" fill="#9ca3af"/>
+<path d="M22 116c4-26 19-40 42-40s38 14 42 40" fill="#9ca3af"/>
+</svg>
+$avatar$),
+    ('familia', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#e5e7eb"/>
+<circle cx="64" cy="46" r="23" fill="#9ca3af"/>
+<path d="M22 116c4-26 19-40 42-40s38 14 42 40" fill="#9ca3af"/>
+</svg>
+$avatar$),
+    ('pablo', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#d8eee8"/>
+<path d="M18 128c4-27 20-40 46-40s42 13 46 40" fill="#168477"/>
+<rect x="55" y="76" width="18" height="21" rx="8" fill="#d69b72"/>
+<ellipse cx="64" cy="55" rx="29" ry="34" fill="#dca47e"/>
+<path d="M35 55c0-23 11-37 30-37 18 0 29 14 29 36-8-4-14-12-17-20-10 12-24 18-42 21z" fill="#39251e"/>
+<path d="M41 43c7-15 17-22 31-22 10 0 18 5 23 14-13 0-22-3-31-9-5 8-12 14-23 17z" fill="#39251e"/>
+<circle cx="53" cy="58" r="2.5" fill="#263238"/><circle cx="75" cy="58" r="2.5" fill="#263238"/>
+<path d="M56 72q8 6 16 0" fill="none" stroke="#7c4437" stroke-width="3" stroke-linecap="round"/>
+</svg>
+$avatar$),
+    ('ana', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#f9e1d8"/>
+<path d="M18 128c4-27 20-40 46-40s42 13 46 40" fill="#d16b62"/>
+<rect x="55" y="77" width="18" height="20" rx="8" fill="#d99a77"/>
+<ellipse cx="64" cy="55" rx="28" ry="33" fill="#e5ae8a"/>
+<path d="M35 61c-4-23 7-44 29-44 22 0 34 19 29 44l-9-12-4-18c-12 10-27 14-43 13z" fill="#573426"/>
+<path d="M38 61c-1 16-5 26-13 30 2-17 1-30 4-41zM90 60c1 16 5 26 13 30-2-17-1-30-4-41z" fill="#573426"/>
+<circle cx="53" cy="57" r="2.5" fill="#263238"/><circle cx="75" cy="57" r="2.5" fill="#263238"/>
+<path d="M56 71q8 7 16 0" fill="none" stroke="#9b514c" stroke-width="3" stroke-linecap="round"/>
+</svg>
+$avatar$),
+    ('mateo', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#e5e8fb"/>
+<path d="M18 128c4-27 20-40 46-40s42 13 46 40" fill="#596bb1"/>
+<rect x="55" y="77" width="18" height="20" rx="8" fill="#c98966"/>
+<ellipse cx="64" cy="55" rx="28" ry="33" fill="#d69a72"/>
+<path d="M36 54c-1-24 11-37 29-37 16 0 27 12 28 34-11-3-19-9-23-18-8 9-19 15-34 17z" fill="#30241f"/>
+<circle cx="53" cy="57" r="2.5" fill="#263238"/><circle cx="75" cy="57" r="2.5" fill="#263238"/>
+<path d="M56 71q8 6 16 0" fill="none" stroke="#834a3d" stroke-width="3" stroke-linecap="round"/>
+<path d="M42 56h18m8 0h18m-26 0h8" fill="none" stroke="#283747" stroke-width="2.5"/>
+<circle cx="50" cy="57" r="8" fill="none" stroke="#283747" stroke-width="2.5"/><circle cx="78" cy="57" r="8" fill="none" stroke="#283747" stroke-width="2.5"/>
+<path d="M92 49c7 3 8 11 2 16v8c0 4-6 4-6 0v-9c-3-5-2-11 4-15z" fill="#f2c94c" stroke="#614f1d" stroke-width="2"/>
+</svg>
+$avatar$),
+    ('valeria', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#e4f0e2"/>
+<circle cx="64" cy="88" r="38" fill="none" stroke="#315b4a" stroke-width="5"/>
+<circle cx="64" cy="88" r="5" fill="#315b4a"/><path d="M64 50v33m-31 5h26m10 0h26M64 93l-21 25m21-25 21 25" fill="none" stroke="#315b4a" stroke-width="3"/>
+<path d="M29 128c5-23 17-34 35-34s30 11 35 34" fill="#df8b62"/>
+<rect x="56" y="75" width="16" height="19" rx="7" fill="#edbd9b"/>
+<ellipse cx="64" cy="51" rx="27" ry="31" fill="#f0c5a5"/>
+<path d="M37 50c-1-22 9-35 27-35 20 0 29 15 27 35-9-5-14-12-17-22-10 11-21 18-37 22z" fill="#29221f"/>
+<path d="M40 43c2-17 11-27 25-28m-25 35-6 24m53-31 5 22" fill="none" stroke="#29221f" stroke-width="7" stroke-linecap="round"/>
+<circle cx="54" cy="53" r="2.3" fill="#263238"/><circle cx="74" cy="53" r="2.3" fill="#263238"/>
+<path d="M57 67q7 6 14 0" fill="none" stroke="#9b514c" stroke-width="3" stroke-linecap="round"/>
+</svg>
+$avatar$),
+    ('leo', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#fff0c8"/>
+<path d="M18 128c4-27 20-40 46-40s42 13 46 40" fill="#4185a8"/>
+<rect x="55" y="77" width="18" height="20" rx="8" fill="#f0c39b"/>
+<ellipse cx="64" cy="55" rx="28" ry="33" fill="#f3cda9"/>
+<path d="M36 54c0-21 12-36 29-36 17 0 28 12 28 34-10-4-18-11-22-21-9 10-20 17-35 20z" fill="#bd7b3d"/>
+<circle cx="53" cy="57" r="2.5" fill="#263238"/><circle cx="75" cy="57" r="2.5" fill="#263238"/>
+<path d="M56 71q8 6 16 0" fill="none" stroke="#9b514c" stroke-width="3" stroke-linecap="round"/>
+</svg>
+$avatar$),
+    ('ines', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#f2e4fa"/>
+<path d="M18 128c4-27 20-40 46-40s42 13 46 40" fill="#8c5caa"/>
+<rect x="55" y="77" width="18" height="20" rx="8" fill="#a96f4d"/>
+<ellipse cx="64" cy="55" rx="27" ry="32" fill="#b97e5c"/>
+<path d="M37 59c-8-21-1-42 13-42 7-12 21-10 26-2 17 2 22 24 15 43-7-7-10-17-10-27-12 12-27 20-44 28z" fill="#271b20"/>
+<circle cx="53" cy="57" r="2.5" fill="#263238"/><circle cx="75" cy="57" r="2.5" fill="#263238"/>
+<path d="M56 71q8 6 16 0" fill="none" stroke="#713c38" stroke-width="3" stroke-linecap="round"/>
+</svg>
+$avatar$),
+    ('samuel', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#ffe8d2"/>
+<path d="M18 128c4-27 20-40 46-40s42 13 46 40" fill="#bf6a36"/>
+<rect x="55" y="77" width="18" height="20" rx="8" fill="#8e573d"/>
+<ellipse cx="64" cy="56" rx="28" ry="32" fill="#9e6245"/>
+<path d="M36 51c-5-16 5-30 14-29 1-10 12-13 18-7 11-6 24 3 23 14 8 4 9 15 4 24-9-3-14-11-16-20-10 8-23 13-43 18z" fill="#221b1b"/>
+<circle cx="53" cy="58" r="2.5" fill="#1f2933"/><circle cx="75" cy="58" r="2.5" fill="#1f2933"/>
+<path d="M56 72q8 6 16 0" fill="none" stroke="#633c31" stroke-width="3" stroke-linecap="round"/>
+</svg>
+$avatar$),
+    ('noa', $avatar$
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+<rect width="128" height="128" rx="64" fill="#dff2f3"/>
+<path d="M18 128c4-27 20-40 46-40s42 13 46 40" fill="#278c8b"/>
+<rect x="55" y="77" width="18" height="20" rx="8" fill="#e3ae83"/>
+<ellipse cx="64" cy="55" rx="28" ry="33" fill="#edbd96"/>
+<path d="M36 59c-5-26 8-42 28-42 19 0 30 17 28 40-7-2-12-8-14-16-9 10-23 16-42 18z" fill="#8a442e"/>
+<path d="M39 59c-1 17-7 26-15 30m66-31c1 16 7 25 15 30" fill="none" stroke="#8a442e" stroke-width="7" stroke-linecap="round"/>
+<circle cx="53" cy="57" r="2.5" fill="#263238"/><circle cx="75" cy="57" r="2.5" fill="#263238"/>
+<path d="M56 71q8 6 16 0" fill="none" stroke="#9b514c" stroke-width="3" stroke-linecap="round"/>
+</svg>
+$avatar$)
+) AS perfil(username, svg);
 
 INSERT INTO users (username, full_name, password, token, avatar_id_fk)
-SELECT account.username, account.full_name, account.password, NULL, avatar.avatar_id
+SELECT cuenta.username, cuenta.full_name, cuenta.password, NULL, avatar.avatar_id
 FROM (VALUES
-    ('admin', 'Administración de prueba', '$2b$12$RQPh2YPK8lNuqDDOGOmsA.kXcu78OQZmTn95W.cQccczmaSV747ua'),
-    ('lucia', 'Lucía Martín', '$2b$12$Tzor2k/YIdwtrF3JLsefq.Ocwl/NxRKrkXFwOkdUl7rUnT04ipvIy'),
-    ('familia', 'Elena García', '$2b$12$uhJd4wxv3sDj7hpfhpzpeuKN7/nLEnx4yj1EevuIJpq5Y5ZOwJ1GS'),
+    ('admin', 'Administración de prueba', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('lucia', 'Lucía Martín', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('familia', 'Elena García', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
     ('pablo', 'Pablo García', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
-    ('ana', 'Ana García', '$2b$12$Gw3NF.DENYx0dOmqkzbKve2YSqtUAMpN3.dcUjyeJrzEQfIw60TMO')
-) AS account(username, full_name, password)
+    ('ana', 'Ana García', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('mateo', 'Mateo Ruiz', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('valeria', 'Valeria Ruiz', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('leo', 'Leo Martín', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('ines', 'Inés Martín', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('samuel', 'Samuel Torres', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2'),
+    ('noa', 'Noa Torres', '$2b$12$3evxAiySGlmGAOaTx8oAG.kEW44u9V9/AbdU7XWf660oYgueN3eQ2')
+) AS cuenta(username, full_name, password)
 JOIN Avatar AS avatar
-  ON avatar.alt_text = 'Foto de perfil predeterminada de ' || account.username;
+  ON avatar.alt_text = 'Avatar ilustrado ficticio de ' || cuenta.username;
 
 INSERT INTO Admn (admn_usr) VALUES ('admin');
 INSERT INTO Staff (staff_usr) VALUES ('lucia');
 INSERT INTO Parents (par_usr) VALUES ('familia');
 
+-- Los apoyos visuales vienen activados para que las tareas se puedan probar;
+-- `stud_access_talkback` (apoyos sonoros) permanece FALSE en todos.
 INSERT INTO Student (
     stud_usr, stud_access_main_col, stud_access_sec_col,
     stud_access_ntasks_visible, stud_access_pictograms, stud_access_contrast,
@@ -36,40 +161,116 @@ INSERT INTO Student (
     stud_access_prof_mod, stud_access_timebar, stud_access_talkback,
     stud_access_profile_mod, stud_access_task_mod, stud_access_img_pwd
 ) VALUES
-    ('pablo', '#fbf9f5', '#1b4332', 2, FALSE, FALSE, 20, FALSE, 7, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE),
-    ('ana',   '#fbf9f5', '#1b4332', 2, FALSE, FALSE, 20, FALSE, 7, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE);
+    ('pablo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE),
+    ('ana',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE),
+    ('mateo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    ('valeria', '#ffffff', '#17324d', 2, TRUE,  TRUE,  22, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    ('leo',     '#fbf9f5', '#1b4332', 3, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    ('ines',    '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    ('samuel',  '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    ('noa',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE);
 
 INSERT INTO Class (class_name) VALUES
-    ('Aula de la autonomía'),
-    ('Taller de reprografía');
+    ('1.º Primaria'),
+    ('2.º Primaria'),
+    ('Taller de cocina'),
+    ('Club de huerto');
 
 INSERT INTO class_staff (class_name_fk, staff_usr_fk) VALUES
-    ('Aula de la autonomía', 'lucia'),
-    ('Taller de reprografía', 'lucia');
+    ('1.º Primaria', 'lucia'),
+    ('2.º Primaria', 'lucia'),
+    ('Taller de cocina', 'lucia'),
+    ('Club de huerto', 'lucia');
 
 INSERT INTO class_stud (class_name_fk, stud_usr_fk) VALUES
-    ('Aula de la autonomía', 'pablo'),
-    ('Aula de la autonomía', 'ana');
+    ('1.º Primaria', 'pablo'), ('1.º Primaria', 'ana'),
+    ('2.º Primaria', 'mateo'), ('2.º Primaria', 'valeria'),
+    ('Taller de cocina', 'leo'), ('Taller de cocina', 'ines'),
+    ('Club de huerto', 'samuel'), ('Club de huerto', 'noa');
 
 INSERT INTO par_stud (par_usr_fk, stud_usr_fk) VALUES
     ('familia', 'pablo'),
     ('familia', 'ana');
 
-INSERT INTO Tasks (task_title, task_start_hour, task_duration, task_creator, alt_task_id_fk) VALUES
-    ('Preparar la mochila', TIME '09:00', 15, 'lucia', NULL),
-    ('Regar las plantas', TIME '10:30', 20, 'lucia', NULL);
+-- Tareas compartidas por aula y una tarea individual asignada a cada alumno.
+-- Los IDs apuntan al catálogo de ARASAAC; las etiquetas son texto alternativo.
+INSERT INTO Tasks (
+    task_title, task_pictogram_id, task_pictogram_alt_text,
+    task_start_hour, task_duration, task_creator, alt_task_id_fk
+) VALUES
+    ('Preparar la mochila', 4696, 'mochila', TIME '09:00', 15, 'lucia', NULL),
+    ('Leer un cuento', 7141, 'leer', TIME '10:30', 20, 'lucia', NULL),
+    ('Preparar el material de clase', 4696, 'mochila', TIME '09:00', 15, 'lucia', NULL),
+    ('Leer información de plantas', 7141, 'leer', TIME '10:30', 20, 'lucia', NULL),
+    ('Preparar una merienda', 7431, 'cocinar', TIME '09:00', 25, 'lucia', NULL),
+    ('Lavarse las manos en la cocina', 37324, 'abrir el grifo', TIME '10:30', 10, 'lucia', NULL),
+    ('Regar el huerto', 2816, 'regar', TIME '09:00', 15, 'lucia', NULL),
+    ('Leer los carteles del huerto', 7141, 'leer', TIME '10:30', 15, 'lucia', NULL),
+    ('Preparar el material para mañana', 4696, 'mochila', NULL, 10, 'lucia', NULL);
 
 INSERT INTO Generic_Task (task_id_fk)
-SELECT task_id FROM Tasks WHERE task_title IN ('Preparar la mochila', 'Regar las plantas');
+SELECT task_id FROM Tasks;
+
+INSERT INTO Steps (
+    step_description, step_pictogram_id, step_pictogram_alt_text,
+    step_finished, step_index, generic_task_id_fk
+)
+SELECT paso.descripcion, paso.pictograma_id, paso.texto_alternativo,
+       FALSE, paso.orden, tarea.task_id
+FROM (VALUES
+    ('Preparar la mochila', 0, 'Consulta el horario', 7141, 'leer'),
+    ('Preparar la mochila', 1, 'Guarda el material en la mochila', 4696, 'mochila'),
+    ('Leer un cuento', 0, 'Elige un cuento', 7141, 'leer'),
+    ('Leer un cuento', 1, 'Lee una página con calma', 7141, 'leer'),
+    ('Preparar el material de clase', 0, 'Revisa qué necesitas', 7141, 'leer'),
+    ('Preparar el material de clase', 1, 'Prepara el cuaderno y el estuche', 4696, 'mochila'),
+    ('Leer información de plantas', 0, 'Escoge una tarjeta', 7141, 'leer'),
+    ('Leer información de plantas', 1, 'Lee la información', 7141, 'leer'),
+    ('Preparar una merienda', 0, 'Lávate las manos antes de empezar', 37324, 'abrir el grifo'),
+    ('Preparar una merienda', 1, 'Prepara los ingredientes con ayuda', 7431, 'cocinar'),
+    ('Lavarse las manos en la cocina', 0, 'Abre el grifo', 37324, 'abrir el grifo'),
+    ('Lavarse las manos en la cocina', 1, 'Enjuágate las manos', 37324, 'abrir el grifo'),
+    ('Regar el huerto', 0, 'Prepara la regadera', 2816, 'regar'),
+    ('Regar el huerto', 1, 'Riega las plantas', 2816, 'regar'),
+    ('Leer los carteles del huerto', 0, 'Busca un cartel', 7141, 'leer'),
+    ('Leer los carteles del huerto', 1, 'Lee el nombre de una planta', 7141, 'leer'),
+    ('Preparar el material para mañana', 0, 'Mira el horario', 7141, 'leer'),
+    ('Preparar el material para mañana', 1, 'Guarda los cuadernos', 4696, 'mochila')
+) AS paso(titulo_tarea, orden, descripcion, pictograma_id, texto_alternativo)
+JOIN Tasks AS tarea ON tarea.task_title = paso.titulo_tarea;
 
 INSERT INTO class_task (class_name_fk, task_id_fk, task_date)
-SELECT 'Aula de la autonomía', task_id, CURRENT_DATE
-FROM Tasks WHERE task_title IN ('Preparar la mochila', 'Regar las plantas');
+SELECT asignacion.aula, tarea.task_id, CURRENT_DATE
+FROM (VALUES
+    ('1.º Primaria', 'Preparar la mochila'),
+    ('1.º Primaria', 'Leer un cuento'),
+    ('2.º Primaria', 'Preparar el material de clase'),
+    ('2.º Primaria', 'Leer información de plantas'),
+    ('Taller de cocina', 'Preparar una merienda'),
+    ('Taller de cocina', 'Lavarse las manos en la cocina'),
+    ('Club de huerto', 'Regar el huerto'),
+    ('Club de huerto', 'Leer los carteles del huerto')
+) AS asignacion(aula, titulo_tarea)
+JOIN Tasks AS tarea ON tarea.task_title = asignacion.titulo_tarea;
 
+-- Cada alumno recibe las dos tareas de su aula con índice estable según la hora.
 INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk)
-SELECT student.stud_usr_fk, task.task_id,
-       CASE task.task_title WHEN 'Preparar la mochila' THEN 0 ELSE 1 END,
-       CURRENT_DATE, 'Aula de la autonomía'
-FROM (VALUES ('pablo'), ('ana')) AS student(stud_usr_fk)
-CROSS JOIN Tasks AS task
-WHERE task.task_title IN ('Preparar la mochila', 'Regar las plantas');
+SELECT matricula.stud_usr_fk,
+       tarea.task_id,
+       (ROW_NUMBER() OVER (
+           PARTITION BY matricula.stud_usr_fk
+           ORDER BY tarea.task_start_hour, tarea.task_id
+       ) - 1)::INT,
+       CURRENT_DATE,
+       asignacion.class_name_fk
+FROM class_task AS asignacion
+JOIN class_stud AS matricula
+  ON matricula.class_name_fk = asignacion.class_name_fk
+JOIN Tasks AS tarea ON tarea.task_id = asignacion.task_id_fk;
+
+-- La misma tarea individual se asigna por separado a cada alumno.
+INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk)
+SELECT stud_usr, tarea.task_id, 2, CURRENT_DATE, NULL
+FROM Student
+CROSS JOIN Tasks AS tarea
+WHERE tarea.task_title = 'Preparar el material para mañana';
