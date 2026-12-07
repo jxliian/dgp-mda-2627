@@ -48,6 +48,8 @@ CREATE TABLE Student (
     stud_access_profile_mod BOOLEAN NOT NULL,
     stud_access_task_mod BOOLEAN NOT NULL,
     stud_access_img_pwd BOOLEAN NOT NULL DEFAULT FALSE,
+    stud_pwd_len SMALLINT NOT NULL DEFAULT 4
+        CONSTRAINT ck_student_pwd_len CHECK (stud_pwd_len BETWEEN 1 AND 4),
     CONSTRAINT fk_student_user FOREIGN KEY (stud_usr) REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE
 );
 

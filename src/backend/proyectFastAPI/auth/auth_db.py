@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import ErrorCode, error_response, success_response
 from ..gestion_usuarios.users_mng_db import (
+    DEFAULT_STUDENT_PASSWORD_LENGTH,
     ROLE_CONFIG,
     ImagePasswordError,
     canonical_image_password,
@@ -137,16 +138,23 @@ class AuthDB:
         )
 
     def get_login_mode(self, db: Session, username: str, role: str) -> dict:
-        """Devuelve si el alumno usa acceso gráfico; otros casos dan false."""
-        enabled = False
+        """Devuelve el modo de acceso del alumno y la longitud de su contraseña.
+
+        Otros roles y cuentas inexistentes dan los valores por defecto.
+        """
+        row = None
         if role.lower() == "student":
-            enabled = bool(
-                db.execute(
-                    text("SELECT stud_access_img_pwd FROM Student WHERE stud_usr = :username"),
-                    {"username": username},
-                ).scalar_one_or_none()
+            row = db.execute(
+                text("SELECT stud_access_img_pwd, stud_pwd_len FROM Student WHERE stud_usr = :username"),
+                {"username": username},
+            ).mappings().first()
+        if row is None:
+            return success_response(
+                stud_access_img_pwd=False, stud_pwd_len=DEFAULT_STUDENT_PASSWORD_LENGTH
             )
-        return success_response(stud_access_img_pwd=enabled)
+        return success_response(
+            stud_access_img_pwd=bool(row["stud_access_img_pwd"]), stud_pwd_len=row["stud_pwd_len"]
+        )
 
     def create_password_image(self, db: Session, image: bytes, alt_text: str | None = None) -> dict:
         try:

@@ -44,7 +44,9 @@ DEFAULT_AVATAR = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 12
 <path d="M22 113c4-25 19-38 42-38s38 13 42 38" fill="#9ca3af"/>
 </svg>'''
 
-STUDENT_PASSWORD_DIGITS = 4
+MIN_STUDENT_PASSWORD_LENGTH = 1
+MAX_STUDENT_PASSWORD_LENGTH = 4
+DEFAULT_STUDENT_PASSWORD_LENGTH = 4
 
 
 class ImagePasswordError(ValueError):
@@ -52,17 +54,20 @@ class ImagePasswordError(ValueError):
 
 
 def valid_student_password(value: str) -> bool:
-    """Las contraseñas del alumnado son siempre cuatro dígitos ASCII."""
-    return len(value) == STUDENT_PASSWORD_DIGITS and value.isascii() and value.isdecimal()
+    """Las contraseñas del alumnado tienen de uno a cuatro dígitos ASCII."""
+    return (
+        MIN_STUDENT_PASSWORD_LENGTH <= len(value) <= MAX_STUDENT_PASSWORD_LENGTH
+        and value.isascii()
+        and value.isdecimal()
+    )
 
 
 def canonical_image_password(value: str) -> tuple[str, list[int]]:
     """Lee una secuencia de IDs de un dígito, concatenados sin separadores."""
     if not value.isascii() or not value.isdecimal():
         raise ImagePasswordError("La contraseña gráfica solo puede contener los IDs 0–9")
-    image_count = len(value)
-    if image_count != STUDENT_PASSWORD_DIGITS:
-        raise ImagePasswordError("La contraseña gráfica debe contener exactamente 4 imágenes")
+    if not MIN_STUDENT_PASSWORD_LENGTH <= len(value) <= MAX_STUDENT_PASSWORD_LENGTH:
+        raise ImagePasswordError("La contraseña gráfica debe contener entre 1 y 4 imágenes")
     ids = [int(character) for character in value]
     return value, ids
 
@@ -114,6 +119,14 @@ def _integrity_error_code(exc: IntegrityError, fallback: ErrorCode, username: bo
     if username or constraint == "users_pkey" or "username" in constraint:
         return ErrorCode.USERNAME_TAKEN
     return fallback
+
+
+def _store_password_length(db: Session, username: str, password_plain: str) -> None:
+    """Guarda cuántos símbolos tiene la contraseña del alumno; el hash no permite saberlo."""
+    db.execute(
+        text("UPDATE Student SET stud_pwd_len = :length WHERE stud_usr = :username"),
+        {"length": len(password_plain), "username": username},
+    )
 
 
 class UsersManagementDB:
@@ -225,6 +238,8 @@ class UsersManagementDB:
             if not result.rowcount:
                 db.rollback()
                 return _error(ErrorCode.USER_NOT_FOUND)
+            if role.lower() == "student":
+                _store_password_length(db, username, new_password_plain)
             db.commit()
             return _ok()
         except ImagePasswordError:
@@ -280,6 +295,9 @@ class UsersManagementDB:
                 fields.extend(STUDENT_ACCESS_FIELDS)
                 values.extend(f":{field}" for field in STUDENT_ACCESS_FIELDS)
                 params.update({field: access_settings[field] for field in STUDENT_ACCESS_FIELDS})
+                fields.append("stud_pwd_len")
+                values.append(":stud_pwd_len")
+                params["stud_pwd_len"] = len(passwd_plain)
             db.execute(text(f"INSERT INTO {cfg['table']} ({', '.join(fields)}) VALUES ({', '.join(values)})"), params)
             db.commit()
             return _ok()
@@ -452,6 +470,9 @@ class UsersManagementDB:
                         text("UPDATE Alt_Tasks SET alt_task_creator = :new_username WHERE alt_task_creator = :username"),
                         {"new_username": target_username, "username": username},
                     )
+
+            if source_role == "student" and passwd_plain is not None:
+                _store_password_length(db, target_username, passwd_plain)
 
             if access_settings:
                 assignments = ", ".join(f"{field} = :{field}" for field in access_settings)

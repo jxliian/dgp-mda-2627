@@ -1,8 +1,9 @@
-"""Pruebas de aceptación del formato fijo de contraseña del alumnado."""
+"""Pruebas de aceptación del formato y la longitud de la contraseña del alumnado."""
 import base64
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from conftest import as_user, error_code, pwd_context
 
@@ -76,8 +77,8 @@ def test_crear_alumno_con_contrasena_texto_de_cuatro_digitos(client, engine):
     assert iniciar_sesion(client, "alumno_texto", "0077").status_code == 200
 
 
-@pytest.mark.parametrize("password", ["123", "12345", "12a4", "１２３４"])
-def test_crear_alumno_rechaza_contrasenas_que_no_son_cuatro_digitos_ascii(
+@pytest.mark.parametrize("password", ["", "12345", "12a4", "１２３４", "a", " "])
+def test_crear_alumno_rechaza_contrasenas_que_no_son_de_uno_a_cuatro_digitos_ascii(
     client, count, password
 ):
     response = crear_alumno(client, "alumno_invalido", password)
@@ -111,7 +112,7 @@ def test_cambiar_contrasena_texto_de_alumno_y_autenticarla(client, engine):
     assert iniciar_sesion(client, "pablo", "0909").status_code == 200
 
 
-@pytest.mark.parametrize("password", ["123", "12345", "12a4", "１２３４"])
+@pytest.mark.parametrize("password", ["", "12345", "12a4", "１２３４", "a", " "])
 def test_cambiar_contrasena_alumno_rechaza_formato_invalido(client, password):
     response = client.put(
         "/users/student/pablo",
@@ -148,3 +149,127 @@ def test_login_rechaza_contrasena_legacy_de_alumno_que_no_cumple_formato(client,
     response = iniciar_sesion(client, "pablo", "clave")
     assert response.status_code == 401
     assert error_code(response) == 1001
+
+
+# --- Longitud adaptable: de 1 a 4 símbolos ------------------------------------
+
+
+def longitud_guardada(engine, username):
+    with engine.connect() as conn:
+        return conn.execute(
+            text("SELECT stud_pwd_len FROM Student WHERE stud_usr = :username"),
+            {"username": username},
+        ).scalar_one()
+
+
+def longitud_publicada(client, username, role="student"):
+    response = client.get("/auth/login-mode", params={"username": username, "role": role})
+    assert response.status_code == 200
+    return response.json()["stud_pwd_len"]
+
+
+def cambiar(client, username="pablo", actor="admin", **campos):
+    return client.put(f"/users/student/{username}", headers=as_user(actor), json=campos)
+
+
+@pytest.mark.parametrize("password", ["7", "07", "000", "1234"])
+def test_crear_alumno_guarda_la_longitud_y_permite_entrar(client, engine, password):
+    assert crear_alumno(client, "alumno_nuevo", password).status_code == 200
+    comprobar_hash(engine, "alumno_nuevo", password)
+    assert longitud_guardada(engine, "alumno_nuevo") == len(password)
+    assert longitud_publicada(client, "alumno_nuevo") == len(password)
+    assert iniciar_sesion(client, "alumno_nuevo", password).status_code == 200
+
+
+def test_alumno_existente_conserva_cuatro_por_defecto(client):
+    assert longitud_publicada(client, "pablo") == 4
+    assert iniciar_sesion(client, "pablo", "1234").status_code == 200
+
+
+def test_cambiar_la_longitud_varias_veces_invalida_la_contrasena_anterior(client, engine):
+    anterior = "1234"
+    for nueva in ("3", "07", "999", "4321"):
+        assert cambiar(client, password=nueva).status_code == 200
+        assert longitud_guardada(engine, "pablo") == len(nueva)
+        assert longitud_publicada(client, "pablo") == len(nueva)
+        assert iniciar_sesion(client, "pablo", anterior).status_code == 401
+        assert iniciar_sesion(client, "pablo", nueva).status_code == 200
+        anterior = nueva
+
+
+@pytest.mark.parametrize("intento", ["1", "123", "1212", "21"])
+def test_no_se_entra_con_una_contrasena_parecida(client, intento):
+    assert cambiar(client, password="12").status_code == 200
+    response = iniciar_sesion(client, "pablo", intento)
+    assert response.status_code == 401
+    assert error_code(response) == 1001
+
+
+def test_cambiar_otros_ajustes_no_cambia_la_longitud(client):
+    assert cambiar(client, password="12").status_code == 200
+    assert cambiar(client, stud_access_fontsize=24).status_code == 200
+    assert longitud_publicada(client, "pablo") == 2
+    assert iniciar_sesion(client, "pablo", "12").status_code == 200
+
+
+def test_cambiar_la_longitud_solo_afecta_a_ese_alumno(client):
+    assert cambiar(client, password="12").status_code == 200
+    assert longitud_publicada(client, "ana") == 4
+
+
+def test_cambiar_usuario_y_contrasena_a_la_vez(client):
+    assert cambiar(client, username="pablo", password="5").status_code == 200
+    response = client.put(
+        "/users/student/pablo",
+        headers=as_user("admin"),
+        json={"username": "pablo_nuevo", "password": "123"},
+    )
+    assert response.status_code == 200
+    assert longitud_publicada(client, "pablo_nuevo") == 3
+    assert iniciar_sesion(client, "pablo_nuevo", "123").status_code == 200
+
+
+def test_una_contrasena_rechazada_no_cambia_la_longitud(client):
+    assert cambiar(client, password="12345").status_code == 422
+    assert longitud_publicada(client, "pablo") == 4
+    assert iniciar_sesion(client, "pablo", "1234").status_code == 200
+
+
+@pytest.mark.parametrize("longitud", [1, 2, 3, 4])
+def test_contrasena_de_imagenes_de_cada_longitud(client, engine, longitud):
+    with engine.begin() as conn:
+        conn.execute(text("TRUNCATE passwords RESTART IDENTITY CASCADE"))
+    uploaded = subir_imagen(client)
+    assert uploaded.status_code == 201
+    image_id = uploaded.json()["pwd_id"]
+    password = str(image_id) * longitud
+    assert cambiar(client, stud_access_img_pwd=True, password=password).status_code == 200
+    assert longitud_publicada(client, "pablo") == longitud
+    assert iniciar_sesion(client, "pablo", password).status_code == 200
+
+
+@pytest.mark.parametrize("actor", ["pablo", "lucia", "madre"])
+def test_solo_el_administrador_cambia_la_longitud(client, actor):
+    response = cambiar(client, actor=actor, password="12")
+    assert response.status_code == 403
+    assert longitud_publicada(client, "pablo") == 4
+
+
+def test_la_longitud_no_se_puede_enviar_aparte(client):
+    assert cambiar(client, stud_pwd_len=2).status_code == 422
+    assert longitud_publicada(client, "pablo") == 4
+
+
+@pytest.mark.parametrize("username,role", [("no_existe", "student"), ("lucia", "staff"), ("admin", "admin")])
+def test_login_mode_de_otras_cuentas_da_los_valores_por_defecto(client, username, role):
+    assert longitud_publicada(client, username, role) == 4
+
+
+@pytest.mark.parametrize("longitud", [0, 5])
+def test_la_base_de_datos_rechaza_longitudes_fuera_de_rango(engine, longitud):
+    with pytest.raises(IntegrityError):
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE Student SET stud_pwd_len = :n WHERE stud_usr = 'pablo'"),
+                {"n": longitud},
+            )
