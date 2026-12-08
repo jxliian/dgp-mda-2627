@@ -67,13 +67,15 @@ def test_iniciar_tarea_devuelve_primer_paso_y_temporizador(client, engine):
     assert datos["task_started_at"] is not None
 
     # Primer paso y paso actual coinciden con el paso de índice 0.
-    assert datos["first_step"] == {
+    expected_first_step = {
         "step_id": p1["step_id"],
         "step_description": "Abrir el grifo",
         "step_pictogram_id": 101,
         "step_finished": False,
         "step_index": 0,
     }
+    # La respuesta puede añadir metadatos, como el texto alternativo del pictograma.
+    assert expected_first_step.items() <= datos["first_step"].items()
     assert datos["current_step"] == datos["first_step"]
     assert [s["step_id"] for s in datos["steps"]] == [p1["step_id"], p2["step_id"], p3["step_id"]]
 

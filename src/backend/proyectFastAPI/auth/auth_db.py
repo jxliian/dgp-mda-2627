@@ -37,7 +37,12 @@ class AuthDB:
         try:
             cfg = _config(role)
             image_mode = role.lower() == "student"
-            selected_fields = "account.password, profile.stud_access_img_pwd" if image_mode else "account.password, FALSE AS stud_access_img_pwd"
+            selected_fields = (
+                "account.password, profile.stud_access_img_pwd, "
+                "profile.stud_access_mainpage_tasks"
+                if image_mode
+                else "account.password, FALSE AS stud_access_img_pwd"
+            )
             row = db.execute(
                 text(
                     f"SELECT {selected_fields} FROM users AS account "
@@ -74,6 +79,10 @@ class AuthDB:
                 "username": username,
                 "role": role.lower(),
             }
+            if image_mode:
+                user["stud_access_mainpage_tasks"] = bool(
+                    row["stud_access_mainpage_tasks"]
+                )
             return success_response(
                 access_token=token,
                 token_type="bearer",

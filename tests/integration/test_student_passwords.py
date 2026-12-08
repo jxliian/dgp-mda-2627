@@ -178,6 +178,12 @@ def test_crear_alumno_guarda_la_longitud_y_permite_entrar(client, engine, passwo
     comprobar_hash(engine, "alumno_nuevo", password)
     assert longitud_guardada(engine, "alumno_nuevo") == len(password)
     assert longitud_publicada(client, "alumno_nuevo") == len(password)
+    with engine.connect() as conn:
+        # Un cliente antiguo que omite el ajuste conserva la portada actual.
+        assert conn.execute(
+            text("SELECT stud_access_mainpage_tasks FROM Student WHERE stud_usr = :u"),
+            {"u": "alumno_nuevo"},
+        ).scalar_one() is True
     assert iniciar_sesion(client, "alumno_nuevo", password).status_code == 200
 
 

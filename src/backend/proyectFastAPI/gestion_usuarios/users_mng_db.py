@@ -34,9 +34,16 @@ STUDENT_ACCESS_FIELDS = (
     "stud_access_profile_mod",
     "stud_access_task_mod",
     "stud_access_img_pwd",
+    "stud_access_mainpage_tasks",
 )
 STUDENT_ACCESS_PERMISSION_FIELDS = frozenset(
-    {"stud_access_prof_mod", "stud_access_profile_mod", "stud_access_task_mod", "stud_access_img_pwd"}
+    {
+        "stud_access_prof_mod",
+        "stud_access_profile_mod",
+        "stud_access_task_mod",
+        "stud_access_img_pwd",
+        "stud_access_mainpage_tasks",
+    }
 )
 DEFAULT_AVATAR = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Foto de perfil predeterminada">
 <rect width="128" height="128" rx="64" fill="#e5e7eb"/>

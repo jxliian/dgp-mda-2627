@@ -120,6 +120,7 @@ class CreateStudentRequest(CreateUserBase):
     stud_access_profile_mod: StrictBool
     stud_access_task_mod: StrictBool
     stud_access_img_pwd: StrictBool
+    stud_access_mainpage_tasks: StrictBool = True
 
 
 class CreateNonStudentUserRequest(CreateUserBase):
@@ -159,6 +160,7 @@ class UpdateUserRequest(BaseModel):
                     "stud_access_profile_mod": True,
                     "stud_access_task_mod": True,
                     "stud_access_img_pwd": False,
+                    "stud_access_mainpage_tasks": True,
                 }
             ]
         },
@@ -182,6 +184,7 @@ class UpdateUserRequest(BaseModel):
     stud_access_profile_mod: StrictBool | None = None
     stud_access_task_mod: StrictBool | None = None
     stud_access_img_pwd: StrictBool | None = None
+    stud_access_mainpage_tasks: StrictBool | None = None
 
     @field_validator("username")
     @classmethod
