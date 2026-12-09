@@ -34,6 +34,7 @@ class _StudentPasswordChangeScreenState
   final password = TextEditingController();
   String? firstPassword;
   bool mostrandoErrorConfirmacion = false;
+  int _imagenesPorGrupo = 0;
 
   bool get confirming => firstPassword != null;
 
@@ -44,7 +45,11 @@ class _StudentPasswordChangeScreenState
   }
 
   Future<List<PasswordLoginImage>> _passwordImages() async {
-    final images = await AppScope.of(context).repository.passwordImages();
+    final state = AppScope.of(context);
+    _imagenesPorGrupo = await state.passwordImagePageSize(
+      widget.student.username,
+    );
+    final images = await state.repository.passwordImages();
     if (images.length < minImagenesContrasena) {
       throw const FormatException(
         'El catálogo no tiene suficientes imágenes activas para crear la contraseña.',
@@ -148,6 +153,7 @@ class _StudentPasswordChangeScreenState
             StudentImagePasswordPad(
               password: password,
               images: images,
+              imagesPerPage: _imagenesPorGrupo,
               habilitado: !mostrandoErrorConfirmacion,
               puedeEnviar:
                   !mostrandoErrorConfirmacion &&

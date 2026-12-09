@@ -28,6 +28,22 @@ const minImagenesContrasena = minContrasenaAlumno;
 const maxImagenesContrasena = maxContrasenaAlumno;
 const maxBytesContrasena = 72;
 
+/// El catálogo de acceso usa los diez identificadores del 0 al 9.
+const minPictogramasVisiblesContrasena = 1;
+const maxPictogramasVisiblesContrasena = 10;
+
+String? passwordImageCountError(String? value) {
+  if (value == null || !RegExp(r'^[0-9]+$').hasMatch(value)) {
+    return 'Escribe un número entero del 1 al 10.';
+  }
+  final count = int.tryParse(value);
+  return count == null ||
+          count < minPictogramasVisiblesContrasena ||
+          count > maxPictogramasVisiblesContrasena
+      ? 'Elige una cantidad entre 1 y 10.'
+      : null;
+}
+
 /// Clave gráfica: exactamente cuatro IDs numéricos; se pueden repetir.
 String? studentPasswordError(String? value) =>
     studentNumericPasswordError(value);

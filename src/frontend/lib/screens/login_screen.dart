@@ -77,6 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _solicitudModoIniciada = false;
   String? _errorModoAlumno;
   List<PasswordLoginImage> _imagenesContrasena = const [];
+  int _imagenesPorGrupo = 0;
 
   bool get esAlumno => role == UserRole.student;
   bool get _ajustarTeclado =>
@@ -141,8 +142,10 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorModoAlumno = null;
     });
     try {
-      final repositorio = AppScope.of(context).repository;
+      final state = AppScope.of(context);
+      final repositorio = state.repository;
       final usaImagenes = await repositorio.usesImagePassword(nombre);
+      final imagenesPorGrupo = await state.passwordImagePageSize(nombre);
       final imagenes = usaImagenes
           ? await repositorio.passwordImages()
           : const <PasswordLoginImage>[];
@@ -155,6 +158,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _alumnoUsaImagenes = usaImagenes;
         _imagenesContrasena = imagenes;
+        _imagenesPorGrupo = imagenesPorGrupo;
         _modoAlumnoCargado = true;
         _cargandoModoAlumno = false;
       });
@@ -381,6 +385,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _tecladoDeImagenes() => StudentImagePasswordPad(
     password: password,
     images: _imagenesContrasena,
+    imagesPerPage: _imagenesPorGrupo,
     habilitado: !entrando,
     puedeEnviar: _puedeEnviar && !entrando,
     enviando: entrando,

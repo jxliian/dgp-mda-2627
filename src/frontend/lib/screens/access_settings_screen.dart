@@ -34,12 +34,21 @@ class AccessSettingsScreen extends StatefulWidget {
 
 class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   final nuevaContrasena = TextEditingController();
+  final _cantidadPictogramas = TextEditingController();
+  final _cantidadForm = GlobalKey<FormState>();
   late AccessSettings ajustes;
   late AccessSettings originales;
   bool guardando = false;
   bool abriendoCambioContrasena = false;
   bool? modoContrasenaActualizado;
   String? error;
+  int? _imagenesPorGrupo;
+  int? _imagenesPorGrupoOriginales;
+  bool _cargaLocalIniciada = false;
+
+  bool get _cargandoAjusteLocal =>
+      widget.section == AccessSettingsSection.supports &&
+      _imagenesPorGrupo == null;
 
   bool get _esAdministrador =>
       AppScope.of(context).user?.role == UserRole.admin;
@@ -80,8 +89,31 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.section == AccessSettingsSection.supports &&
+        !_cargaLocalIniciada) {
+      _cargaLocalIniciada = true;
+      _cargarAjusteLocal();
+    }
+  }
+
+  Future<void> _cargarAjusteLocal() async {
+    final size = await AppScope.of(
+      context,
+    ).passwordImagePageSize(widget.user.username);
+    if (!mounted) return;
+    setState(() {
+      _imagenesPorGrupo = size;
+      _imagenesPorGrupoOriginales = size;
+      _cantidadPictogramas.text = '$size';
+    });
+  }
+
+  @override
   void dispose() {
     nuevaContrasena.dispose();
+    _cantidadPictogramas.dispose();
     super.dispose();
   }
 
@@ -108,7 +140,11 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   }
 
   Future<void> guardar() async {
-    if (guardando || !widget.enabled) return;
+    if (guardando || !widget.enabled || _cargandoAjusteLocal) return;
+    if (widget.section == AccessSettingsSection.supports) {
+      if (!(_cantidadForm.currentState?.validate() ?? false)) return;
+      _imagenesPorGrupo = int.parse(_cantidadPictogramas.text);
+    }
     if (widget.section == AccessSettingsSection.actions &&
         _necesitaActualizarContrasena) {
       await _mostrarAvisoDeActualizacion();
@@ -121,7 +157,10 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     }
 
     final cambios = _cambios;
-    if (cambios.isEmpty) {
+    final cambioLocal =
+        widget.section == AccessSettingsSection.supports &&
+        _imagenesPorGrupo != _imagenesPorGrupoOriginales;
+    if (cambios.isEmpty && !cambioLocal) {
       Navigator.of(context).pop(ajustes.copy());
       return;
     }
@@ -131,12 +170,25 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       error = null;
     });
     try {
-      await state.repository.saveUser(cambios, previous: widget.user);
-      if (state.user?.username == widget.user.username) {
-        await state.refreshProfile();
+      if (cambios.isNotEmpty) {
+        await state.repository.saveUser(cambios, previous: widget.user);
+        originales = ajustes.copy();
+        if (state.user?.username == widget.user.username) {
+          await state.refreshProfile();
+        }
+      }
+      if (cambioLocal) {
+        await state.savePasswordImagePageSize(
+          widget.user.username,
+          _imagenesPorGrupo!,
+        );
       }
       if (!mounted) return;
-      state.confirm('Ajustes guardados');
+      state.confirm(
+        cambios.isEmpty
+            ? 'Ajuste guardado en este dispositivo'
+            : 'Ajustes guardados',
+      );
       Navigator.of(context).pop(ajustes.copy());
     } on Object catch (exception) {
       if (mounted) setState(() => error = exception.toString());
@@ -239,11 +291,38 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
                   widget.enabled && !guardando && !abriendoCambioContrasena,
               onChange: _alCambiarAjustes,
             ),
+            if (widget.section == AccessSettingsSection.supports) ...[
+              const SizedBox(height: 18),
+              Form(
+                key: _cantidadForm,
+                child: TextFormField(
+                  key: const ValueKey('password-image-count'),
+                  controller: _cantidadPictogramas,
+                  enabled:
+                      widget.enabled && !guardando && !_cargandoAjusteLocal,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: passwordImageCountError,
+                  decoration: const InputDecoration(
+                    labelText: 'Pictogramas de la contraseña a la vez',
+                    helperText: 'Entre 1 y 10. Solo en este dispositivo.',
+                    helperMaxLines: 3,
+                    errorMaxLines: 3,
+                  ),
+                  onChanged: (_) => setState(() => error = null),
+                ),
+              ),
+            ],
             if (widget.section == AccessSettingsSection.actions &&
                 _puedeGestionarPermisos)
               _controlActualizarContrasena(),
             FormActions(
-              busy: guardando || !widget.enabled || abriendoCambioContrasena,
+              busy:
+                  guardando ||
+                  !widget.enabled ||
+                  abriendoCambioContrasena ||
+                  _cargandoAjusteLocal,
               onSave: guardar,
               label: 'Guardar',
               responsive: true,

@@ -206,6 +206,39 @@ necesario para no recortar contenido.
 
 Interfaz en español, controles amplios, etiquetas de acciones, teclado, texto escalable, estados con texto e iconos, colores configurables, contraste alto y lectura en voz cuando esté habilitada. El alumno dispone de ajustes de accesibilidad y foto cuando tiene permiso para modificar su perfil.
 
+### Pictogramas visibles en la contraseña (solo frontend)
+
+En **Mis ajustes → Accesibilidad → Apoyos → Pictogramas de la contraseña a la
+vez**, el alumno introduce un número entero **entre 1 y 10**, el límite del
+catálogo de acceso (IDs 0–9). Se valida antes de guardar; no se aceptan campos
+vacíos, decimales ni valores fuera del intervalo. Se respeta el permiso
+existente `stud_access_profile_mod`; administración también puede configurarlo
+desde la accesibilidad de la ficha del alumno. Se aplica al acceso con imágenes
+y a la creación/confirmación de una contraseña gráfica. Por defecto se muestran
+hasta diez, como antes; si hay menos imágenes activas, se muestran las
+disponibles.
+
+Las flechas grandes a ambos lados de los pictogramas permiten recorrer todo
+el catálogo, sin ocultar definitivamente imágenes ni perder la secuencia
+elegida. No se muestra un contador de grupos. Borrar y enviar conservan su
+comportamiento. El ajuste cambia cuántas imágenes se ofrecen simultáneamente;
+la contraseña sigue teniendo las cuatro selecciones que exige el servidor.
+
+La preferencia se guarda con `SharedPreferences`, separada por servidor y nombre
+de alumno, para poder recuperarla antes de iniciar sesión en este dispositivo.
+Salir sin pulsar **Guardar** descarta la edición. Cambiar solo esta opción no
+envía ninguna escritura a la API; los demás apoyos siguen guardándose mediante
+sus campos existentes. Si falla el almacenamiento local se muestra el error y
+se conserva el formulario. La demostración mantiene el ajuste en memoria y lo
+descarta al abandonarla, sin leer ni modificar las preferencias reales.
+
+**Alcance local:** esta funcionalidad está completa en el frontend y no requiere
+cambios de backend ni BD. La preferencia pertenece al dispositivo/navegador y
+al nombre del alumno; no se transfiere automáticamente al cambiar de nombre.
+Una futura sincronización entre dispositivos requeriría persistencia,
+validación y permisos en el servidor, además de su lectura antes del login.
+La longitud real de la contraseña sigue siendo de cuatro selecciones.
+
 ### Perfiles y fotografías
 
 El alta y la edición de los cuatro roles usan `POST /users` y `PUT /users/{role}/{username}` sin email, de acuerdo con la [guía del backend](../../docs/diseno_arquitectura/arquitectura/GuiaBackend.md). Administración puede adjuntar una foto al crear o editar cualquier cuenta; cada persona puede cambiar la propia desde **Ajustes**. Para alumnos se respeta `stud_access_profile_mod`.

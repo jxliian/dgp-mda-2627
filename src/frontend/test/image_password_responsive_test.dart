@@ -4,6 +4,7 @@ import 'package:autovida/state/app_state.dart';
 import 'package:autovida/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'apoyo/servidor_con_dibujos.dart';
 
 class _ImageServer extends ServidorConDibujos {
@@ -79,6 +80,7 @@ void _fits(WidgetTester tester, Size viewport) {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   const sizes = [
     Size(320, 568),
     Size(360, 640),

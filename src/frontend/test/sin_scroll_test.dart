@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:autovida/app.dart';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/services/demo_repository.dart';
@@ -90,6 +91,7 @@ Future<void> medir(
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   // El nombre del aula lo pone el centro y puede ser largo: el título de la
   // barra tiene que recortarse con puntos suspensivos, no seguir pintándose
   // por debajo de los botones. La colisión exacta depende del tamaño real de

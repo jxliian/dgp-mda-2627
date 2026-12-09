@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../../models/domain.dart';
 import '../../models/validation.dart';
 import '../theme.dart';
+import 'navigation_arrow.dart';
 
 /// Teclado gráfico: cada selección añade al PIN el ID devuelto por el backend.
 /// Este catálogo es propio del acceso y no es ARASAAC. Mantener sus bytes e
 /// identificadores vinculados al contrato de autenticación; los pictogramas de
 /// contenido/navegación deben resolverse por separado.
-class StudentImagePasswordPad extends StatelessWidget {
+class StudentImagePasswordPad extends StatefulWidget {
   const StudentImagePasswordPad({
     super.key,
     required this.password,
@@ -18,6 +19,7 @@ class StudentImagePasswordPad extends StatelessWidget {
     required this.enviando,
     required this.onSubmit,
     required this.onChange,
+    this.imagesPerPage = 0,
     this.fallo = false,
     this.recuperado = false,
     this.actionLabel = 'Iniciar sesión',
@@ -27,6 +29,9 @@ class StudentImagePasswordPad extends StatelessWidget {
 
   final TextEditingController password;
   final List<PasswordLoginImage> images;
+
+  /// Cero muestra todas. La paginación conserva todos los IDs disponibles.
+  final int imagesPerPage;
   final bool habilitado;
   final bool puedeEnviar;
   final bool enviando;
@@ -38,18 +43,38 @@ class StudentImagePasswordPad extends StatelessWidget {
   final String busyLabel;
   final IconData actionIcon;
 
-  bool get _completa => password.text.length >= maxImagenesContrasena;
+  @override
+  State<StudentImagePasswordPad> createState() =>
+      _StudentImagePasswordPadState();
+}
+
+class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
+  int _page = 0;
+
+  @override
+  void didUpdateWidget(StudentImagePasswordPad oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imagesPerPage != widget.imagesPerPage ||
+        (!oldWidget.fallo && widget.fallo)) {
+      _page = 0;
+    }
+  }
+
+  bool get _completa => widget.password.text.length >= maxImagenesContrasena;
 
   void _escribir(int id) {
     if (_completa) return;
-    password.text += '$id';
-    onChange();
+    widget.password.text += '$id';
+    widget.onChange();
   }
 
   void _borrar() {
-    if (password.text.isNotEmpty) {
-      password.text = password.text.substring(0, password.text.length - 1);
-      onChange();
+    if (widget.password.text.isNotEmpty) {
+      widget.password.text = widget.password.text.substring(
+        0,
+        widget.password.text.length - 1,
+      );
+      widget.onChange();
     }
   }
 
@@ -61,9 +86,19 @@ class StudentImagePasswordPad extends StatelessWidget {
       final height = constraints.hasBoundedHeight
           ? constraints.maxHeight
           : math.min(620.0, width * .8 + 160);
+      final pageSize = widget.imagesPerPage > 0
+          ? widget.imagesPerPage
+          : math.max(1, widget.images.length);
+      final pages = math.max(1, (widget.images.length / pageSize).ceil());
+      final currentPage = _page.clamp(0, pages - 1);
+      final offset = currentPage * pageSize;
+      final visibleImages = widget.images.skip(offset).take(pageSize).toList();
+      final paginated = pages > 1;
       final gap = (height * .02).clamp(4.0, 12.0);
       final markerHeight = (height * .16).clamp(28.0, 94.0);
       final actionsHeight = (height * .17).clamp(48.0, 84.0);
+      final arrowSize = (width * .12).clamp(64.0, 104.0);
+      final gridWidth = paginated ? width - 2 * (arrowSize + gap) : width;
       final gridHeight = math.max(
         0.0,
         height - markerHeight - actionsHeight - gap * 2,
@@ -72,12 +107,12 @@ class StudentImagePasswordPad extends StatelessWidget {
       var side = 0.0;
       for (
         var candidate = 1;
-        candidate <= math.min(10, images.length);
+        candidate <= math.min(10, visibleImages.length);
         candidate++
       ) {
-        final rows = (images.length / candidate).ceil();
+        final rows = (visibleImages.length / candidate).ceil();
         final available = math.min(
-          (width - gap * (candidate - 1)) / candidate,
+          (gridWidth - gap * (candidate - 1)) / candidate,
           (gridHeight - gap * (rows - 1)) / rows,
         );
         if (available > side) {
@@ -88,7 +123,7 @@ class StudentImagePasswordPad extends StatelessWidget {
       side = side.clamp(0.0, 194.0);
       // Deja margen al redondeo de píxeles para no enviar la última tecla
       // de una fila a otra y exceder la altura calculada.
-      final cellWidth = (width - gap * (columns - 1)) / columns - .01;
+      final cellWidth = (gridWidth - gap * (columns - 1)) / columns - .01;
       final slotSide = math.min(
         markerHeight,
         (width - gap * (maxContrasenaAlumno - 1)) / maxContrasenaAlumno,
@@ -100,20 +135,34 @@ class StudentImagePasswordPad extends StatelessWidget {
             SizedBox(height: markerHeight, child: _marcador(slotSide, gap)),
             SizedBox(height: gap),
             Expanded(
-              child: Center(
-                child: Wrap(
-                  spacing: gap,
-                  runSpacing: gap,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    for (var i = 0; i < images.length; i++)
-                      SizedBox(
-                        width: cellWidth,
-                        height: side,
-                        child: _tecla(images[i], i),
-                      ),
+              child: Row(
+                children: [
+                  if (paginated) ...[
+                    _arrow(currentPage, pages, arrowSize, previous: true),
+                    SizedBox(width: gap),
                   ],
-                ),
+                  Expanded(
+                    child: Center(
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          for (var i = 0; i < visibleImages.length; i++)
+                            SizedBox(
+                              width: cellWidth,
+                              height: side,
+                              child: _tecla(visibleImages[i], offset + i),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (paginated) ...[
+                    SizedBox(width: gap),
+                    _arrow(currentPage, pages, arrowSize, previous: false),
+                  ],
+                ],
               ),
             ),
             SizedBox(height: gap),
@@ -123,6 +172,23 @@ class StudentImagePasswordPad extends StatelessWidget {
       );
     },
   );
+
+  Widget _arrow(int page, int pages, double size, {required bool previous}) =>
+      SizedBox.square(
+        dimension: size,
+        child: NavigationArrowButton(
+          previous: previous,
+          label: previous ? 'Pictogramas anteriores' : 'Más pictogramas',
+          size: size,
+          iconSize: size * .75,
+          onPressed:
+              widget.habilitado &&
+                  !widget.fallo &&
+                  (previous ? page > 0 : page < pages - 1)
+              ? () => setState(() => _page = page + (previous ? -1 : 1))
+              : null,
+        ),
+      );
 
   Widget _acciones(
     double width,
@@ -134,7 +200,10 @@ class StudentImagePasswordPad extends StatelessWidget {
       children: [
         Expanded(
           child: OutlinedButton(
-            onPressed: habilitado && !fallo && password.text.isNotEmpty
+            onPressed:
+                widget.habilitado &&
+                    !widget.fallo &&
+                    widget.password.text.isNotEmpty
                 ? _borrar
                 : null,
             style: OutlinedButton.styleFrom(
@@ -148,29 +217,33 @@ class StudentImagePasswordPad extends StatelessWidget {
         SizedBox(width: gap),
         Expanded(
           child: FilledButton(
-            onPressed: puedeEnviar && !fallo ? onSubmit : null,
+            onPressed: widget.puedeEnviar && !widget.fallo
+                ? widget.onSubmit
+                : null,
             style: FilledButton.styleFrom(
               minimumSize: Size.zero,
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              backgroundColor: fallo
+              backgroundColor: widget.fallo
                   ? Paleta.terracotaTinta
-                  : recuperado
+                  : widget.recuperado
                   ? Paleta.bosque
                   : null,
-              disabledBackgroundColor: fallo
+              disabledBackgroundColor: widget.fallo
                   ? Paleta.terracotaTinta
-                  : recuperado
+                  : widget.recuperado
                   ? Paleta.bosque
                   : null,
-              foregroundColor: fallo || recuperado ? Colors.white : null,
-              disabledForegroundColor: fallo || recuperado
+              foregroundColor: widget.fallo || widget.recuperado
+                  ? Colors.white
+                  : null,
+              disabledForegroundColor: widget.fallo || widget.recuperado
                   ? Colors.white
                   : null,
             ),
             child: _rotulo(
-              enviando ? busyLabel : actionLabel,
-              actionIcon,
+              widget.enviando ? widget.busyLabel : widget.actionLabel,
+              widget.actionIcon,
               width,
             ),
           ),
@@ -198,9 +271,9 @@ class StudentImagePasswordPad extends StatelessWidget {
 
   Widget _marcador(double side, double gap) => Semantics(
     liveRegion: true,
-    label: fallo
+    label: widget.fallo
         ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-        : '${password.text.length} imágenes seleccionadas; máximo $maxImagenesContrasena',
+        : '${widget.password.text.length} imágenes seleccionadas; máximo $maxImagenesContrasena',
     excludeSemantics: true,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -214,10 +287,12 @@ class StudentImagePasswordPad extends StatelessWidget {
   );
 
   Widget _casilla(int index, double side) {
-    final id = index < password.text.length
-        ? int.parse(password.text[index])
+    final id = index < widget.password.text.length
+        ? int.parse(widget.password.text[index])
         : null;
-    final seleccionada = images.where((image) => image.id == id).firstOrNull;
+    final seleccionada = widget.images
+        .where((image) => image.id == id)
+        .firstOrNull;
     final casilla = Container(
       width: side,
       height: side,
@@ -231,7 +306,7 @@ class StudentImagePasswordPad extends StatelessWidget {
           width: Medidas.trazoGrueso,
         ),
       ),
-      child: fallo
+      child: widget.fallo
           ? FittedBox(
               child: const Icon(
                 Icons.close,
@@ -251,7 +326,7 @@ class StudentImagePasswordPad extends StatelessWidget {
               ),
             ),
     );
-    return index >= minContrasenaAlumno && seleccionada == null && !fallo
+    return index >= minContrasenaAlumno && seleccionada == null && !widget.fallo
         ? Opacity(opacity: 0.38, child: casilla)
         : casilla;
   }
@@ -262,7 +337,7 @@ class StudentImagePasswordPad extends StatelessWidget {
     excludeSemantics: true,
     child: OutlinedButton(
       key: ValueKey('password-image-${image.id}'),
-      onPressed: habilitado && !fallo && !_completa
+      onPressed: widget.habilitado && !widget.fallo && !_completa
           ? () => _escribir(image.id)
           : null,
       style: OutlinedButton.styleFrom(
