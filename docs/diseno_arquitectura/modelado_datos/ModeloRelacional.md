@@ -51,6 +51,8 @@ erDiagram
         boolean stud_access_profile_mod
         boolean stud_access_task_mod
         boolean stud_access_img_pwd
+        boolean stud_access_mainpage_tasks
+        int stud_pwd_len
     }
     Parents {
         string par_usr PK,FK
@@ -73,7 +75,9 @@ erDiagram
 
 `users.avatar_id_fk` es obligatorio y referencia `Avatar.avatar_id`. En cada alta se crea una silueta predeterminada. Al cambiar la foto se actualiza la referencia común y se retira la imagen anterior cuando ninguna cuenta la usa. Cada cuenta pertenece a una especialización de rol; solo `Student` añade los campos de accesibilidad.
 
-`passwords` es un catálogo independiente de imágenes para el inicio gráfico del alumnado; no guarda contraseñas ni una relación por usuario. `pwd_id` es un dígito entre 0 y 9 que identifica la imagen enviada en la secuencia de acceso. El catálogo admite diez imágenes en total y no reutiliza los IDs desactivados. Por eso, una secuencia como los IDs 1, 2, 3 y 4 se representa como `1234`. La secuencia se hashea y se almacena en `users.password`, igual que las credenciales de texto. `Student.stud_access_img_pwd` activa este modo solo para la cuenta del alumno. `pwd_active` permite retirar una imagen de nuevas selecciones sin eliminar IDs que ya forman parte de contraseñas existentes. El `alt_text` acompaña a cada imagen del catálogo y se devuelve en las respuestas de la API.
+`Student.stud_access_mainpage_tasks` determina qué vista inicial presenta el frontend tras iniciar sesión: `TRUE` indica la agenda de tareas del día actual; `FALSE`, la selección de día de la semana. En la base de datos no admite `NULL` y usa `TRUE` por defecto. La API también acepta altas de alumnos de clientes anteriores que omitan el campo y guarda `TRUE`, conservando la portada actual. El backend devuelve el campo en la respuesta de login y en el perfil; no selecciona ni sirve páginas.
+
+`passwords` es un catálogo independiente de imágenes para el inicio gráfico del alumnado; no guarda contraseñas ni una relación por usuario. `pwd_id` es un dígito entre 0 y 9 que identifica la imagen enviada en la secuencia de acceso. El catálogo admite diez imágenes en total y no reutiliza los IDs desactivados. Por eso, una secuencia como los IDs 1, 2, 3 y 4 se representa como `1234`. La secuencia se hashea y se almacena en `users.password`, igual que las credenciales de texto. `Student.stud_access_img_pwd` activa este modo solo para la cuenta del alumno. `Student.stud_pwd_len` guarda cuántos símbolos tiene su contraseña, entre 1 y 4, porque el hash no permite saberlo; se actualiza cada vez que cambia la contraseña. `pwd_active` permite retirar una imagen de nuevas selecciones sin eliminar IDs que ya forman parte de contraseñas existentes. El `alt_text` acompaña a cada imagen del catálogo y se devuelve en las respuestas de la API.
 
 ## Acceso a las fotos
 

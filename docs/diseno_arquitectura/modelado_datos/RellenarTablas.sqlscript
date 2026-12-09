@@ -159,16 +159,17 @@ INSERT INTO Student (
     stud_access_ntasks_visible, stud_access_pictograms, stud_access_contrast,
     stud_access_fontsize, stud_access_filters, stud_access_ndays_visible,
     stud_access_prof_mod, stud_access_timebar, stud_access_talkback,
-    stud_access_profile_mod, stud_access_task_mod, stud_access_img_pwd
+    stud_access_profile_mod, stud_access_task_mod, stud_access_img_pwd,
+    stud_access_mainpage_tasks
 ) VALUES
-    ('pablo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE),
-    ('ana',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE),
-    ('mateo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
-    ('valeria', '#ffffff', '#17324d', 2, TRUE,  TRUE,  22, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
-    ('leo',     '#fbf9f5', '#1b4332', 3, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
-    ('ines',    '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
-    ('samuel',  '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
-    ('noa',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE);
+    ('pablo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE, TRUE),
+    ('ana',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE, FALSE),
+    ('mateo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('valeria', '#ffffff', '#17324d', 2, TRUE,  TRUE,  22, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('leo',     '#fbf9f5', '#1b4332', 3, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('ines',    '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('samuel',  '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('noa',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE);
 
 INSERT INTO Class (class_name) VALUES
     ('1.º Primaria'),

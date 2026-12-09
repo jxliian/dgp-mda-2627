@@ -27,7 +27,13 @@ def test_login_correcto_devuelve_token_y_rol(client, username, role, password):
     r = login(client, username, role, password)
     assert r.status_code == 200
     assert r.json()["token_type"] == "bearer"
-    assert r.json()["user"] == {"username": username, "role": role}
+    usuario = r.json()["user"]
+    assert {key: usuario[key] for key in ("username", "role")} == {
+        "username": username,
+        "role": role,
+    }
+    if role == "student":
+        assert usuario.get("stud_access_mainpage_tasks", True) is True
 
 
 def test_el_token_no_se_guarda_tal_cual(client, count):

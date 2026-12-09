@@ -1,0 +1,17 @@
+-- Migración: añade a cada alumno la longitud de su contraseña (de 1 a 4 símbolos).
+-- Es segura de ejecutar sobre una base existente y conserva los datos actuales:
+-- las contraseñas que ya existen tienen cuatro dígitos, que es el valor por defecto.
+
+BEGIN;
+
+ALTER TABLE Student
+    ADD COLUMN IF NOT EXISTS stud_pwd_len SMALLINT NOT NULL DEFAULT 4;
+
+ALTER TABLE Student
+    DROP CONSTRAINT IF EXISTS ck_student_pwd_len;
+
+ALTER TABLE Student
+    ADD CONSTRAINT ck_student_pwd_len
+    CHECK (stud_pwd_len BETWEEN 1 AND 4);
+
+COMMIT;

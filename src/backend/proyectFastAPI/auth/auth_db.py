@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..errors import ErrorCode, error_response, success_response
 from ..gestion_usuarios.users_mng_db import (
+    DEFAULT_STUDENT_PASSWORD_LENGTH,
     ROLE_CONFIG,
     ImagePasswordError,
     canonical_image_password,
@@ -36,7 +37,12 @@ class AuthDB:
         try:
             cfg = _config(role)
             image_mode = role.lower() == "student"
-            selected_fields = "account.password, profile.stud_access_img_pwd" if image_mode else "account.password, FALSE AS stud_access_img_pwd"
+            selected_fields = (
+                "account.password, profile.stud_access_img_pwd, "
+                "profile.stud_access_mainpage_tasks"
+                if image_mode
+                else "account.password, FALSE AS stud_access_img_pwd"
+            )
             row = db.execute(
                 text(
                     f"SELECT {selected_fields} FROM users AS account "
@@ -73,6 +79,10 @@ class AuthDB:
                 "username": username,
                 "role": role.lower(),
             }
+            if image_mode:
+                user["stud_access_mainpage_tasks"] = bool(
+                    row["stud_access_mainpage_tasks"]
+                )
             return success_response(
                 access_token=token,
                 token_type="bearer",
@@ -137,16 +147,23 @@ class AuthDB:
         )
 
     def get_login_mode(self, db: Session, username: str, role: str) -> dict:
-        """Devuelve si el alumno usa acceso gráfico; otros casos dan false."""
-        enabled = False
+        """Devuelve el modo de acceso del alumno y la longitud de su contraseña.
+
+        Otros roles y cuentas inexistentes dan los valores por defecto.
+        """
+        row = None
         if role.lower() == "student":
-            enabled = bool(
-                db.execute(
-                    text("SELECT stud_access_img_pwd FROM Student WHERE stud_usr = :username"),
-                    {"username": username},
-                ).scalar_one_or_none()
+            row = db.execute(
+                text("SELECT stud_access_img_pwd, stud_pwd_len FROM Student WHERE stud_usr = :username"),
+                {"username": username},
+            ).mappings().first()
+        if row is None:
+            return success_response(
+                stud_access_img_pwd=False, stud_pwd_len=DEFAULT_STUDENT_PASSWORD_LENGTH
             )
-        return success_response(stud_access_img_pwd=enabled)
+        return success_response(
+            stud_access_img_pwd=bool(row["stud_access_img_pwd"]), stud_pwd_len=row["stud_pwd_len"]
+        )
 
     def create_password_image(self, db: Session, image: bytes, alt_text: str | None = None) -> dict:
         try:

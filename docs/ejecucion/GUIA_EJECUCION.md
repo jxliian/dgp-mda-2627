@@ -147,7 +147,7 @@ La portada actual no ofrece un botón para activar demo. La activación se hace 
 | `familia` | Tutor familiar | `1234` |
 | `pablo`, `ana` | Alumno | `1234` |
 
-Estas credenciales corresponden a la demostración y a las cuentas creadas por la semilla del lanzador, mientras no se hayan cambiado. El acceso de alumno con `1234` es Corazón → Estrella → Animal → Flor. Las tareas sembradas corresponden a la fecha de su creación.
+Estas credenciales corresponden a la demostración y a las cuentas creadas por la semilla del lanzador, mientras no se hayan cambiado. El acceso de alumno con `1234` es Corazón → Estrella → Animal → Flor. Las tareas sembradas corresponden a la fecha de su creación. La cuenta `pablo` tiene `stud_access_mainpage_tasks = true` y abre la agenda de hoy; `ana` tiene el valor `false` y abre el selector de día. El cliente recibe el ajuste en el login y en el perfil y decide qué pantalla mostrar.
 
 ### 1.6. Destinos web y Android
 
