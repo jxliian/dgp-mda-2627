@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..errors import ErrorCode, error_response, success_response
 from ..gestion_usuarios.users_mng_db import (
     DEFAULT_STUDENT_PASSWORD_LENGTH,
+    DEFAULT_STUDENT_PWD_IMGS_VISIBLE,
     ROLE_CONFIG,
     ImagePasswordError,
     canonical_image_password,
@@ -147,22 +148,30 @@ class AuthDB:
         )
 
     def get_login_mode(self, db: Session, username: str, role: str) -> dict:
-        """Devuelve el modo de acceso del alumno y la longitud de su contraseña.
+        """Devuelve el modo de acceso del alumno, la longitud de su contraseña
+        y cuántos pictogramas visibles se muestran a la vez.
 
         Otros roles y cuentas inexistentes dan los valores por defecto.
         """
         row = None
         if role.lower() == "student":
             row = db.execute(
-                text("SELECT stud_access_img_pwd, stud_pwd_len FROM Student WHERE stud_usr = :username"),
+                text(
+                    "SELECT stud_access_img_pwd, stud_pwd_len, stud_access_npwd_imgs_visible "
+                    "FROM Student WHERE stud_usr = :username"
+                ),
                 {"username": username},
             ).mappings().first()
         if row is None:
             return success_response(
-                stud_access_img_pwd=False, stud_pwd_len=DEFAULT_STUDENT_PASSWORD_LENGTH
+                stud_access_img_pwd=False,
+                stud_pwd_len=DEFAULT_STUDENT_PASSWORD_LENGTH,
+                stud_access_npwd_imgs_visible=DEFAULT_STUDENT_PWD_IMGS_VISIBLE,
             )
         return success_response(
-            stud_access_img_pwd=bool(row["stud_access_img_pwd"]), stud_pwd_len=row["stud_pwd_len"]
+            stud_access_img_pwd=bool(row["stud_access_img_pwd"]),
+            stud_pwd_len=row["stud_pwd_len"],
+            stud_access_npwd_imgs_visible=row["stud_access_npwd_imgs_visible"],
         )
 
     def create_password_image(self, db: Session, image: bytes, alt_text: str | None = None) -> dict:

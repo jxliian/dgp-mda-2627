@@ -35,6 +35,7 @@ STUDENT_ACCESS_FIELDS = (
     "stud_access_task_mod",
     "stud_access_img_pwd",
     "stud_access_mainpage_tasks",
+    "stud_access_npwd_imgs_visible",
 )
 STUDENT_ACCESS_PERMISSION_FIELDS = frozenset(
     {
@@ -54,6 +55,9 @@ DEFAULT_AVATAR = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 12
 MIN_STUDENT_PASSWORD_LENGTH = 1
 MAX_STUDENT_PASSWORD_LENGTH = 4
 DEFAULT_STUDENT_PASSWORD_LENGTH = 4
+MIN_STUDENT_PWD_IMGS_VISIBLE = 1
+MAX_STUDENT_PWD_IMGS_VISIBLE = 10
+DEFAULT_STUDENT_PWD_IMGS_VISIBLE = 10
 
 
 class ImagePasswordError(ValueError):

@@ -8,7 +8,14 @@ from sqlalchemy.orm import Session
 from ..DB.database import get_db
 from ..auth.auth_backend import get_current_user, get_optional_current_user, require_admin
 from ..errors import ErrorCode, raise_api_error
-from .users_mng_db import STUDENT_ACCESS_FIELDS, users_mng_db, valid_student_password
+from .users_mng_db import (
+    DEFAULT_STUDENT_PWD_IMGS_VISIBLE,
+    MAX_STUDENT_PWD_IMGS_VISIBLE,
+    MIN_STUDENT_PWD_IMGS_VISIBLE,
+    STUDENT_ACCESS_FIELDS,
+    users_mng_db,
+    valid_student_password,
+)
 
 router = APIRouter(prefix="/users", tags=["users"])
 Role = Literal["admin", "staff", "student", "parent"]
@@ -121,6 +128,11 @@ class CreateStudentRequest(CreateUserBase):
     stud_access_task_mod: StrictBool
     stud_access_img_pwd: StrictBool
     stud_access_mainpage_tasks: StrictBool = True
+    stud_access_npwd_imgs_visible: StrictInt = Field(
+        default=DEFAULT_STUDENT_PWD_IMGS_VISIBLE,
+        ge=MIN_STUDENT_PWD_IMGS_VISIBLE,
+        le=MAX_STUDENT_PWD_IMGS_VISIBLE,
+    )
 
 
 class CreateNonStudentUserRequest(CreateUserBase):
@@ -161,6 +173,7 @@ class UpdateUserRequest(BaseModel):
                     "stud_access_task_mod": True,
                     "stud_access_img_pwd": False,
                     "stud_access_mainpage_tasks": True,
+                    "stud_access_npwd_imgs_visible": 10,
                 }
             ]
         },
@@ -185,6 +198,11 @@ class UpdateUserRequest(BaseModel):
     stud_access_task_mod: StrictBool | None = None
     stud_access_img_pwd: StrictBool | None = None
     stud_access_mainpage_tasks: StrictBool | None = None
+    stud_access_npwd_imgs_visible: StrictInt | None = Field(
+        default=None,
+        ge=MIN_STUDENT_PWD_IMGS_VISIBLE,
+        le=MAX_STUDENT_PWD_IMGS_VISIBLE,
+    )
 
     @field_validator("username")
     @classmethod

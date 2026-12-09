@@ -279,3 +279,143 @@ def test_la_base_de_datos_rechaza_longitudes_fuera_de_rango(engine, longitud):
                 text("UPDATE Student SET stud_pwd_len = :n WHERE stud_usr = 'pablo'"),
                 {"n": longitud},
             )
+
+
+# --- Pictogramas visibles a la vez en el teclado gráfico (1 a 10) -------------
+
+
+def visibles_publicados(client, username, role="student"):
+    response = client.get("/auth/login-mode", params={"username": username, "role": role})
+    assert response.status_code == 200
+    return response.json()["stud_access_npwd_imgs_visible"]
+
+
+def test_pictogramas_visibles_por_defecto_en_login_mode_y_perfiles(client):
+    assert visibles_publicados(client, "pablo") == 10
+
+    me = client.get("/users/me", headers=as_user("pablo"))
+    assert me.status_code == 200
+    assert me.json()["stud_access_npwd_imgs_visible"] == 10
+
+    by_admin = client.get("/users/student/pablo", headers=as_user("admin"))
+    assert by_admin.status_code == 200
+    assert by_admin.json()["stud_access_npwd_imgs_visible"] == 10
+
+    listed = client.get("/users", params={"role": "student"}, headers=as_user("admin"))
+    assert listed.status_code == 200
+    pablo = next(u for u in listed.json()["users"] if u["username"] == "pablo")
+    assert pablo["stud_access_npwd_imgs_visible"] == 10
+
+
+def test_crear_alumno_sin_pictogramas_visibles_usa_diez_por_defecto(client):
+    assert crear_alumno(client, "alumno_defecto", "1234").status_code == 200
+    assert visibles_publicados(client, "alumno_defecto") == 10
+    detail = client.get("/users/student/alumno_defecto", headers=as_user("admin"))
+    assert detail.status_code == 200
+    assert detail.json()["stud_access_npwd_imgs_visible"] == 10
+
+
+@pytest.mark.parametrize("cantidad", [1, 4, 10])
+def test_crear_alumno_con_pictogramas_visibles_validos(client, cantidad):
+    response = client.post(
+        "/users",
+        headers=as_user("admin"),
+        json={
+            "username": f"alumno_vis_{cantidad}",
+            "full_name": "Alumno de prueba",
+            "password": "1234",
+            "role": "student",
+            **AJUSTES_ALUMNO,
+            "stud_access_img_pwd": False,
+            "stud_access_npwd_imgs_visible": cantidad,
+        },
+    )
+    assert response.status_code == 200
+    assert visibles_publicados(client, f"alumno_vis_{cantidad}") == cantidad
+    detail = client.get(f"/users/student/alumno_vis_{cantidad}", headers=as_user("admin"))
+    assert detail.status_code == 200
+    assert detail.json()["stud_access_npwd_imgs_visible"] == cantidad
+
+
+@pytest.mark.parametrize("valor_invalido", [0, -1, 11, True, 3.5, "4"])
+def test_rechaza_pictogramas_visibles_invalidos_en_creacion_y_edicion(client, valor_invalido):
+    created = client.post(
+        "/users",
+        headers=as_user("admin"),
+        json={
+            "username": "alumno_vis_invalido",
+            "full_name": "Alumno de prueba",
+            "password": "1234",
+            "role": "student",
+            **AJUSTES_ALUMNO,
+            "stud_access_img_pwd": False,
+            "stud_access_npwd_imgs_visible": valor_invalido,
+        },
+    )
+    assert created.status_code == 422
+    assert error_code(created) == 1005
+
+    updated = cambiar(client, stud_access_npwd_imgs_visible=valor_invalido)
+    assert updated.status_code == 422
+    assert error_code(updated) == 1005
+    assert visibles_publicados(client, "pablo") == 10
+
+
+def test_alumno_con_permiso_de_perfil_puede_cambiar_sus_pictogramas_visibles(client):
+    response = cambiar(client, username="pablo", actor="pablo", stud_access_npwd_imgs_visible=3)
+    assert response.status_code == 200
+    assert visibles_publicados(client, "pablo") == 3
+    assert visibles_publicados(client, "ana") == 10
+    assert longitud_publicada(client, "pablo") == 4
+
+    # La sesión sigue activa y /users/me refleja el cambio.
+    me = client.get("/users/me", headers=as_user("pablo"))
+    assert me.status_code == 200
+    assert me.json()["stud_access_npwd_imgs_visible"] == 3
+
+
+def test_alumno_sin_permiso_de_perfil_no_puede_cambiar_pictogramas_visibles(client):
+    assert cambiar(client, username="pablo", actor="admin", stud_access_profile_mod=False).status_code == 200
+
+    denied = cambiar(client, username="pablo", actor="pablo", stud_access_npwd_imgs_visible=4)
+    assert denied.status_code == 403
+    assert visibles_publicados(client, "pablo") == 10
+
+    # El administrador sí puede cambiarlo aunque el alumno no tenga permiso de edición.
+    allowed = cambiar(client, username="pablo", actor="admin", stud_access_npwd_imgs_visible=4)
+    assert allowed.status_code == 200
+    assert visibles_publicados(client, "pablo") == 4
+
+
+@pytest.mark.parametrize("actor", ["ana", "lucia", "madre"])
+def test_otros_usuarios_no_admin_no_pueden_cambiar_pictogramas_visibles_de_otro_alumno(client, actor):
+    denied = cambiar(client, username="pablo", actor=actor, stud_access_npwd_imgs_visible=5)
+    assert denied.status_code == 403
+    assert visibles_publicados(client, "pablo") == 10
+
+
+def test_pictogramas_visibles_se_conservan_al_renombrar_usuario(client):
+    assert cambiar(client, username="pablo", actor="pablo", stud_access_npwd_imgs_visible=6).status_code == 200
+    renamed = client.put(
+        "/users/student/pablo",
+        headers=as_user("admin"),
+        json={"username": "pablo_renombrado"},
+    )
+    assert renamed.status_code == 200
+    assert visibles_publicados(client, "pablo_renombrado") == 6
+
+
+@pytest.mark.parametrize("username,role", [("no_existe", "student"), ("lucia", "staff"), ("admin", "admin")])
+def test_login_mode_pictogramas_visibles_da_diez_por_defecto_para_otras_cuentas(client, username, role):
+    assert visibles_publicados(client, username, role) == 10
+
+
+@pytest.mark.parametrize("cantidad", [0, 11])
+def test_la_base_de_datos_rechaza_pictogramas_visibles_fuera_de_rango(engine, cantidad):
+    with pytest.raises(IntegrityError):
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE Student SET stud_access_npwd_imgs_visible = :n WHERE stud_usr = 'pablo'"),
+                {"n": cantidad},
+            )
+

@@ -1,0 +1,18 @@
+-- Migración: añade a cada alumno cuántos pictogramas se muestran a la vez en el teclado
+-- de contraseña gráfica (entre 1 y 10).
+-- Es segura de ejecutar sobre una base existente y conserva los datos actuales:
+-- las cuentas existentes reciben el valor por defecto 10.
+
+BEGIN;
+
+ALTER TABLE Student
+    ADD COLUMN IF NOT EXISTS stud_access_npwd_imgs_visible SMALLINT NOT NULL DEFAULT 10;
+
+ALTER TABLE Student
+    DROP CONSTRAINT IF EXISTS ck_student_npwd_imgs_visible;
+
+ALTER TABLE Student
+    ADD CONSTRAINT ck_student_npwd_imgs_visible
+    CHECK (stud_access_npwd_imgs_visible BETWEEN 1 AND 10);
+
+COMMIT;

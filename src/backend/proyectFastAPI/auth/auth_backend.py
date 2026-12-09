@@ -146,7 +146,7 @@ def get_login_mode(
     role: Role = Query(),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Indica si la cuenta usa contraseña gráfica y su longitud; no requiere iniciar sesión."""
+    """Indica si la cuenta usa contraseña gráfica, su longitud y cuántos pictogramas muestra a la vez; no requiere iniciar sesión."""
     if any(character.isspace() for character in username):
         raise_api_error(ErrorCode.INVALID_REQUEST)
     return auth_db.get_login_mode(db, username, role)

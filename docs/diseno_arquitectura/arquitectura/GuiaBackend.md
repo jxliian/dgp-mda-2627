@@ -61,11 +61,11 @@ No requiere sesión. Devuelve todas las imágenes, activas e inactivas, ordenada
 
 ### `GET /auth/login-mode?username=<usuario>&role=<rol>` — Consultar el método de acceso
 
-No requiere sesión. Permite que el formulario sepa qué control de acceso mostrar antes de autenticar. Para `role=student` responde con el valor de `stud_access_img_pwd` y con `stud_pwd_len`, el número de símbolos de la contraseña del alumno (de 1 a 4); si el usuario no existe, o el rol es distinto de `student`, devuelve `false` y `4`. No devuelve nombres ni otros datos de la cuenta.
+No requiere sesión. Permite que el formulario sepa qué control de acceso mostrar antes de autenticar. Para `role=student` responde con el valor de `stud_access_img_pwd`, con `stud_pwd_len` (número de símbolos de la contraseña del alumno, de 1 a 4) y con `stud_access_npwd_imgs_visible` (número de pictogramas visibles a la vez en el teclado gráfico, de 1 a 10); si el usuario no existe, o el rol es distinto de `student`, devuelve `false`, `4` y `10`. No devuelve nombres ni otros datos de la cuenta.
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","stud_access_img_pwd":true,"stud_pwd_len":2}
+{"errorCode":0,"details":"successful","stud_access_img_pwd":true,"stud_pwd_len":2,"stud_access_npwd_imgs_visible":10}
 ```
 
 ### `POST`, `PUT` y `DELETE /auth/password-images` — Gestionar catálogo de imágenes
@@ -112,7 +112,7 @@ Solo administrador. Recibe un objeto JSON discriminado por `role`.
 
 Campos comunes obligatorios: `username`, `full_name` y `password`. El username se recorta y no puede contener espacios; el nombre completo se recorta, debe contener alguna letra y no puede contener números. La contraseña no puede superar 72 bytes UTF-8 (límite de bcrypt). No se aceptan campos no definidos.
 
-Para `role: "student"` también son obligatorios los campos de accesibilidad `stud_access_main_col`, `stud_access_sec_col`, `stud_access_ntasks_visible`, `stud_access_pictograms`, `stud_access_contrast`, `stud_access_fontsize`, `stud_access_filters`, `stud_access_ndays_visible`, `stud_access_prof_mod`, `stud_access_timebar`, `stud_access_talkback`, `stud_access_profile_mod`, `stud_access_task_mod` y `stud_access_img_pwd`. `stud_access_mainpage_tasks` es opcional para admitir clientes anteriores; si se omite, el backend lo interpreta como `true` y lo guarda así. Los colores deben ser hexadecimales de 3 o 6 dígitos (por ejemplo, `#abc` o `#aabbcc`). Las cantidades visibles deben ser enteros JSON no negativos y el tamaño de fuente un entero JSON positivo. Los campos booleanos requieren `true` o `false` de JSON. La contraseña de cualquier alumno debe tener entre uno y cuatro dígitos ASCII; el backend cuenta sus símbolos y guarda la longitud en `Student.stud_pwd_len`. Si `stud_access_img_pwd` es `true`, esos dígitos son IDs del `0` al `9` que pueden repetirse; el backend comprueba que la imagen de cada ID esté activa y almacena el hash bcrypt en `users.password`. Por ejemplo, los IDs `1`, `2`, `3`, `4` se envían como `"1234"`; cuatro selecciones del ID `0` se envían como `"0000"`. Si el campo es `false`, se aceptan entre uno y cuatro dígitos y pueden repetirse.
+Para `role: "student"` también son obligatorios los campos de accesibilidad `stud_access_main_col`, `stud_access_sec_col`, `stud_access_ntasks_visible`, `stud_access_pictograms`, `stud_access_contrast`, `stud_access_fontsize`, `stud_access_filters`, `stud_access_ndays_visible`, `stud_access_prof_mod`, `stud_access_timebar`, `stud_access_talkback`, `stud_access_profile_mod`, `stud_access_task_mod` y `stud_access_img_pwd`. `stud_access_mainpage_tasks` (por defecto `true`) y `stud_access_npwd_imgs_visible` (entero JSON entre `1` y `10`, por defecto `10`) son opcionales para admitir clientes anteriores; si se omiten, el backend guarda esos valores por defecto. Los colores deben ser hexadecimales de 3 o 6 dígitos (por ejemplo, `#abc` o `#aabbcc`). Las cantidades visibles deben ser enteros JSON no negativos (salvo `stud_access_npwd_imgs_visible`, que debe estar entre `1` y `10`) y el tamaño de fuente un entero JSON positivo. Los campos booleanos requieren `true` o `false` de JSON. La contraseña de cualquier alumno debe tener entre uno y cuatro dígitos ASCII; el backend cuenta sus símbolos y guarda la longitud en `Student.stud_pwd_len`. Si `stud_access_img_pwd` es `true`, esos dígitos son IDs del `0` al `9` que pueden repetirse; el backend comprueba que la imagen de cada ID esté activa y almacena el hash bcrypt en `users.password`. Por ejemplo, los IDs `1`, `2`, `3`, `4` se envían como `"1234"`; cuatro selecciones del ID `0` se envían como `"0000"`. Si el campo es `false`, se aceptan entre uno y cuatro dígitos y pueden repetirse.
 
 La operación crea una imagen SVG predeterminada en `Avatar` y la asigna a `users.avatar_id_fk`; después inserta la especialización correspondiente en `Admn`, `Staff`, `Student` o `Parents`. La cuenta común nunca queda sin foto. Todas las inserciones se confirman conjuntamente. El username es único en la tabla común, por lo que no puede repetirse entre roles. Si ya existe, se devuelve `USERNAME_TAKEN` (HTTP 409); otros errores de creación usan `USER_CREATE_FAILED` (HTTP 500).
 
@@ -120,7 +120,7 @@ El rol se fija al crear la cuenta y es inmutable. Ni el propio usuario ni un adm
 
 **JSON de entrada para estudiante:**
 ```json
-{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true}
+{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10}
 ```
 
 Con contraseña gráfica, el campo `password` recibe los IDs en el orden elegido. El ejemplo usa los IDs 1, 2, 3 y 4; deben existir y estar activos en el catálogo:
@@ -152,7 +152,7 @@ El parámetro `role` se valida contra los cuatro roles admitidos; un valor disti
 
 **Respuesta JSON (ejemplo abreviado):**
 ```json
-{"errorCode":0,"details":"successful","users":[{"username":"ana","full_name":"Ana López","role":"parent","avatar_url":"/users/parent/ana/avatar-image"},{"username":"luis","full_name":"Luis Pérez","role":"student","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true}]}
+{"errorCode":0,"details":"successful","users":[{"username":"ana","full_name":"Ana López","role":"parent","avatar_url":"/users/parent/ana/avatar-image"},{"username":"luis","full_name":"Luis Pérez","role":"student","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10}]}
 ```
 
 ### `GET /users/{role}/{username}` — Consultar una cuenta concreta
@@ -174,7 +174,7 @@ Requiere autenticación y devuelve únicamente la ficha del usuario asociado al 
 
 **Respuesta JSON (ejemplo de alumno):**
 ```json
-{"errorCode":0,"details":"successful","username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"role":"student"}
+{"errorCode":0,"details":"successful","username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10,"role":"student"}
 ```
 
 ### `PUT /users/{role}/{username}` — Editar perfil o datos de usuario
