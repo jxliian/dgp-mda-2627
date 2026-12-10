@@ -20,18 +20,25 @@ class StudentImagePasswordPad extends StatefulWidget {
     required this.onSubmit,
     required this.onChange,
     this.imagesPerPage = 0,
+    this.autoSubmitOnComplete = false,
+    this.passwordLength = maxContrasenaAlumno,
     this.fallo = false,
     this.recuperado = false,
     this.actionLabel = 'Iniciar sesión',
     this.busyLabel = 'Entrando…',
     this.actionIcon = Icons.login,
-  });
+  }) : assert(passwordLength >= minLongitudContrasenaAlumno),
+       assert(passwordLength <= maxContrasenaAlumno);
 
   final TextEditingController password;
   final List<PasswordLoginImage> images;
 
   /// Cero muestra todas. La paginación conserva todos los IDs disponibles.
   final int imagesPerPage;
+  final int passwordLength;
+  /// Login puede enviar al completar el PIN; otros formularios conservan
+  /// el botón explícito para confirmar o pasar al siguiente paso.
+  final bool autoSubmitOnComplete;
   final bool habilitado;
   final bool puedeEnviar;
   final bool enviando;
@@ -60,12 +67,13 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
     }
   }
 
-  bool get _completa => widget.password.text.length >= maxImagenesContrasena;
+  bool get _completa => widget.password.text.length >= widget.passwordLength;
 
   void _escribir(int id) {
     if (_completa) return;
     widget.password.text += '$id';
     widget.onChange();
+    if (widget.autoSubmitOnComplete && _completa) widget.onSubmit();
   }
 
   void _borrar() {
@@ -126,7 +134,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       final cellWidth = (gridWidth - gap * (columns - 1)) / columns - .01;
       final slotSide = math.min(
         markerHeight,
-        (width - gap * (maxContrasenaAlumno - 1)) / maxContrasenaAlumno,
+        (width - gap * (widget.passwordLength - 1)) / widget.passwordLength,
       );
       return SizedBox(
         height: height,
@@ -214,40 +222,42 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
             child: _rotulo('Borrar', Icons.backspace_outlined, width),
           ),
         ),
-        SizedBox(width: gap),
-        Expanded(
-          child: FilledButton(
-            onPressed: widget.puedeEnviar && !widget.fallo
-                ? widget.onSubmit
-                : null,
-            style: FilledButton.styleFrom(
-              minimumSize: Size.zero,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              backgroundColor: widget.fallo
-                  ? Paleta.terracotaTinta
-                  : widget.recuperado
-                  ? Paleta.bosque
+        if (!widget.autoSubmitOnComplete) ...[
+          SizedBox(width: gap),
+          Expanded(
+            child: FilledButton(
+              onPressed: widget.puedeEnviar && !widget.fallo
+                  ? widget.onSubmit
                   : null,
-              disabledBackgroundColor: widget.fallo
-                  ? Paleta.terracotaTinta
-                  : widget.recuperado
-                  ? Paleta.bosque
-                  : null,
-              foregroundColor: widget.fallo || widget.recuperado
-                  ? Colors.white
-                  : null,
-              disabledForegroundColor: widget.fallo || widget.recuperado
-                  ? Colors.white
-                  : null,
-            ),
-            child: _rotulo(
-              widget.enviando ? widget.busyLabel : widget.actionLabel,
-              widget.actionIcon,
-              width,
+              style: FilledButton.styleFrom(
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                backgroundColor: widget.fallo
+                    ? Paleta.terracotaTinta
+                    : widget.recuperado
+                    ? Paleta.bosque
+                    : null,
+                disabledBackgroundColor: widget.fallo
+                    ? Paleta.terracotaTinta
+                    : widget.recuperado
+                    ? Paleta.bosque
+                    : null,
+                foregroundColor: widget.fallo || widget.recuperado
+                    ? Colors.white
+                    : null,
+                disabledForegroundColor: widget.fallo || widget.recuperado
+                    ? Colors.white
+                    : null,
+              ),
+              child: _rotulo(
+                widget.enviando ? widget.busyLabel : widget.actionLabel,
+                widget.actionIcon,
+                width,
+              ),
             ),
           ),
-        ),
+        ],
       ],
     ),
   );
@@ -273,12 +283,13 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
     liveRegion: true,
     label: widget.fallo
         ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-        : '${widget.password.text.length} imágenes seleccionadas; máximo $maxImagenesContrasena',
+        : '${widget.password.text.length} imágenes seleccionadas; '
+              'máximo ${widget.passwordLength}',
     excludeSemantics: true,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (var i = 0; i < maxContrasenaAlumno; i++) ...[
+        for (var i = 0; i < widget.passwordLength; i++) ...[
           if (i > 0) SizedBox(width: gap),
           _casilla(i, side),
         ],
@@ -366,17 +377,23 @@ class StudentNumericPasswordPad extends StatelessWidget {
     required this.enviando,
     required this.onSubmit,
     required this.onChange,
+    this.autoSubmitOnComplete = false,
+    this.passwordLength = maxContrasenaAlumno,
     this.fallo = false,
     this.recuperado = false,
     this.actionLabel = 'Iniciar sesión',
     this.busyLabel = 'Entrando…',
     this.actionIcon = Icons.login,
-  });
+  }) : assert(passwordLength >= minLongitudContrasenaAlumno),
+       assert(passwordLength <= maxContrasenaAlumno);
 
   final TextEditingController password;
   final bool habilitado;
   final bool puedeEnviar;
   final bool enviando;
+  /// Actívalo solo en el login; los formularios de cambio siguen confirmando.
+  final bool autoSubmitOnComplete;
+  final int passwordLength;
   final bool fallo;
   final bool recuperado;
   final VoidCallback onSubmit;
@@ -388,12 +405,13 @@ class StudentNumericPasswordPad extends StatelessWidget {
   static const _minAnchoTecla = 88.0;
   static const _separacion = 10.0;
 
-  bool get _completa => password.text.length >= maxContrasenaAlumno;
+  bool get _completa => password.text.length >= passwordLength;
 
   void _escribir(int digito) {
     if (_completa) return;
     password.text += '$digito';
     onChange();
+    if (autoSubmitOnComplete && _completa) onSubmit();
   }
 
   void _borrar() {
@@ -412,14 +430,15 @@ class StudentNumericPasswordPad extends StatelessWidget {
           liveRegion: true,
           label: fallo
               ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-              : '${password.text.length} dígitos introducidos',
+              : '${password.text.length} de $passwordLength '
+                    'dígitos introducidos',
           excludeSemantics: true,
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              for (var i = 0; i < maxContrasenaAlumno; i++) _casilla(i, bajo),
+              for (var i = 0; i < passwordLength; i++) _casilla(i, bajo),
             ],
           ),
         ),
@@ -471,58 +490,55 @@ class StudentNumericPasswordPad extends StatelessWidget {
         SizedBox(height: bajo ? 10 : 16),
         Row(
           children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: habilitado && !fallo && password.text.isNotEmpty
-                    ? _borrar
-                    : null,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size(0, bajo ? 84 : 104),
-                  textStyle: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w600,
+            Expanded(child: _botonBorrar(bajo)),
+            if (!autoSubmitOnComplete) ...[
+              const SizedBox(width: 16),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: puedeEnviar && !fallo ? onSubmit : null,
+                  icon: Icon(actionIcon),
+                  label: Text(
+                    enviando ? busyLabel : actionLabel,
+                    style: TextStyle(
+                      fontSize: bajo ? 22 : 26,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: FilledButton.styleFrom(
+                    minimumSize: Size(0, bajo ? 84 : 104),
+                    backgroundColor: fallo
+                        ? Paleta.terracotaTinta
+                        : recuperado
+                        ? Paleta.bosque
+                        : null,
+                    disabledBackgroundColor: fallo
+                        ? Paleta.terracotaTinta
+                        : recuperado
+                        ? Paleta.bosque
+                        : null,
+                    foregroundColor: fallo || recuperado ? Colors.white : null,
+                    disabledForegroundColor: fallo || recuperado
+                        ? Colors.white
+                        : null,
                   ),
                 ),
-                icon: Icon(Icons.backspace_outlined, size: bajo ? 30 : 36),
-                label: const Text('Borrar'),
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: puedeEnviar && !fallo ? onSubmit : null,
-                icon: Icon(actionIcon),
-                label: Text(
-                  enviando ? busyLabel : actionLabel,
-                  style: TextStyle(
-                    fontSize: bajo ? 22 : 26,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  minimumSize: Size(0, bajo ? 84 : 104),
-                  backgroundColor: fallo
-                      ? Paleta.terracotaTinta
-                      : recuperado
-                      ? Paleta.bosque
-                      : null,
-                  disabledBackgroundColor: fallo
-                      ? Paleta.terracotaTinta
-                      : recuperado
-                      ? Paleta.bosque
-                      : null,
-                  foregroundColor: fallo || recuperado ? Colors.white : null,
-                  disabledForegroundColor: fallo || recuperado
-                      ? Colors.white
-                      : null,
-                ),
-              ),
-            ),
+            ],
           ],
         ),
       ],
     );
   }
+
+  Widget _botonBorrar(bool bajo) => OutlinedButton.icon(
+    onPressed: habilitado && !fallo && password.text.isNotEmpty ? _borrar : null,
+    style: OutlinedButton.styleFrom(
+      minimumSize: Size(0, bajo ? 84 : 104),
+      textStyle: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
+    ),
+    icon: Icon(Icons.backspace_outlined, size: bajo ? 30 : 36),
+    label: const Text('Borrar'),
+  );
 
   Widget _casilla(int index, bool bajo) {
     final tieneDigito = index < password.text.length;

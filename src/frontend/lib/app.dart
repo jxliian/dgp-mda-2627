@@ -3,13 +3,16 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'models/domain.dart';
 import 'screens/admin_screen.dart';
 import 'screens/agenda_screen.dart';
+import 'screens/login_screen.dart';
 import 'screens/staff_classes_screen.dart';
 import 'screens/staff_students_screen.dart';
+import 'screens/student_classes_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'state/app_state.dart';
 import 'ui/ui.dart';
 
-/// Aplicación Autovida. La pantalla de inicio depende de quién haya entrado.
+/// Aplicación AUTOVIDA: la selección de aulas abre primero; desde ella se
+/// conserva el acceso a la portada con las dos opciones de usuario.
 class AutovidaApp extends StatefulWidget {
   const AutovidaApp({super.key, this.state});
 
@@ -68,8 +71,11 @@ class _AutovidaAppState extends State<AutovidaApp> {
   }
 
   Widget get _inicio => switch (state.user?.role) {
-    // La portada pregunta primero qué tipo de usuario entra.
-    null => const WelcomeScreen(),
+    null => state.roleAfterLogout == null
+        ? StudentClassesScreen(
+            welcomePageBuilder: (_) => const WelcomeScreen(),
+          )
+        : const LoginScreen(roles: LoginScreen.perfilesDelCentro),
     UserRole.student => AgendaScreen(student: state.user!, isHomeScreen: true),
     UserRole.staff => const StaffClassesScreen(),
     UserRole.parent => const FamilyStudentsScreen(),

@@ -6,8 +6,6 @@
 // - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
 
 import 'package:flutter/material.dart';
-import '../services/api_client.dart';
-import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'login_screen.dart';
 import 'student_classes_screen.dart';
@@ -25,37 +23,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   Future<void> _abrirAcceso(Widget destino, _TipoAcceso tipo) async {
     if (_accesoComprobando != null) return;
-    final repositorio = AppScope.of(context).repository;
-    if (repositorio.isDemo) {
-      await openPage(context, destino);
-      return;
-    }
-
     setState(() => _accesoComprobando = tipo);
     try {
-      await repositorio.checkConnection();
-      if (!mounted) return;
+      if (!await ensureBackendConnection(context) || !mounted) return;
       await openPage(context, destino);
-    } on Object catch (error) {
-      if (!mounted) return;
-      await showAppErrorDialog(
-        context,
-        title: 'No se pudo conectar con el servidor',
-        message: _mensajeErrorConexion(error),
-        actionLabel: 'Entendido',
-        actionIcon: Icons.check_outlined,
-        onAction: () => Navigator.of(context).pop(),
-      );
     } finally {
       if (mounted) setState(() => _accesoComprobando = null);
     }
-  }
-
-  String _mensajeErrorConexion(Object error) {
-    if (error is ApiException && error.message.trim().isNotEmpty) {
-      return error.message;
-    }
-    return 'No se ha podido comprobar la conexión. Comprueba el servidor e inténtalo de nuevo.';
   }
 
   @override
@@ -98,7 +72,9 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               habilitado: _accesoComprobando == null,
               busy: _accesoComprobando == _TipoAcceso.alumno,
               onTap: () => _abrirAcceso(
-                const StudentClassesScreen(),
+                StudentClassesScreen(
+                  welcomePageBuilder: (_) => const WelcomeScreen(),
+                ),
                 _TipoAcceso.alumno,
               ),
             );

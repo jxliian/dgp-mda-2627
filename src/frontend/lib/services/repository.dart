@@ -61,7 +61,7 @@ abstract class AutovidaRepository {
   Future<void> checkConnection();
   Future<void> synchronize();
   AppUser? get currentUser;
-  Future<bool> usesImagePassword(String studentUsername);
+  Future<StudentLoginMode> studentLoginMode(String studentUsername);
   Future<List<PasswordLoginImage>> passwordImages();
   Future<AppUser> login(String username, String password, UserRole role);
   Future<void> logout();
@@ -343,14 +343,27 @@ class LiveRepository implements AutovidaRepository {
   AppUser? get currentUser => _user;
 
   @override
-  Future<bool> usesImagePassword(String studentUsername) async {
+  Future<StudentLoginMode> studentLoginMode(String studentUsername) async {
     final response = await api.request(
       'GET',
       '/auth/login-mode',
       query: {'username': studentUsername, 'role': 'student'},
       protected: false,
     );
-    return response['stud_access_img_pwd'] == true;
+    final lengthValue = response['stud_pwd_len'];
+    final passwordLength = lengthValue is int
+        ? lengthValue
+        : int.tryParse('$lengthValue');
+    return StudentLoginMode(
+      usesImagePassword: response['stud_access_img_pwd'] == true,
+      // Si una versión antigua o incompatible no devuelve la longitud,
+      // conservamos el valor actual de cuatro símbolos.
+      passwordLength: passwordLength != null &&
+              passwordLength >= minLongitudContrasenaAlumno &&
+              passwordLength <= maxContrasenaAlumno
+          ? passwordLength
+          : maxContrasenaAlumno,
+    );
   }
 
   @override

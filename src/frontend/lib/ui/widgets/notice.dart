@@ -6,11 +6,25 @@ import '../theme.dart';
 /// Es una región activa: cuando aparece, el lector de pantalla lo anuncia sin
 /// que el usuario tenga que buscarlo.
 class Notice extends StatelessWidget {
-  const Notice(this.message, {super.key, this.error = false, this.action});
+  const Notice(
+    this.message, {
+    super.key,
+    this.error = false,
+    this.action,
+    this.compact = false,
+  });
+
+  static const compactVerticalMargin = 4.0;
+  static const compactPadding = 10.0;
+  static const compactIconSize = 20.0;
+  static const compactIconSpacing = 10.0;
+  static const compactFontSize = 15.0;
+  static const compactLineHeight = 1.4;
 
   final String message;
   final bool error;
   final Widget? action;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -18,8 +32,10 @@ class Notice extends StatelessWidget {
     final tinta = error ? Paleta.alertaTinta : Paleta.bosqueTinta;
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 14),
-      padding: const EdgeInsets.all(18),
+      margin: EdgeInsets.symmetric(
+        vertical: compact ? compactVerticalMargin : 14,
+      ),
+      padding: EdgeInsets.all(compact ? compactPadding : 18),
       decoration: BoxDecoration(
         color: fondo,
         borderRadius: BorderRadius.circular(Medidas.radioControl),
@@ -40,12 +56,17 @@ class Notice extends StatelessWidget {
                 Icon(
                   error ? Icons.error_outline : Icons.info_outline,
                   color: tinta,
+                  size: compact ? compactIconSize : null,
                 ),
-                const SizedBox(width: 14),
+                SizedBox(width: compact ? compactIconSpacing : 14),
                 Expanded(
                   child: Text(
                     message,
-                    style: TextStyle(color: tinta, fontSize: 16, height: 1.5),
+                    style: TextStyle(
+                      color: tinta,
+                      fontSize: compact ? compactFontSize : 16,
+                      height: compact ? compactLineHeight : 1.5,
+                    ),
                   ),
                 ),
               ],

@@ -6,6 +6,7 @@ library;
 export 'routes.dart';
 export 'theme.dart';
 export 'widgets/action_tile.dart';
+export 'widgets/access_route_button.dart';
 export 'widgets/app_error_dialog.dart';
 export 'widgets/session_actions.dart';
 export 'widgets/avatar_editor.dart';

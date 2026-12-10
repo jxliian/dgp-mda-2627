@@ -16,6 +16,17 @@ class PasswordLoginImage {
   );
 }
 
+/// Ajustes públicos que el login necesita antes de pedir la contraseña.
+class StudentLoginMode {
+  const StudentLoginMode({
+    required this.usesImagePassword,
+    required this.passwordLength,
+  });
+
+  final bool usesImagePassword;
+  final int passwordLength;
+}
+
 enum UserRole {
   student('Alumno', 'Alumnos'),
   parent('Tutor familiar', 'Tutores'),

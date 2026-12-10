@@ -1,4 +1,5 @@
--- Datos locales ficticios para pruebas. Contraseña de todas las cuentas: 1234.
+-- Datos locales ficticios para pruebas. Todas las claves son 1234; para Ana
+-- y Valeria representa la secuencia gráfica de los IDs 1, 2, 3 y 4.
 -- Los retratos del alumnado son ilustraciones SVG originales y no identificables;
 -- no representan a menores reales.
 -- Los IDs externos se refieren a pictogramas de ARASAAC; no se copian sus
@@ -154,6 +155,8 @@ INSERT INTO Parents (par_usr) VALUES ('familia');
 
 -- Los apoyos visuales vienen activados para que las tareas se puedan probar;
 -- `stud_access_talkback` (apoyos sonoros) permanece FALSE en todos.
+-- Ana y Valeria usan contraseña por imágenes. La clave conservada es 1234,
+-- que en modo gráfico corresponde a los IDs activos 1, 2, 3 y 4 del catálogo.
 INSERT INTO Student (
     stud_usr, stud_access_main_col, stud_access_sec_col,
     stud_access_ntasks_visible, stud_access_pictograms, stud_access_contrast,
@@ -163,9 +166,9 @@ INSERT INTO Student (
     stud_access_mainpage_tasks
 ) VALUES
     ('pablo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE, TRUE),
-    ('ana',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE, FALSE),
+    ('ana',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  TRUE,  FALSE),
     ('mateo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
-    ('valeria', '#ffffff', '#17324d', 2, TRUE,  TRUE,  22, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('valeria', '#ffffff', '#17324d', 2, TRUE,  TRUE,  22, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, TRUE),
     ('leo',     '#fbf9f5', '#1b4332', 3, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
     ('ines',    '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
     ('samuel',  '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),

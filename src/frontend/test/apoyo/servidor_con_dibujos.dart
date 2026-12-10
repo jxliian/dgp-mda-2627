@@ -19,7 +19,8 @@ final imagenDePrueba = Uint8List.fromList(const [
 /// gráfico solo se puede probar, entonces, con un catálogo propio.
 class ServidorConDibujos extends DemoRepository {
   @override
-  Future<bool> usesImagePassword(String studentUsername) async => true;
+  Future<StudentLoginMode> studentLoginMode(String studentUsername) async =>
+      const StudentLoginMode(usesImagePassword: true, passwordLength: 4);
 
   /// El catálogo va del `0` al `9`, así que la imagen de la posición `i` lleva
   /// el ID `i`. La contraseña «1234» del alumnado de prueba son, por tanto,

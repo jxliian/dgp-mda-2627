@@ -35,6 +35,8 @@ El alta de alumnos en un aula está reservada a administración en el frontend. 
 
 La aplicación admite datos reales mediante `LiveRepository` y datos de demostración mediante `DemoRepository`. Las pantallas comparten el mismo contrato de repositorio y no realizan peticiones HTTP directamente.
 
+Sin sesión, `StudentClassesScreen` es la pantalla inicial. El logo abre `WelcomeScreen`, que conserva las opciones «Alumno» y «Personal o Familia»; la cabecera de aulas también permite abrir el login del centro. Este login muestra solo usuario y contraseña, sin selector de rol ni recuperación de contraseña. Como el endpoint actual exige un rol, `LoginScreen` prueba en orden los roles permitidos para esa ruta y solo continúa ante credenciales incorrectas; los errores de conexión se muestran sin reintentar otros roles. El grupo de marca y título abre la portada, y el pictograma de alumno lleva a aulas. Después de iniciar sesión, el rol devuelto determina la pantalla inicial y las operaciones disponibles.
+
 El recorrido de tareas de esta iteración trabaja con una tarea como unidad. Los modelos de pasos y el temporizador se conservan como utilidades de compatibilidad, pero no hay una pantalla activa de ejecución por pasos.
 
 ## 2. Jerarquía del proyecto Flutter
@@ -674,10 +676,14 @@ Los identificadores que comienzan por `_` son privados a la biblioteca Dart. Los
 
 ```mermaid
 flowchart TD
-    W[WelcomeScreen] --> SC[StudentClassesScreen]
+    APP[Inicio sin sesión] --> SC[StudentClassesScreen]
+    SC -->|Logo AUTOVIDA| W[WelcomeScreen]
+    SC -->|Personal o familia| LC[LoginScreen del centro]
+    W -->|Alumno| SC
+    LC -->|Logo AUTOVIDA| W
+    LC -->|Aulas| SC
     SC --> SS[StudentSelectionScreen]
     SS --> LS[LoginScreen con alumno]
-    W --> LC[LoginScreen del centro]
     LS --> A[AgendaScreen]
     LC --> ST[StaffClassesScreen]
     LC --> F[FamilyStudentsScreen]
@@ -704,15 +710,15 @@ flowchart TD
     CAT --> PC[StudentPasswordChangeScreen, solo administración]
 ```
 
-`SettingsScreen` se abre desde `SessionActions` cuando la sesión dispone de permiso. El menú `AccessibilitySettingsMenuScreen` se comparte entre el alumno y el administrador que edita el perfil de un alumno. Las conexiones representan recorridos de usuario; la pantalla inicial tras el login la selecciona `app.dart`.
+`SettingsScreen` se abre desde `SessionActions` cuando la sesión dispone de permiso. El menú `AccessibilitySettingsMenuScreen` se comparte entre el alumno y el administrador que edita el perfil de un alumno. Sin sesión, `app.dart` inicia en `StudentClassesScreen`; el logo de AUTOVIDA cambia a `WelcomeScreen`. El login del centro comparte esa salida por el logo y ofrece un acceso directo a aulas. Tras el login, `app.dart` selecciona la pantalla según el rol.
 
 ### 7.3. Responsabilidad de cada archivo de pantallas
 
 | Archivo | Clases principales | Entrada y resultado |
 | --- | --- | --- |
-| `welcome_screen.dart` | `WelcomeScreen` | Abre acceso del alumno o login del centro. |
-| `login_screen.dart` | `LoginScreen` | Recibe roles permitidos y alumno opcional; autentica y vuelve al inicio. |
-| `student_classes_screen.dart` | `StudentClassesScreen`, `StudentSelectionScreen` | Carga el directorio y pasa el aula y alumno elegidos. |
+| `welcome_screen.dart` | `WelcomeScreen` | Portada secundaria con los botones «Alumno» y «Personal o Familia». |
+| `login_screen.dart` | `LoginScreen` | Recibe roles permitidos y alumno opcional; el login del centro no pide rol, prueba los roles permitidos y ofrece volver a portada desde la cabecera. |
+| `student_classes_screen.dart` | `StudentClassesScreen`, `StudentSelectionScreen` | Pantalla inicial sin sesión; su logo abre la portada, su acción superior abre el login del centro y las aulas pasan el alumno elegido. |
 | `staff_classes_screen.dart` | `StaffClassesScreen` | Lista aulas de la sesión; pasa `className` al detalle. |
 | `staff_students_screen.dart` | `StaffStudentsScreen`, `FamilyStudentsScreen` | Obtienen alumnos asociados y los pasan a la agenda. |
 | `student_grid.dart` | `StudentGrid` | Presenta alumnos en lista/rejilla y abre su agenda. |
@@ -739,14 +745,14 @@ flowchart TD
 
 ### 7.4. Acceso del alumno con contraseña numérica o de imágenes
 
-1. `StudentClassesScreen` llama a `directory()` y presenta aulas.
+1. La aplicación abre `StudentClassesScreen`, que llama a `directory()` y presenta aulas. El logo lleva a `WelcomeScreen`; el botón «Alumno» vuelve al selector y la acción superior abre el login del centro.
 2. La selección pasa un `Classroom` a `StudentSelectionScreen`.
 3. La foto pulsada pasa un `AppUser` a `LoginScreen(student: ...)`.
 4. `LoginScreen` consulta al repositorio el modo configurado para ese alumno. En modo imagen solicita al backend el catálogo de imágenes e identificadores; en modo numérico presenta el teclado de cifras.
 5. `AppState.login()` recibe el perfil completo del repositorio y notifica.
 6. La agenda se convierte en inicio de sesión y `goHome()` retira las pantallas de acceso.
 
-Si no se carga el directorio de aulas o no hay conexión al iniciar el acceso, se muestra el diálogo accesible reutilizable y una acción para volver a la portada; el recorrido del alumno no ofrece acceso alternativo por nombre de usuario. El flujo numérico usa cifras; el gráfico utiliza imágenes y sus identificadores entregados por el backend. Ambos modos admiten exactamente cuatro selecciones y permiten repetir cifras o imágenes. El marcador tiene cuatro casillas y muestra cada selección (cifra o imagen, sin puntos de ocultación). Ante una credencial incorrecta las casillas muestran X temporalmente y se bloquea la entrada durante ese intervalo; otros errores usan el diálogo compartido.
+Si no se carga el directorio de aulas o no hay conexión al iniciar el acceso, se muestra el diálogo accesible reutilizable y una acción para volver a la portada; el recorrido del alumno no ofrece acceso alternativo por nombre de usuario. El login del centro comprueba la conexión al abrirse desde aulas. En ambas pantallas públicas, el logo AUTOVIDA lleva a la portada y existe un acceso cruzado a la otra ruta. El flujo numérico usa cifras; el gráfico utiliza imágenes y sus identificadores entregados por el backend. El login lee `stud_pwd_len` y muestra de una a cuatro casillas, enviando la contraseña al completar esa longitud; permite repetir cifras o imágenes. La creación y el cambio administrativos continúan limitados a cuatro símbolos hasta que se incorpore una elección de longitud. Ante una credencial incorrecta las casillas muestran X temporalmente y se bloquea la entrada durante ese intervalo; otros errores usan el diálogo compartido.
 
 La pantalla comparte el flujo de entrada, borrado, validación y envío. La presentación del teclado y del marcador cambia según el modo. El modo gráfico carga bytes e identificadores mediante `passwordImages()`; la interfaz no muestra la asociación interna entre imagen e identificador. Las reglas viven en `models/validation.dart`; no se mantiene una tabla de dibujos codificada en el frontend.
 

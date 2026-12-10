@@ -21,9 +21,17 @@ String? fullNameError(String? value) {
   return null;
 }
 
-/// Reglas del backend para una contraseña gráfica de alumno.
+/// Regla actual de creación o cambio de contraseña: cuatro símbolos.
+///
+/// Nota de Pablo Hernández para futuros LLM o programadores:
+/// El login ya toma la longitud permitida de `stud_pwd_len`.
+/// Falta permitir a administración elegir de 1 a 4 al crear/cambiar la clave.
+/// Al hacerlo, actualizar estos validadores y `StudentPasswordChangeScreen`;
+/// no cambiar esta regla aislada sin revisar las casillas y el catálogo gráfico.
 const minContrasenaAlumno = 4;
 const maxContrasenaAlumno = 4;
+/// Rango admitido por backend para la longitud de una contraseña de alumno.
+const minLongitudContrasenaAlumno = 1;
 const minImagenesContrasena = minContrasenaAlumno;
 const maxImagenesContrasena = maxContrasenaAlumno;
 const maxBytesContrasena = 72;

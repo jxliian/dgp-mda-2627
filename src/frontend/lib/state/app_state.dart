@@ -32,6 +32,9 @@ class AppState extends ChangeNotifier {
   /// repositorio, porque no es el servidor de AUTOVIDA: es otra fuente.
   late ArasaacCatalog catalog;
   AppUser? user;
+  /// Rol de la última sesión adulta cerrada; permite volver a su login.
+  UserRole? _rolTrasSalir;
+  UserRole? get roleAfterLogout => _rolTrasSalir;
   String serverUrl = const String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://127.0.0.1:8000',
@@ -245,6 +248,7 @@ class AppState extends ChangeNotifier {
     _taskTimers.clear();
     repository.close();
     user = null;
+    _rolTrasSalir = null;
     repository = value ? DemoRepository() : _live();
     avatarVersion++;
     sessionVersion++;
@@ -257,22 +261,29 @@ class AppState extends ChangeNotifier {
     repository = _live();
     avatarVersion++;
     user = null;
+    _rolTrasSalir = null;
     sessionVersion++;
     notifyListeners();
   }
 
   Future<void> login(String username, String password, UserRole role) async {
     user = await repository.login(username, password, role);
+    _rolTrasSalir = null;
     avatarVersion++;
     notifyListeners();
   }
 
   Future<void> logout() async {
+    final rolDeLaSesion = user?.role;
     try {
       await repository.logout();
     } finally {
       if (repository.currentUser == null) {
         user = null;
+        _rolTrasSalir = switch (rolDeLaSesion) {
+          UserRole.staff || UserRole.parent || UserRole.admin => rolDeLaSesion,
+          _ => null,
+        };
         sessionVersion++;
         notifyListeners();
       }
