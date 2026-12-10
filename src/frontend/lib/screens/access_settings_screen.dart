@@ -50,6 +50,9 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   bool get _necesitaActualizarContrasena =>
       _cambioModoImagenes &&
       modoContrasenaActualizado != ajustes.flag('img_pwd');
+  bool get _tieneNuevaContrasena =>
+      nuevaContrasena.text.isNotEmpty &&
+      modoContrasenaActualizado == ajustes.flag('img_pwd');
 
   Set<String> get _clavesDeSeccion => switch (widget.section) {
     AccessSettingsSection.personalization => {
@@ -96,16 +99,16 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
           originales.values['stud_access_$clave'])
         'stud_access_$clave': ajustes.values['stud_access_$clave'],
     if (widget.section == AccessSettingsSection.actions &&
-        _cambioModoImagenes &&
-        !_necesitaActualizarContrasena)
+        _tieneNuevaContrasena)
       'password': nuevaContrasena.text,
   };
 
   String? _validarNuevaContrasena() {
-    if (!_cambioModoImagenes) return null;
-    if (_necesitaActualizarContrasena || nuevaContrasena.text.isEmpty) {
+    if (_cambioModoImagenes &&
+        (_necesitaActualizarContrasena || nuevaContrasena.text.isEmpty)) {
       return 'Actualiza la contraseña antes de guardar el cambio de modo.';
     }
+    if (!_tieneNuevaContrasena) return null;
     return ajustes.flag('img_pwd')
         ? studentPasswordError(nuevaContrasena.text)
         : studentNumericPasswordError(nuevaContrasena.text);
@@ -181,7 +184,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   Future<void> _actualizarContrasena() async {
     if (!_puedeGestionarPermisos ||
         !widget.enabled ||
-        !_cambioModoImagenes ||
+        guardando ||
         abriendoCambioContrasena) {
       return;
     }
@@ -295,9 +298,9 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       builder: (context, constraints) {
         final boton = FilledButton.icon(
           onPressed:
-              _cambioModoImagenes &&
-                  _necesitaActualizarContrasena &&
+              _puedeGestionarPermisos &&
                   !abriendoCambioContrasena &&
+                  !guardando &&
                   widget.enabled
               ? _actualizarContrasena
               : null,
@@ -320,6 +323,11 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
                 _necesitaActualizarContrasena
                     ? 'Necesario para aplicar el cambio de modo.'
                     : 'Contraseña confirmada. Ya puedes guardar.',
+                style: Theme.of(context).textTheme.bodyLarge,
+              )
+            : _tieneNuevaContrasena
+            ? Text(
+                'Contraseña confirmada. Ya puedes guardar.',
                 style: Theme.of(context).textTheme.bodyLarge,
               )
             : null;

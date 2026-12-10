@@ -78,6 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _errorModoAlumno;
   List<PasswordLoginImage> _imagenesContrasena = const [];
   int _imagenesPorGrupo = 0;
+  int _longitudContrasena = maxContrasenaAlumno;
 
   bool get esAlumno => role == UserRole.student;
   bool get _ajustarTeclado =>
@@ -86,9 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
       !esAlumno ||
       ((_modoAlumnoCargado || widget.student == null) &&
           _errorModoAlumno == null &&
-          password.text.isNotEmpty &&
-          password.text.length >= minContrasenaAlumno &&
-          password.text.length <= maxContrasenaAlumno);
+          (_modoAlumnoCargado
+              ? password.text.length == _longitudContrasena
+              : validStudentPasswordLength(password.text.length)));
   bool get hayQueElegirPerfil =>
       widget.student == null && widget.roles.length > 1;
 
@@ -158,6 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _alumnoUsaImagenes = usaImagenes;
         _imagenesContrasena = imagenes;
         _imagenesPorGrupo = modo.visibleImages;
+        _longitudContrasena = modo.passwordLength;
         _modoAlumnoCargado = true;
         _cargandoModoAlumno = false;
       });
@@ -197,13 +199,13 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => error = 'Introduce tu contraseña.');
       return;
     }
-    if (esAlumno &&
-        (password.text.length < minContrasenaAlumno ||
-            password.text.length > maxContrasenaAlumno)) {
+    if (esAlumno && password.text.length != _longitudContrasena) {
       setState(
         () => error = _alumnoUsaImagenes
-            ? 'La secuencia debe tener exactamente 4 imágenes.'
-            : 'La contraseña debe tener exactamente 4 dígitos.',
+            ? 'La secuencia debe tener $_longitudContrasena '
+                  '${_longitudContrasena == 1 ? 'imagen' : 'imágenes'}.'
+            : 'La contraseña debe tener $_longitudContrasena '
+                  '${_longitudContrasena == 1 ? 'dígito' : 'dígitos'}.',
       );
       return;
     }
@@ -353,6 +355,12 @@ class _LoginScreenState extends State<LoginScreen> {
             else if (esAlumno)
               StudentNumericPasswordPad(
                 password: password,
+                minLength: _modoAlumnoCargado
+                    ? _longitudContrasena
+                    : minContrasenaAlumno,
+                maxLength: _modoAlumnoCargado
+                    ? _longitudContrasena
+                    : maxContrasenaAlumno,
                 habilitado: !entrando,
                 puedeEnviar: _puedeEnviar && !entrando,
                 enviando: entrando,
@@ -385,6 +393,8 @@ class _LoginScreenState extends State<LoginScreen> {
     password: password,
     images: _imagenesContrasena,
     imagesPerPage: _imagenesPorGrupo,
+    minLength: _modoAlumnoCargado ? _longitudContrasena : minContrasenaAlumno,
+    maxLength: _modoAlumnoCargado ? _longitudContrasena : maxContrasenaAlumno,
     habilitado: !entrando,
     puedeEnviar: _puedeEnviar && !entrando,
     enviando: entrando,

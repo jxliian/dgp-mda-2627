@@ -59,8 +59,8 @@ class _StudentPasswordChangeScreenState
   void _alCambiarEntrada() => setState(() {});
 
   void _continuar() {
-    if (password.text.length != minContrasenaAlumno) return;
     if (!confirming) {
+      if (!validStudentPasswordLength(password.text.length)) return;
       setState(() {
         firstPassword = password.text;
         password.clear();
@@ -140,9 +140,14 @@ class _StudentPasswordChangeScreenState
           ),
           const SizedBox(height: 12),
           Text(
-            widget.imageMode
-                ? 'Selecciona cuatro imágenes. Puedes repetirlas.'
-                : 'Selecciona cuatro dígitos. Puedes repetirlos.',
+            confirming
+                ? 'Repite tu contraseña de ${firstPassword!.length} '
+                      '${widget.imageMode ? (firstPassword!.length == 1 ? 'imagen' : 'imágenes') : (firstPassword!.length == 1 ? 'dígito' : 'dígitos')}.'
+                : widget.imageMode
+                ? 'Selecciona entre $minContrasenaAlumno y '
+                      '$maxContrasenaAlumno imágenes. Puedes repetirlas.'
+                : 'Selecciona entre $minContrasenaAlumno y '
+                      '$maxContrasenaAlumno dígitos. Puedes repetirlos.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyLarge,
           ),
@@ -154,10 +159,18 @@ class _StudentPasswordChangeScreenState
               imagesPerPage:
                   widget.imagesPerPage ??
                   widget.student.access.number('npwd_imgs_visible'),
+              minLength: confirming
+                  ? firstPassword!.length
+                  : minContrasenaAlumno,
+              maxLength: confirming
+                  ? firstPassword!.length
+                  : maxContrasenaAlumno,
               habilitado: !mostrandoErrorConfirmacion,
               puedeEnviar:
                   !mostrandoErrorConfirmacion &&
-                  password.text.length == minImagenesContrasena,
+                  (confirming
+                      ? password.text.length == firstPassword!.length
+                      : validStudentPasswordLength(password.text.length)),
               enviando: false,
               actionLabel: confirming ? 'Confirmar contraseña' : 'Continuar',
               actionIcon: confirming ? Icons.check : Icons.arrow_forward,
@@ -167,10 +180,18 @@ class _StudentPasswordChangeScreenState
           else
             StudentNumericPasswordPad(
               password: password,
+              minLength: confirming
+                  ? firstPassword!.length
+                  : minContrasenaAlumno,
+              maxLength: confirming
+                  ? firstPassword!.length
+                  : maxContrasenaAlumno,
               habilitado: !mostrandoErrorConfirmacion,
               puedeEnviar:
                   !mostrandoErrorConfirmacion &&
-                  password.text.length == minContrasenaAlumno,
+                  (confirming
+                      ? password.text.length == firstPassword!.length
+                      : validStudentPasswordLength(password.text.length)),
               enviando: false,
               actionLabel: confirming ? 'Confirmar contraseña' : 'Continuar',
               actionIcon: confirming ? Icons.check : Icons.arrow_forward,

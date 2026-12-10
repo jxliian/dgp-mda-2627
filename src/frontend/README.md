@@ -73,7 +73,7 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 | Portadas V1 / V2 | `WelcomeScreen` |
 | Elección de aulas del alumno | `StudentClassesScreen` |
 | Buscarse por foto | `StudentSelectionScreen` |
-| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; cuatro selecciones y repetición permitida |
+| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; entre 1 y 4 selecciones según la longitud de su contraseña y repetición permitida |
 | Selección de días | `DaysScreen` |
 | Pantalla inicial del alumno | `AgendaScreen`, fecha, filtros y paginación |
 | Vista de tarea | `TaskDetailScreen` |
@@ -98,7 +98,7 @@ La contraseña visual utiliza imágenes e identificadores del catálogo propio d
 
 El acceso por imágenes ajusta las filas, columnas y el tamaño de los pictogramas
 al ancho y al alto que quedan tras la cabecera y las zonas seguras del dispositivo.
-Las cuatro casillas, el catálogo completo, **Borrar** e **Iniciar sesión** se
+Las casillas de la clave, el catálogo correspondiente, **Borrar** e **Iniciar sesión** se
 mantienen visibles sin scroll. Girar el dispositivo o redimensionar la ventana
 conserva la selección. Las pruebas cubren móvil, tablet y escritorio, las dos
 orientaciones y texto ampliado al 200 %.

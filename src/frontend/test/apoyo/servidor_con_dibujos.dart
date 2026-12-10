@@ -27,6 +27,7 @@ class ServidorConDibujos extends DemoRepository {
     return StudentLoginSettings(
       imagePassword: true,
       visibleImages: settings.visibleImages,
+      passwordLength: settings.passwordLength,
     );
   }
 
