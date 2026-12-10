@@ -19,10 +19,12 @@ class StudentPasswordChangeScreen extends StatefulWidget {
     super.key,
     required this.student,
     required this.imageMode,
+    this.imagesPerPage,
   });
 
   final AppUser student;
   final bool imageMode;
+  final int? imagesPerPage;
 
   @override
   State<StudentPasswordChangeScreen> createState() =>
@@ -40,7 +42,6 @@ class _StudentPasswordChangeScreenState
   final password = TextEditingController();
   String? firstPassword;
   bool mostrandoErrorConfirmacion = false;
-  int _imagenesPorGrupo = 0;
 
   bool get confirming => firstPassword != null;
 
@@ -52,9 +53,6 @@ class _StudentPasswordChangeScreenState
 
   Future<List<PasswordLoginImage>> _passwordImages() async {
     final state = AppScope.of(context);
-    _imagenesPorGrupo = await state.passwordImagePageSize(
-      widget.student.username,
-    );
     final images = await state.repository.passwordImages();
     if (images.length < minImagenesContrasena) {
       throw const FormatException(
@@ -159,7 +157,9 @@ class _StudentPasswordChangeScreenState
             StudentImagePasswordPad(
               password: password,
               images: images,
-              imagesPerPage: _imagenesPorGrupo,
+              imagesPerPage:
+                  widget.imagesPerPage ??
+                  widget.student.access.number('npwd_imgs_visible'),
               habilitado: !mostrandoErrorConfirmacion,
               puedeEnviar:
                   !mostrandoErrorConfirmacion &&

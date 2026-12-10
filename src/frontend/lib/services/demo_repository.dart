@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import '../models/domain.dart';
+import '../models/student_login_settings.dart';
 import '../models/validation.dart';
 import 'api_client.dart';
 import 'repository.dart';
@@ -55,8 +56,15 @@ class DemoRepository implements AutovidaRepository {
   @override
   AppUser? get currentUser => _current;
   @override
-  Future<StudentLoginMode> studentLoginMode(String studentUsername) async =>
-      const StudentLoginMode(usesImagePassword: false, passwordLength: 4);
+  Future<StudentLoginSettings> studentLoginSettings(
+    String studentUsername,
+  ) async => StudentLoginSettings(
+    imagePassword: _users[studentUsername]?.access.flag('img_pwd') ?? false,
+    visibleImages:
+        _users[studentUsername]?.access.number('npwd_imgs_visible') ??
+        maxPictogramasVisiblesContrasena,
+    passwordLength: maxContrasenaAlumno,
+  );
   @override
   Future<List<PasswordLoginImage>> passwordImages() async => const [];
   final Map<String, AppUser> _users = {};
@@ -283,6 +291,16 @@ class DemoRepository implements AutovidaRepository {
         payload['role'] != null &&
         payload['role'] != previous.role.name) {
       throw const ApiException('El rol no se puede cambiar.');
+    }
+    if (payload.containsKey('stud_access_npwd_imgs_visible')) {
+      final count = payload['stud_access_npwd_imgs_visible'];
+      if ((previous?.role.name ?? payload['role']) != 'student' ||
+          count is! int ||
+          passwordImageCountError('$count') != null) {
+        throw const ApiException(
+          'Elige una cantidad de pictogramas entre 1 y 10.',
+        );
+      }
     }
     final data = {...?previous?.toJson(), ...payload};
     final user = AppUser.fromJson(data);

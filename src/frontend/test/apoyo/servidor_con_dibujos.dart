@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:autovida/models/domain.dart';
+import 'package:autovida/models/student_login_settings.dart';
 import 'package:autovida/services/demo_repository.dart';
 
 /// PNG de 1x1 transparente. Al teclado le basta con poder descodificar los
@@ -19,8 +20,16 @@ final imagenDePrueba = Uint8List.fromList(const [
 /// gráfico solo se puede probar, entonces, con un catálogo propio.
 class ServidorConDibujos extends DemoRepository {
   @override
-  Future<StudentLoginMode> studentLoginMode(String studentUsername) async =>
-      const StudentLoginMode(usesImagePassword: true, passwordLength: 4);
+  Future<StudentLoginSettings> studentLoginSettings(
+    String studentUsername,
+  ) async {
+    final settings = await super.studentLoginSettings(studentUsername);
+    return StudentLoginSettings(
+      imagePassword: true,
+      visibleImages: settings.visibleImages,
+      passwordLength: settings.passwordLength,
+    );
+  }
 
   /// El catálogo va del `0` al `9`, así que la imagen de la posición `i` lleva
   /// el ID `i`. La contraseña «1234» del alumnado de prueba son, por tanto,

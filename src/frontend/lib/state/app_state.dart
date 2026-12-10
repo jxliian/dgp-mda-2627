@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import '../models/domain.dart';
-import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../services/arasaac.dart';
 import '../services/demo_repository.dart';
@@ -48,64 +47,6 @@ class AppState extends ChangeNotifier {
   bool get canEditOwnSettings =>
       user != null && (!student || access.flag('profile_mod'));
   AccessSettings get access => user?.access ?? AccessSettings();
-
-  /// Número de imágenes visibles, entre 1 y el máximo del catálogo.
-  /// Preferencia local: no forma parte del contrato de accesibilidad de la API.
-  final Map<String, int> _passwordImagePageSizes = {};
-
-  String _passwordImagesKey(String username) {
-    final repo = repository;
-    final server = demo
-        ? 'demo'
-        : repo is LiveRepository
-        ? repo.api.baseUri.toString()
-        : serverUrl;
-    return 'autovida.password_images/${jsonEncode([server, username])}';
-  }
-
-  Future<int> passwordImagePageSize(String username) async {
-    final key = _passwordImagesKey(username);
-    if (_passwordImagePageSizes.containsKey(key)) {
-      return _passwordImagePageSizes[key]!;
-    }
-    if (demo) return maxPictogramasVisiblesContrasena;
-    try {
-      final saved = (await SharedPreferences.getInstance()).getInt(key);
-      // El antiguo valor cero («Todos») y las preferencias inválidas
-      // recuperan la cantidad máxima sin alterar el catálogo.
-      return saved != null && passwordImageCountError('$saved') == null
-          ? saved
-          : maxPictogramasVisiblesContrasena;
-    } on Object {
-      return maxPictogramasVisiblesContrasena;
-    }
-  }
-
-  Future<void> savePasswordImagePageSize(String username, int size) async {
-    final own = student && user?.username == username && canEditOwnSettings;
-    if (!own && user?.role != UserRole.admin) {
-      throw const ApiException('No tienes permiso para cambiar este ajuste.');
-    }
-    final validationError = passwordImageCountError('$size');
-    if (validationError != null) {
-      throw ApiException(validationError);
-    }
-    final key = _passwordImagesKey(username);
-    if (!demo) {
-      try {
-        final saved = await (await SharedPreferences.getInstance()).setInt(
-          key,
-          size,
-        );
-        if (!saved) throw StateError('No se pudo guardar la preferencia.');
-      } on Object {
-        throw const ApiException(
-          'No se pudo guardar el ajuste en este dispositivo. Inténtalo de nuevo.',
-        );
-      }
-    }
-    _passwordImagePageSizes[key] = size;
-  }
 
   final Map<String, int> _taskSteps = {};
   final Map<String, Json> _taskTimers = {};
@@ -243,7 +184,6 @@ class AppState extends ChangeNotifier {
   }
 
   void setDemo(bool value) {
-    _passwordImagePageSizes.clear();
     _taskSteps.clear();
     _taskTimers.clear();
     repository.close();

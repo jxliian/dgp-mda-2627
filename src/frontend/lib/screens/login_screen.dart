@@ -155,11 +155,9 @@ class _LoginScreenState extends State<LoginScreen> {
       _errorModoAlumno = null;
     });
     try {
-      final state = AppScope.of(context);
-      final repositorio = state.repository;
-      final modoAcceso = await repositorio.studentLoginMode(nombre);
-      final usaImagenes = modoAcceso.usesImagePassword;
-      final imagenesPorGrupo = await state.passwordImagePageSize(nombre);
+      final repositorio = AppScope.of(context).repository;
+      final modo = await repositorio.studentLoginSettings(nombre);
+      final usaImagenes = modo.imagePassword;
       final imagenes = usaImagenes
           ? await repositorio.passwordImages()
           : const <PasswordLoginImage>[];
@@ -171,9 +169,9 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       setState(() {
         _alumnoUsaImagenes = usaImagenes;
-        _longitudContrasenaAlumno = modoAcceso.passwordLength;
         _imagenesContrasena = imagenes;
-        _imagenesPorGrupo = imagenesPorGrupo;
+        _imagenesPorGrupo = modo.visibleImages;
+        _longitudContrasenaAlumno = modo.passwordLength;
         _modoAlumnoCargado = true;
         _cargandoModoAlumno = false;
       });

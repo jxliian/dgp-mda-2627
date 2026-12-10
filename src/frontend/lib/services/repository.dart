@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/domain.dart';
+import '../models/student_login_settings.dart';
 import '../models/validation.dart';
 import 'api_client.dart';
 
@@ -57,11 +58,12 @@ abstract class AutovidaRepository {
 
   bool get offline;
   int get pendingChanges;
+
   /// Comprueba la disponibilidad pública de la API y su conexión con la BD.
   Future<void> checkConnection();
   Future<void> synchronize();
   AppUser? get currentUser;
-  Future<StudentLoginMode> studentLoginMode(String studentUsername);
+  Future<StudentLoginSettings> studentLoginSettings(String studentUsername);
   Future<List<PasswordLoginImage>> passwordImages();
   Future<AppUser> login(String username, String password, UserRole role);
   Future<void> logout();
@@ -343,27 +345,16 @@ class LiveRepository implements AutovidaRepository {
   AppUser? get currentUser => _user;
 
   @override
-  Future<StudentLoginMode> studentLoginMode(String studentUsername) async {
+  Future<StudentLoginSettings> studentLoginSettings(
+    String studentUsername,
+  ) async {
     final response = await api.request(
       'GET',
       '/auth/login-mode',
       query: {'username': studentUsername, 'role': 'student'},
       protected: false,
     );
-    final lengthValue = response['stud_pwd_len'];
-    final passwordLength = lengthValue is int
-        ? lengthValue
-        : int.tryParse('$lengthValue');
-    return StudentLoginMode(
-      usesImagePassword: response['stud_access_img_pwd'] == true,
-      // Si una versión antigua o incompatible no devuelve la longitud,
-      // conservamos el valor actual de cuatro símbolos.
-      passwordLength: passwordLength != null &&
-              passwordLength >= minLongitudContrasenaAlumno &&
-              passwordLength <= maxContrasenaAlumno
-          ? passwordLength
-          : maxContrasenaAlumno,
-    );
+    return StudentLoginSettings.fromJson(response);
   }
 
   @override

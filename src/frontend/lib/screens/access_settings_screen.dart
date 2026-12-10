@@ -42,14 +42,6 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   bool abriendoCambioContrasena = false;
   bool? modoContrasenaActualizado;
   String? error;
-  int? _imagenesPorGrupo;
-  int? _imagenesPorGrupoOriginales;
-  bool _cargaLocalIniciada = false;
-
-  bool get _cargandoAjusteLocal =>
-      widget.section == AccessSettingsSection.supports &&
-      _imagenesPorGrupo == null;
-
   bool get _esAdministrador =>
       AppScope.of(context).user?.role == UserRole.admin;
   bool get _puedeGestionarPermisos => widget.permissions && _esAdministrador;
@@ -72,6 +64,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       'contrast',
       'talkback',
       'timebar',
+      'npwd_imgs_visible',
     },
     AccessSettingsSection.actions => {
       'prof_mod',
@@ -86,28 +79,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     super.initState();
     originales = (widget.settings ?? widget.user.access).copy();
     ajustes = originales.copy();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (widget.section == AccessSettingsSection.supports &&
-        !_cargaLocalIniciada) {
-      _cargaLocalIniciada = true;
-      _cargarAjusteLocal();
-    }
-  }
-
-  Future<void> _cargarAjusteLocal() async {
-    final size = await AppScope.of(
-      context,
-    ).passwordImagePageSize(widget.user.username);
-    if (!mounted) return;
-    setState(() {
-      _imagenesPorGrupo = size;
-      _imagenesPorGrupoOriginales = size;
-      _cantidadPictogramas.text = '$size';
-    });
+    _cantidadPictogramas.text = '${ajustes.number('npwd_imgs_visible')}';
   }
 
   @override
@@ -140,10 +112,12 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   }
 
   Future<void> guardar() async {
-    if (guardando || !widget.enabled || _cargandoAjusteLocal) return;
+    if (guardando || !widget.enabled) return;
     if (widget.section == AccessSettingsSection.supports) {
       if (!(_cantidadForm.currentState?.validate() ?? false)) return;
-      _imagenesPorGrupo = int.parse(_cantidadPictogramas.text);
+      ajustes.values['stud_access_npwd_imgs_visible'] = int.parse(
+        _cantidadPictogramas.text,
+      );
     }
     if (widget.section == AccessSettingsSection.actions &&
         _necesitaActualizarContrasena) {
@@ -157,10 +131,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     }
 
     final cambios = _cambios;
-    final cambioLocal =
-        widget.section == AccessSettingsSection.supports &&
-        _imagenesPorGrupo != _imagenesPorGrupoOriginales;
-    if (cambios.isEmpty && !cambioLocal) {
+    if (cambios.isEmpty) {
       Navigator.of(context).pop(ajustes.copy());
       return;
     }
@@ -170,25 +141,12 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       error = null;
     });
     try {
-      if (cambios.isNotEmpty) {
-        await state.repository.saveUser(cambios, previous: widget.user);
-        originales = ajustes.copy();
-        if (state.user?.username == widget.user.username) {
-          await state.refreshProfile();
-        }
-      }
-      if (cambioLocal) {
-        await state.savePasswordImagePageSize(
-          widget.user.username,
-          _imagenesPorGrupo!,
-        );
+      await state.repository.saveUser(cambios, previous: widget.user);
+      if (state.user?.username == widget.user.username) {
+        await state.refreshProfile();
       }
       if (!mounted) return;
-      state.confirm(
-        cambios.isEmpty
-            ? 'Ajuste guardado en este dispositivo'
-            : 'Ajustes guardados',
-      );
+      state.confirm('Ajustes guardados');
       Navigator.of(context).pop(ajustes.copy());
     } on Object catch (exception) {
       if (mounted) setState(() => error = exception.toString());
@@ -238,6 +196,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
         StudentPasswordChangeScreen(
           student: widget.user,
           imageMode: modoObjetivo,
+          imagesPerPage: ajustes.number('npwd_imgs_visible'),
         ),
       );
       if (!mounted) return;
@@ -298,15 +257,14 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
                 child: TextFormField(
                   key: const ValueKey('password-image-count'),
                   controller: _cantidadPictogramas,
-                  enabled:
-                      widget.enabled && !guardando && !_cargandoAjusteLocal,
+                  enabled: widget.enabled && !guardando,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.done,
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   validator: passwordImageCountError,
                   decoration: const InputDecoration(
                     labelText: 'Pictogramas de la contraseña a la vez',
-                    helperText: 'Entre 1 y 10. Solo en este dispositivo.',
+                    helperText: 'Entre 1 y 10. Se guarda en tu perfil.',
                     helperMaxLines: 3,
                     errorMaxLines: 3,
                   ),
@@ -318,11 +276,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
                 _puedeGestionarPermisos)
               _controlActualizarContrasena(),
             FormActions(
-              busy:
-                  guardando ||
-                  !widget.enabled ||
-                  abriendoCambioContrasena ||
-                  _cargandoAjusteLocal,
+              busy: guardando || !widget.enabled || abriendoCambioContrasena,
               onSave: guardar,
               label: 'Guardar',
               responsive: true,

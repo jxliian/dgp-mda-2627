@@ -208,43 +208,54 @@ necesario para no recortar contenido.
 
 Interfaz en español, controles amplios, etiquetas de acciones, teclado, texto escalable, estados con texto e iconos, colores configurables, contraste alto y lectura en voz cuando esté habilitada. El alumno dispone de ajustes de accesibilidad y foto cuando tiene permiso para modificar su perfil.
 
-### Pictogramas visibles en la contraseña (solo frontend)
+### Pictogramas visibles en la contraseña (integrado con backend)
 
 En **Mis ajustes → Accesibilidad → Apoyos → Pictogramas de la contraseña a la
 vez**, el alumno introduce un número entero **entre 1 y 10**, el límite del
 catálogo de acceso (IDs 0–9). Se valida antes de guardar; no se aceptan campos
 vacíos, decimales ni valores fuera del intervalo. Se respeta el permiso
-existente `stud_access_profile_mod`; administración también puede configurarlo
-desde la accesibilidad de la ficha del alumno. Se aplica al acceso con imágenes
-y a la creación/confirmación de una contraseña gráfica. Por defecto se muestran
-hasta diez, como antes; si hay menos imágenes activas, se muestran las
-disponibles.
+`stud_access_profile_mod`; administración también puede configurarlo desde la
+accesibilidad de la ficha del alumno. Se aplica al acceso con imágenes y a la
+creación/confirmación de una contraseña gráfica. Si hay menos imágenes activas
+que la cantidad elegida, se muestran las disponibles.
 
-Las flechas grandes a ambos lados de los pictogramas permiten recorrer todo
-el catálogo, sin ocultar definitivamente imágenes ni perder la secuencia
-elegida. No se muestra un contador de grupos. Borrar y enviar conservan su
-comportamiento. El ajuste cambia cuántas imágenes se ofrecen simultáneamente;
-la contraseña sigue teniendo las cuatro selecciones que exige el servidor.
+La preferencia se guarda en el campo **`stud_access_npwd_imgs_visible`** mediante
+`PUT /users/student/{username}`. Se envían únicamente los ajustes modificados,
+con la cantidad como entero JSON. Se lee desde el perfil (`GET /users/me`) y
+las fichas de administración. El alta de alumnos incluye el valor predeterminado
+**10**. Al guardar los apoyos, el resto de ajustes del perfil se conserva.
 
-La preferencia se guarda con `SharedPreferences`, separada por servidor y nombre
-de alumno, para poder recuperarla antes de iniciar sesión en este dispositivo.
-Salir sin pulsar **Guardar** descarta la edición. Cambiar solo esta opción no
-envía ninguna escritura a la API; los demás apoyos siguen guardándose mediante
-sus campos existentes. Si falla el almacenamiento local se muestra el error y
-se conserva el formulario. La demostración mantiene el ajuste en memoria y lo
-descarta al abandonarla, sin leer ni modificar las preferencias reales.
+Antes de entrar se consulta **una sola vez**
+`GET /auth/login-mode?username=...&role=student`, sin token: se recoge el modo
+de acceso y la cantidad visible de la misma respuesta. Así otro dispositivo
+recupera la cantidad de ese alumno sin iniciar sesión ni conservar cachés
+locales. Las preferencias anteriores de `SharedPreferences` dejan de utilizarse;
+no se envían automáticamente al servidor ni sustituyen el valor de la BD.
 
-**Alcance local:** esta funcionalidad está completa en el frontend y no requiere
-cambios de backend ni BD. La preferencia pertenece al dispositivo/navegador y
-al nombre del alumno; no se transfiere automáticamente al cambiar de nombre.
-Una futura sincronización entre dispositivos requeriría persistencia,
-validación y permisos en el servidor, además de su lectura antes del login.
 El login consulta `GET /auth/login-mode` y adapta sus casillas y el envío
 automático a `stud_pwd_len` (de 1 a 4 símbolos), tanto para dígitos como para
 imágenes. Si una versión anterior del backend no devuelve la longitud, se
 mantiene el valor actual de cuatro. La creación y el cambio de contraseña
 siguen limitados a cuatro símbolos; véase la nota para futuros cambios en
 `lib/models/validation.dart` y `lib/screens/student_password_change_screen.dart`.
+
+Las flechas grandes a ambos lados permiten recorrer el catálogo completo sin
+perder la secuencia elegida y sin mostrar un contador de grupos. El ajuste
+cambia las imágenes ofrecidas simultáneamente; no cambia las credenciales.
+Salir sin **Guardar** descarta la edición. Si el servidor rechaza la escritura,
+se conserva el formulario y se muestra el error sin simular un guardado local.
+En demostración, el mismo campo vive en el perfil ficticio en memoria y se
+reinicia al abandonar ese modo.
+
+Un servidor anterior que omita la cantidad en `login-mode` conserva la vista de
+hasta diez imágenes. Las cantidades presentes con tipo o rango inválido y los
+errores HTTP se muestran como errores de carga. Para guardar la preferencia se
+requiere el backend actualizado y la
+[migración ya aportada por backend](../../docs/diseno_arquitectura/modelado_datos/MigracionPictogramasVisiblesContrasena.sqlscript).
+La aplicación cliente no ejecuta la migración ni modifica el esquema. La
+preferencia se guarda en el perfil del alumno; no depende del navegador ni de
+una caché local. La carga de datos de prueba puede establecer valores iniciales
+distintos para cada alumno.
 
 ### Perfiles y fotografías
 
