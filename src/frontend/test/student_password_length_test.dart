@@ -63,10 +63,7 @@ class _PasswordApi {
     'ana': '1234',
   };
 
-  final Map<String, int> passwordLengths = {
-    'pablo': 4,
-    'ana': 4,
-  };
+  final Map<String, int> passwordLengths = {'pablo': 4, 'ana': 4};
 
   final List<http.Request> requests = [];
 
@@ -126,7 +123,10 @@ class _PasswordApi {
       if (user == null ||
           user['role'] != role ||
           passwords[username] != password) {
-        return _json({'errorCode': 1001, 'details': 'Credenciales incorrectas'}, 401);
+        return _json({
+          'errorCode': 1001,
+          'details': 'Credenciales incorrectas',
+        }, 401);
       }
       return _json({'access_token': username, 'user': user});
     }
@@ -261,7 +261,9 @@ void main() {
     expect(studentNumericPasswordError('12a'), isNotNull);
 
     expect(
-      StudentLoginSettings.fromJson({'stud_access_img_pwd': false}).passwordLength,
+      StudentLoginSettings.fromJson({
+        'stud_access_img_pwd': false,
+      }).passwordLength,
       4,
     );
     for (final len in [1, 2, 3, 4]) {
@@ -329,7 +331,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Escribe la contraseña.'), findsOneWidget);
       expect(
-        server.requests.where((r) => r.method == 'POST' && r.url.path == '/users'),
+        server.requests.where(
+          (r) => r.method == 'POST' && r.url.path == '/users',
+        ),
         isEmpty,
       );
 
@@ -586,65 +590,76 @@ void main() {
   );
 
   for (final role in [UserRole.student, UserRole.staff, UserRole.parent]) {
-    testWidgets(
-      '${role.name}: no puede cambiar la contraseña ni su longitud',
-      (tester) async {
-        final server = _PasswordApi();
-        final repo = server.client();
-        final username = role == UserRole.student
-            ? 'pablo'
-            : role == UserRole.staff
-            ? 'lucia'
-            : 'familia';
-        await repo.login(username, '1234', role);
-        final state = AppState(repository: repo);
-        final pablo = AppUser.fromJson(server.users['pablo']!);
+    testWidgets('${role.name}: no puede cambiar la contraseña ni su longitud', (
+      tester,
+    ) async {
+      final server = _PasswordApi();
+      final repo = server.client();
+      final username = role == UserRole.student
+          ? 'pablo'
+          : role == UserRole.staff
+          ? 'lucia'
+          : 'familia';
+      await repo.login(username, '1234', role);
+      final state = AppState(repository: repo);
+      final pablo = AppUser.fromJson(server.users['pablo']!);
 
-        await _open(
-          tester,
-          state,
-          AccessSettingsScreen(
-            user: pablo,
-            section: AccessSettingsSection.actions,
-            permissions: true,
-          ),
-        );
-        expect(find.text('Actualizar contraseña'), findsNothing);
-        expect(
-          find.text('Esta categoría solo está disponible para administración.'),
-          findsOneWidget,
-        );
+      await _open(
+        tester,
+        state,
+        AccessSettingsScreen(
+          user: pablo,
+          section: AccessSettingsSection.actions,
+          permissions: true,
+        ),
+      );
+      expect(find.text('Actualizar contraseña'), findsNothing);
+      expect(
+        find.text('Esta categoría solo está disponible para administración.'),
+        findsOneWidget,
+      );
 
-        await _open(
-          tester,
-          state,
-          StudentPasswordChangeScreen(student: pablo, imageMode: false),
-        );
-        expect(find.byType(StudentNumericPasswordPad), findsNothing);
-        expect(
-          find.text(
-            'Solo administración puede cambiar la contraseña de un alumno.',
-          ),
-          findsOneWidget,
-        );
-        await _close(tester, state);
-      },
-    );
+      await _open(
+        tester,
+        state,
+        StudentPasswordChangeScreen(student: pablo, imageMode: false),
+      );
+      expect(find.byType(StudentNumericPasswordPad), findsNothing);
+      expect(
+        find.text(
+          'Solo administración puede cambiar la contraseña de un alumno.',
+        ),
+        findsOneWidget,
+      );
+      await _close(tester, state);
+    });
   }
 
-  test('en modo demo solo admin cambia contraseña de alumno y studentLoginSettings refleja su longitud', () async {
-    final demo = DemoRepository();
-    await demo.login('lucia', '1234', UserRole.staff);
-    await expectLater(
-      demo.saveUser({'password': '12'}, previous: AppUser(username: 'pablo', fullName: 'Pablo', role: UserRole.student)),
-      throwsA(isA<ApiException>()),
-    );
-    await demo.logout();
-    await demo.login('admin', '1234', UserRole.admin);
-    final pablo = (await demo.users()).firstWhere((u) => u.username == 'pablo');
-    await demo.saveUser({'password': '321'}, previous: pablo);
-    expect((await demo.studentLoginSettings('pablo')).passwordLength, 3);
-    expect((await demo.studentLoginSettings('ana')).passwordLength, 4);
-    demo.close();
-  });
+  test(
+    'en modo demo solo admin cambia contraseña de alumno y studentLoginSettings refleja su longitud',
+    () async {
+      final demo = DemoRepository();
+      await demo.login('lucia', '1234', UserRole.staff);
+      await expectLater(
+        demo.saveUser(
+          {'password': '12'},
+          previous: AppUser(
+            username: 'pablo',
+            fullName: 'Pablo',
+            role: UserRole.student,
+          ),
+        ),
+        throwsA(isA<ApiException>()),
+      );
+      await demo.logout();
+      await demo.login('admin', '1234', UserRole.admin);
+      final pablo = (await demo.users()).firstWhere(
+        (u) => u.username == 'pablo',
+      );
+      await demo.saveUser({'password': '321'}, previous: pablo);
+      expect((await demo.studentLoginSettings('pablo')).passwordLength, 3);
+      expect((await demo.studentLoginSettings('ana')).passwordLength, 4);
+      demo.close();
+    },
+  );
 }

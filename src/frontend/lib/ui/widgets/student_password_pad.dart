@@ -430,9 +430,7 @@ class StudentNumericPasswordPad extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.center,
-            children: [
-              for (var i = 0; i < maxLength; i++) _casilla(i, bajo),
-            ],
+            children: [for (var i = 0; i < maxLength; i++) _casilla(i, bajo)],
           ),
         ),
         SizedBox(height: bajo ? 8 : 12),

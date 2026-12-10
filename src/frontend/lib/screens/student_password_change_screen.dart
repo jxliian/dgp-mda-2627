@@ -159,8 +159,12 @@ class _StudentPasswordChangeScreenState
               imagesPerPage:
                   widget.imagesPerPage ??
                   widget.student.access.number('npwd_imgs_visible'),
-              minLength: confirming ? firstPassword!.length : minContrasenaAlumno,
-              maxLength: confirming ? firstPassword!.length : maxContrasenaAlumno,
+              minLength: confirming
+                  ? firstPassword!.length
+                  : minContrasenaAlumno,
+              maxLength: confirming
+                  ? firstPassword!.length
+                  : maxContrasenaAlumno,
               habilitado: !mostrandoErrorConfirmacion,
               puedeEnviar:
                   !mostrandoErrorConfirmacion &&
@@ -176,8 +180,12 @@ class _StudentPasswordChangeScreenState
           else
             StudentNumericPasswordPad(
               password: password,
-              minLength: confirming ? firstPassword!.length : minContrasenaAlumno,
-              maxLength: confirming ? firstPassword!.length : maxContrasenaAlumno,
+              minLength: confirming
+                  ? firstPassword!.length
+                  : minContrasenaAlumno,
+              maxLength: confirming
+                  ? firstPassword!.length
+                  : maxContrasenaAlumno,
               habilitado: !mostrandoErrorConfirmacion,
               puedeEnviar:
                   !mostrandoErrorConfirmacion &&
