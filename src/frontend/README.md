@@ -74,7 +74,7 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 | Portadas V1 / V2 | `WelcomeScreen` |
 | Elección de aulas del alumno | `StudentClassesScreen` |
 | Buscarse por foto | `StudentSelectionScreen` |
-| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; 1–4 selecciones según la longitud devuelta por el backend, con repetición permitida |
+| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; 1–4 selecciones según la longitud devuelta por el backend, con repetición permitida y envío automático al completar |
 | Selección de días | `DaysScreen` |
 | Pantalla inicial del alumno | `AgendaScreen`, fecha, filtros y paginación |
 | Vista de tarea | `TaskDetailScreen` |
@@ -101,9 +101,10 @@ El acceso por imágenes ajusta las filas, columnas y el tamaño de los pictogram
 al ancho y al alto que quedan tras la cabecera y las zonas seguras del dispositivo.
 Las casillas configuradas (de una a cuatro), el catálogo y **Borrar** se
 mantienen visibles sin scroll en el espacio objetivo de tabletas. El acceso se
-envía al completar la longitud indicada por el backend. Girar el dispositivo o
-redimensionar la ventana conserva la selección. Las pruebas cubren móvil,
-tableta y escritorio, las dos orientaciones y texto ampliado al 200 %.
+envía al completar la longitud indicada por el backend, sin botón de envío
+separado. Girar el dispositivo o redimensionar la ventana conserva la selección.
+Las pruebas cubren móvil, tableta y escritorio, las dos orientaciones y texto
+ampliado al 200 %.
 
 El teclado visual representa los dígitos `0–9` mediante símbolos estables; envía la contraseña numérica habitual, compatible con bcrypt. Administración debe configurar una contraseña numérica para el alumnado. Las cuentas de personal, familia y administración mantienen el teclado convencional.
 

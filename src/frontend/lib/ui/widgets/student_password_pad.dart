@@ -21,24 +21,27 @@ class StudentImagePasswordPad extends StatefulWidget {
     required this.onChange,
     this.imagesPerPage = 0,
     this.autoSubmitOnComplete = false,
-    this.passwordLength = maxContrasenaAlumno,
+    this.minLength,
+    this.maxLength = maxContrasenaAlumno,
     this.fallo = false,
     this.recuperado = false,
     this.actionLabel = 'Iniciar sesión',
     this.busyLabel = 'Entrando…',
     this.actionIcon = Icons.login,
-  }) : assert(passwordLength >= minLongitudContrasenaAlumno),
-       assert(passwordLength <= maxContrasenaAlumno);
+  }) : assert((minLength ?? maxLength) >= minLongitudContrasenaAlumno),
+       assert(maxLength <= maxContrasenaAlumno),
+       assert((minLength ?? maxLength) <= maxLength);
 
   final TextEditingController password;
   final List<PasswordLoginImage> images;
 
   /// Cero muestra todas. La paginación conserva todos los IDs disponibles.
   final int imagesPerPage;
-  final int passwordLength;
   /// Login puede enviar al completar el PIN; otros formularios conservan
   /// el botón explícito para confirmar o pasar al siguiente paso.
   final bool autoSubmitOnComplete;
+  final int? minLength;
+  final int maxLength;
   final bool habilitado;
   final bool puedeEnviar;
   final bool enviando;
@@ -67,7 +70,9 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
     }
   }
 
-  bool get _completa => widget.password.text.length >= widget.passwordLength;
+  int get _minLength => widget.minLength ?? widget.maxLength;
+
+  bool get _completa => widget.password.text.length >= widget.maxLength;
 
   void _escribir(int id) {
     if (_completa) return;
@@ -134,7 +139,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       final cellWidth = (gridWidth - gap * (columns - 1)) / columns - .01;
       final slotSide = math.min(
         markerHeight,
-        (width - gap * (widget.passwordLength - 1)) / widget.passwordLength,
+        (width - gap * (widget.maxLength - 1)) / widget.maxLength,
       );
       return SizedBox(
         height: height,
@@ -283,13 +288,12 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
     liveRegion: true,
     label: widget.fallo
         ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-        : '${widget.password.text.length} imágenes seleccionadas; '
-              'máximo ${widget.passwordLength}',
+        : '${widget.password.text.length} imágenes seleccionadas; máximo ${widget.maxLength}',
     excludeSemantics: true,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (var i = 0; i < widget.passwordLength; i++) ...[
+        for (var i = 0; i < widget.maxLength; i++) ...[
           if (i > 0) SizedBox(width: gap),
           _casilla(i, side),
         ],
@@ -337,7 +341,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
               ),
             ),
     );
-    return index >= minContrasenaAlumno && seleccionada == null && !widget.fallo
+    return index >= _minLength && seleccionada == null && !widget.fallo
         ? Opacity(opacity: 0.38, child: casilla)
         : casilla;
   }
@@ -378,14 +382,16 @@ class StudentNumericPasswordPad extends StatelessWidget {
     required this.onSubmit,
     required this.onChange,
     this.autoSubmitOnComplete = false,
-    this.passwordLength = maxContrasenaAlumno,
+    this.minLength,
+    this.maxLength = maxContrasenaAlumno,
     this.fallo = false,
     this.recuperado = false,
     this.actionLabel = 'Iniciar sesión',
     this.busyLabel = 'Entrando…',
     this.actionIcon = Icons.login,
-  }) : assert(passwordLength >= minLongitudContrasenaAlumno),
-       assert(passwordLength <= maxContrasenaAlumno);
+  }) : assert((minLength ?? maxLength) >= minLongitudContrasenaAlumno),
+       assert(maxLength <= maxContrasenaAlumno),
+       assert((minLength ?? maxLength) <= maxLength);
 
   final TextEditingController password;
   final bool habilitado;
@@ -393,11 +399,12 @@ class StudentNumericPasswordPad extends StatelessWidget {
   final bool enviando;
   /// Actívalo solo en el login; los formularios de cambio siguen confirmando.
   final bool autoSubmitOnComplete;
-  final int passwordLength;
   final bool fallo;
   final bool recuperado;
   final VoidCallback onSubmit;
   final VoidCallback onChange;
+  final int? minLength;
+  final int maxLength;
   final String actionLabel;
   final String busyLabel;
   final IconData actionIcon;
@@ -405,7 +412,9 @@ class StudentNumericPasswordPad extends StatelessWidget {
   static const _minAnchoTecla = 88.0;
   static const _separacion = 10.0;
 
-  bool get _completa => password.text.length >= passwordLength;
+  int get _minLength => minLength ?? maxLength;
+
+  bool get _completa => password.text.length >= maxLength;
 
   void _escribir(int digito) {
     if (_completa) return;
@@ -430,16 +439,14 @@ class StudentNumericPasswordPad extends StatelessWidget {
           liveRegion: true,
           label: fallo
               ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-              : '${password.text.length} de $passwordLength '
+              : '${password.text.length} de $maxLength '
                     'dígitos introducidos',
           excludeSemantics: true,
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
             alignment: WrapAlignment.center,
-            children: [
-              for (var i = 0; i < passwordLength; i++) _casilla(i, bajo),
-            ],
+            children: [for (var i = 0; i < maxLength; i++) _casilla(i, bajo)],
           ),
         ),
         SizedBox(height: bajo ? 8 : 12),
@@ -567,7 +574,7 @@ class StudentNumericPasswordPad extends StatelessWidget {
             )
           : null,
     );
-    return index >= minContrasenaAlumno && !tieneDigito && !fallo
+    return index >= _minLength && !tieneDigito && !fallo
         ? Opacity(opacity: 0.38, child: casilla)
         : casilla;
   }

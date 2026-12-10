@@ -19,18 +19,15 @@ class StudentLoginSettings {
     final count = json.containsKey('stud_access_npwd_imgs_visible')
         ? json['stud_access_npwd_imgs_visible']
         : maxPictogramasVisiblesContrasena;
-    final lengthValue = json['stud_pwd_len'];
-    final parsedLength = lengthValue is int
-        ? lengthValue
-        : int.tryParse('$lengthValue');
-    final passwordLength = parsedLength != null &&
-            parsedLength >= minLongitudContrasenaAlumno &&
-            parsedLength <= maxContrasenaAlumno
-        ? parsedLength
+    // Servidores previos omitían la longitud y usaban cuatro símbolos.
+    final length = json.containsKey('stud_pwd_len')
+        ? json['stud_pwd_len']
         : maxContrasenaAlumno;
     if (mode is! bool ||
         count is! int ||
-        passwordImageCountError('$count') != null) {
+        passwordImageCountError('$count') != null ||
+        length is! int ||
+        !validStudentPasswordLength(length)) {
       throw const FormatException(
         'El servidor ha devuelto ajustes de acceso no válidos.',
       );
@@ -38,7 +35,7 @@ class StudentLoginSettings {
     return StudentLoginSettings(
       imagePassword: mode,
       visibleImages: count,
-      passwordLength: passwordLength,
+      passwordLength: length,
     );
   }
 }

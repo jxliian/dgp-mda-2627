@@ -58,13 +58,19 @@ class DemoRepository implements AutovidaRepository {
   @override
   Future<StudentLoginSettings> studentLoginSettings(
     String studentUsername,
-  ) async => StudentLoginSettings(
-    imagePassword: _users[studentUsername]?.access.flag('img_pwd') ?? false,
-    visibleImages:
-        _users[studentUsername]?.access.number('npwd_imgs_visible') ??
-        maxPictogramasVisiblesContrasena,
-    passwordLength: maxContrasenaAlumno,
-  );
+  ) async {
+    final savedLength = _passwords[studentUsername]?.length;
+    return StudentLoginSettings(
+      imagePassword: _users[studentUsername]?.access.flag('img_pwd') ?? false,
+      visibleImages:
+          _users[studentUsername]?.access.number('npwd_imgs_visible') ??
+          maxPictogramasVisiblesContrasena,
+      passwordLength:
+          savedLength != null && validStudentPasswordLength(savedLength)
+          ? savedLength
+          : maxContrasenaAlumno,
+    );
+  }
   @override
   Future<List<PasswordLoginImage>> passwordImages() async => const [];
   final Map<String, AppUser> _users = {};
@@ -291,6 +297,19 @@ class DemoRepository implements AutovidaRepository {
         payload['role'] != null &&
         payload['role'] != previous.role.name) {
       throw const ApiException('El rol no se puede cambiar.');
+    }
+    if (payload.containsKey('password') &&
+        (previous?.role.name ?? payload['role']) == 'student') {
+      if (_current!.role != UserRole.admin) {
+        throw const ApiException(
+          'Solo administración puede cambiar la contraseña de un alumno.',
+        );
+      }
+      final pwd = payload['password'];
+      final error = pwd is String
+          ? studentNumericPasswordError(pwd)
+          : 'Escribe la contraseña.';
+      if (error != null) throw ApiException(error);
     }
     if (payload.containsKey('stud_access_npwd_imgs_visible')) {
       final count = payload['stud_access_npwd_imgs_visible'];

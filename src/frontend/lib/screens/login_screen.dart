@@ -72,11 +72,11 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _modoAlumnoCargado = false;
   bool _cargandoModoAlumno = false;
   bool _alumnoUsaImagenes = false;
-  int _longitudContrasenaAlumno = maxContrasenaAlumno;
   bool _solicitudModoIniciada = false;
   String? _errorModoAlumno;
   List<PasswordLoginImage> _imagenesContrasena = const [];
   int _imagenesPorGrupo = 0;
+  int _longitudContrasena = maxContrasenaAlumno;
 
   bool get esAlumno => role == UserRole.student;
   bool get _ajustarTeclado =>
@@ -85,7 +85,9 @@ class _LoginScreenState extends State<LoginScreen> {
       !esAlumno ||
       ((_modoAlumnoCargado || widget.student == null) &&
           _errorModoAlumno == null &&
-          password.text.length == _longitudContrasenaAlumno);
+          (_modoAlumnoCargado
+              ? password.text.length == _longitudContrasena
+              : validStudentPasswordLength(password.text.length)));
   void _cambioContrasena() => setState(() {
     error = null;
     _botonRecuperado = false;
@@ -171,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _alumnoUsaImagenes = usaImagenes;
         _imagenesContrasena = imagenes;
         _imagenesPorGrupo = modo.visibleImages;
-        _longitudContrasenaAlumno = modo.passwordLength;
+        _longitudContrasena = modo.passwordLength;
         _modoAlumnoCargado = true;
         _cargandoModoAlumno = false;
       });
@@ -236,14 +238,13 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => error = 'Introduce tu contraseña.');
       return;
     }
-    if (esAlumno &&
-        password.text.length != _longitudContrasenaAlumno) {
+    if (esAlumno && password.text.length != _longitudContrasena) {
       setState(
         () => error = _alumnoUsaImagenes
-            ? 'La secuencia debe tener exactamente '
-                  '$_longitudContrasenaAlumno imágenes.'
-            : 'La contraseña debe tener exactamente '
-                  '$_longitudContrasenaAlumno dígitos.',
+            ? 'La secuencia debe tener exactamente $_longitudContrasena '
+                  '${_longitudContrasena == 1 ? 'imagen' : 'imágenes'}.'
+            : 'La contraseña debe tener exactamente $_longitudContrasena '
+                  '${_longitudContrasena == 1 ? 'dígito' : 'dígitos'}.',
       );
       return;
     }
@@ -425,11 +426,12 @@ class _LoginScreenState extends State<LoginScreen> {
             else if (esAlumno)
               StudentNumericPasswordPad(
                 password: password,
+                minLength: _longitudContrasena,
+                maxLength: _longitudContrasena,
                 habilitado: !entrando,
                 puedeEnviar: _puedeEnviar && !entrando,
                 enviando: entrando,
                 autoSubmitOnComplete: true,
-                passwordLength: _longitudContrasenaAlumno,
                 fallo: _falloAccesoAlumno,
                 recuperado: _botonRecuperado,
                 onSubmit: entrar,
@@ -512,11 +514,12 @@ class _LoginScreenState extends State<LoginScreen> {
     password: password,
     images: _imagenesContrasena,
     imagesPerPage: _imagenesPorGrupo,
+    minLength: _longitudContrasena,
+    maxLength: _longitudContrasena,
     habilitado: !entrando,
     puedeEnviar: _puedeEnviar && !entrando,
     enviando: entrando,
     autoSubmitOnComplete: true,
-    passwordLength: _longitudContrasenaAlumno,
     fallo: _falloAccesoAlumno,
     recuperado: _botonRecuperado,
     onSubmit: entrar,

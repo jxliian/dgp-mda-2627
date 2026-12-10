@@ -21,20 +21,17 @@ String? fullNameError(String? value) {
   return null;
 }
 
-/// Regla actual de creación o cambio de contraseña: cuatro símbolos.
-///
-/// Nota de Pablo Hernández para futuros LLM o programadores:
-/// El login ya toma la longitud permitida de `stud_pwd_len`.
-/// Falta permitir a administración elegir de 1 a 4 al crear/cambiar la clave.
-/// Al hacerlo, actualizar estos validadores y `StudentPasswordChangeScreen`;
-/// no cambiar esta regla aislada sin revisar las casillas y el catálogo gráfico.
-const minContrasenaAlumno = 4;
+/// Reglas del backend para la contraseña del alumno (de 1 a 4 símbolos).
+const minContrasenaAlumno = 1;
 const maxContrasenaAlumno = 4;
 /// Rango admitido por backend para la longitud de una contraseña de alumno.
-const minLongitudContrasenaAlumno = 1;
+const minLongitudContrasenaAlumno = minContrasenaAlumno;
 const minImagenesContrasena = minContrasenaAlumno;
 const maxImagenesContrasena = maxContrasenaAlumno;
 const maxBytesContrasena = 72;
+
+bool validStudentPasswordLength(int count) =>
+    count >= minContrasenaAlumno && count <= maxContrasenaAlumno;
 
 /// El catálogo de acceso usa los diez identificadores del 0 al 9.
 const minPictogramasVisiblesContrasena = 1;
@@ -52,21 +49,20 @@ String? passwordImageCountError(String? value) {
       : null;
 }
 
-/// Clave gráfica: exactamente cuatro IDs numéricos; se pueden repetir.
+/// Clave gráfica: entre 1 y 4 IDs numéricos; se pueden repetir.
 String? studentPasswordError(String? value) =>
     studentNumericPasswordError(value);
 
-/// PIN numérico del alumno: exactamente cuatro cifras; se permiten repetirlas.
+/// PIN numérico del alumno: entre 1 y 4 cifras; se permiten repetirlas.
 String? studentNumericPasswordError(String? value) {
   final error = passwordError(value);
   if (error != null) return error;
   if (!RegExp(r'^[0-9]+$').hasMatch(value!)) {
     return 'Usa solo números del 0 al 9.';
   }
-  if (value.length < minContrasenaAlumno ||
-      value.length > maxContrasenaAlumno) {
-    return 'La contraseña debe tener exactamente '
-        '$minContrasenaAlumno dígitos.';
+  if (!validStudentPasswordLength(value.length)) {
+    return 'La contraseña debe tener entre $minContrasenaAlumno y '
+        '$maxContrasenaAlumno dígitos.';
   }
   return null;
 }

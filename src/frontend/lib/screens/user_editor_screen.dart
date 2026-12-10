@@ -381,7 +381,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     decoration: InputDecoration(
       labelText: esNueva ? 'Contraseña *' : 'Nueva contraseña (opcional)',
       helperText: esAlumno
-          ? 'Usa exactamente cuatro dígitos. Puedes repetirlos.'
+          ? 'Usa entre $minContrasenaAlumno y $maxContrasenaAlumno dígitos. Puedes repetirlos.'
           : null,
     ),
   );
