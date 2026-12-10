@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
+import '../models/student_login_settings.dart';
 import '../models/validation.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
@@ -34,8 +35,6 @@ class AccessSettingsScreen extends StatefulWidget {
 
 class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   final nuevaContrasena = TextEditingController();
-  final _cantidadPictogramas = TextEditingController();
-  final _cantidadForm = GlobalKey<FormState>();
   late AccessSettings ajustes;
   late AccessSettings originales;
   bool guardando = false;
@@ -47,8 +46,11 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   bool get _puedeGestionarPermisos => widget.permissions && _esAdministrador;
   bool get _cambioModoImagenes =>
       ajustes.flag('img_pwd') != originales.flag('img_pwd');
+  bool get _cambioCantidad =>
+      ajustes.number('npwd_imgs_visible') !=
+      originales.number('npwd_imgs_visible');
   bool get _necesitaActualizarContrasena =>
-      _cambioModoImagenes &&
+      (_cambioModoImagenes || _cambioCantidad) &&
       modoContrasenaActualizado != ajustes.flag('img_pwd');
   bool get _tieneNuevaContrasena =>
       nuevaContrasena.text.isNotEmpty &&
@@ -74,6 +76,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       'profile_mod',
       'task_mod',
       'img_pwd',
+      'npwd_imgs_visible',
     },
   };
 
@@ -82,13 +85,11 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     super.initState();
     originales = (widget.settings ?? widget.user.access).copy();
     ajustes = originales.copy();
-    _cantidadPictogramas.text = '${ajustes.number('npwd_imgs_visible')}';
   }
 
   @override
   void dispose() {
     nuevaContrasena.dispose();
-    _cantidadPictogramas.dispose();
     super.dispose();
   }
 
@@ -98,32 +99,23 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       if (ajustes.values['stud_access_$clave'] !=
           originales.values['stud_access_$clave'])
         'stud_access_$clave': ajustes.values['stud_access_$clave'],
-    if (widget.section == AccessSettingsSection.actions &&
-        _tieneNuevaContrasena)
-      'password': nuevaContrasena.text,
+    if (_tieneNuevaContrasena) 'password': nuevaContrasena.text,
   };
 
   String? _validarNuevaContrasena() {
-    if (_cambioModoImagenes &&
-        (_necesitaActualizarContrasena || nuevaContrasena.text.isEmpty)) {
-      return 'Actualiza la contraseña antes de guardar el cambio de modo.';
+    if (_necesitaActualizarContrasena) {
+      return 'Crea y confirma la nueva contraseña antes de cambiar los símbolos.';
     }
-    if (!_tieneNuevaContrasena) return null;
-    return ajustes.flag('img_pwd')
-        ? studentPasswordError(nuevaContrasena.text)
-        : studentNumericPasswordError(nuevaContrasena.text);
+    if (nuevaContrasena.text.isEmpty) return null;
+    return studentPasswordSymbolsError(
+      nuevaContrasena.text,
+      ajustes.number('npwd_imgs_visible'),
+    );
   }
 
   Future<void> guardar() async {
     if (guardando || !widget.enabled) return;
-    if (widget.section == AccessSettingsSection.supports) {
-      if (!(_cantidadForm.currentState?.validate() ?? false)) return;
-      ajustes.values['stud_access_npwd_imgs_visible'] = int.parse(
-        _cantidadPictogramas.text,
-      );
-    }
-    if (widget.section == AccessSettingsSection.actions &&
-        _necesitaActualizarContrasena) {
+    if (_necesitaActualizarContrasena) {
       await _mostrarAvisoDeActualizacion();
       return;
     }
@@ -182,7 +174,9 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   }
 
   Future<void> _actualizarContrasena() async {
-    if (!_puedeGestionarPermisos ||
+    if (!_esAdministrador ||
+        (widget.section == AccessSettingsSection.actions &&
+            !_puedeGestionarPermisos) ||
         !widget.enabled ||
         guardando ||
         abriendoCambioContrasena) {
@@ -194,18 +188,19 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       error = null;
     });
     try {
-      final nueva = await openPage<String>(
+      final nueva = await openPage<StudentPasswordDraft>(
         context,
         StudentPasswordChangeScreen(
           student: widget.user,
           imageMode: modoObjetivo,
-          imagesPerPage: ajustes.number('npwd_imgs_visible'),
+          initialSymbolCount: ajustes.number('npwd_imgs_visible'),
         ),
       );
       if (!mounted) return;
       if (nueva != null) {
         setState(() {
-          nuevaContrasena.text = nueva;
+          nuevaContrasena.text = nueva.password;
+          ajustes.values['stud_access_npwd_imgs_visible'] = nueva.symbolCount;
           modoContrasenaActualizado = modoObjetivo;
         });
       }
@@ -255,28 +250,18 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
             ),
             if (widget.section == AccessSettingsSection.supports) ...[
               const SizedBox(height: 18),
-              Form(
-                key: _cantidadForm,
-                child: TextFormField(
-                  key: const ValueKey('password-image-count'),
-                  controller: _cantidadPictogramas,
-                  enabled: widget.enabled && !guardando,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  validator: passwordImageCountError,
-                  decoration: const InputDecoration(
-                    labelText: 'Pictogramas de la contraseña a la vez',
-                    helperText: 'Entre 1 y 10. Se guarda en tu perfil.',
-                    helperMaxLines: 3,
-                    errorMaxLines: 3,
-                  ),
-                  onChanged: (_) => setState(() => error = null),
-                ),
+              Text(
+                'Símbolos disponibles: ${ajustes.number('npwd_imgs_visible')}',
               ),
+              if (!_esAdministrador)
+                const Text(
+                  'Para cambiar los símbolos y la contraseña, pide ayuda al administrador.',
+                ),
             ],
-            if (widget.section == AccessSettingsSection.actions &&
-                _puedeGestionarPermisos)
+            if (_esAdministrador &&
+                (widget.section == AccessSettingsSection.supports ||
+                    (widget.section == AccessSettingsSection.actions &&
+                        _puedeGestionarPermisos)))
               _controlActualizarContrasena(),
             FormActions(
               busy: guardando || !widget.enabled || abriendoCambioContrasena,
@@ -297,11 +282,7 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     child: LayoutBuilder(
       builder: (context, constraints) {
         final boton = FilledButton.icon(
-          onPressed:
-              _puedeGestionarPermisos &&
-                  !abriendoCambioContrasena &&
-                  !guardando &&
-                  widget.enabled
+          onPressed: !abriendoCambioContrasena && !guardando && widget.enabled
               ? _actualizarContrasena
               : null,
           icon: abriendoCambioContrasena
@@ -318,7 +299,10 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
             textStyle: const TextStyle(fontSize: 20),
           ),
         );
-        final estado = _cambioModoImagenes
+        final estado =
+            _cambioModoImagenes ||
+                _cambioCantidad ||
+                nuevaContrasena.text.isNotEmpty
             ? Text(
                 _necesitaActualizarContrasena
                     ? 'Necesario para aplicar el cambio de modo.'

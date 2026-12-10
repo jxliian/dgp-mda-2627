@@ -71,6 +71,7 @@ class DemoRepository implements AutovidaRepository {
           : maxContrasenaAlumno,
     );
   }
+
   @override
   Future<List<PasswordLoginImage>> passwordImages() async => const [];
   final Map<String, AppUser> _users = {};
@@ -285,6 +286,12 @@ class DemoRepository implements AutovidaRepository {
 
   @override
   Future<void> saveUser(Json payload, {AppUser? previous}) async {
+    final credentialError = studentCredentialChangesError(
+      payload,
+      previous: previous,
+    );
+    if (credentialError != null) throw ApiException(credentialError);
+
     _signedIn();
     final own = _current!.username == previous?.username;
     if (_current!.role != UserRole.admin &&

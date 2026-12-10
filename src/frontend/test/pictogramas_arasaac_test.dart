@@ -166,6 +166,10 @@ void main() {
       tester,
     ) async {
       final state = await abrirApp(tester);
+      await tester.tap(
+        find.bySemanticsLabel('AUTOVIDA. Ir a la portada de acceso'),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Alumno'), findsOneWidget);
       expect(find.text('Personal o Familia'), findsOneWidget);
       expect(

@@ -580,6 +580,12 @@ class LiveRepository implements AutovidaRepository {
 
   @override
   Future<void> saveUser(Json payload, {AppUser? previous}) async {
+    final credentialError = studentCredentialChangesError(
+      payload,
+      previous: previous,
+    );
+    if (credentialError != null) throw ApiException(credentialError);
+
     await api.request(
       previous == null ? 'POST' : 'PUT',
       previous == null

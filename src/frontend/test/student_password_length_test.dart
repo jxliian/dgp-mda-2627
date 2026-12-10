@@ -421,6 +421,9 @@ void main() {
       );
       await tester.tap(find.text('Actualizar contraseña'));
       await tester.pumpAndSettle();
+      // El conjunto disponible se configura antes de elegir la longitud de la secuencia.
+      await tester.tap(find.text('Elegir contraseña'));
+      await tester.pumpAndSettle();
       await _tapNumericDigits(tester, '42');
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
@@ -507,6 +510,9 @@ void main() {
       );
       await tester.tap(find.text('Actualizar contraseña'));
       await tester.pumpAndSettle();
+      // El conjunto disponible se configura antes de elegir la longitud de la secuencia.
+      await tester.tap(find.text('Elegir contraseña'));
+      await tester.pumpAndSettle();
       await _tapImages(tester, [6]);
       await tester.tap(find.text('Continuar'));
       await tester.pumpAndSettle();
@@ -554,6 +560,9 @@ void main() {
         ),
       );
       await tester.tap(find.text('Actualizar contraseña'));
+      await tester.pumpAndSettle();
+      // El conjunto disponible se configura antes de elegir la longitud de la secuencia.
+      await tester.tap(find.text('Elegir contraseña'));
       await tester.pumpAndSettle();
       await _tapImages(tester, [2, 2, 9]);
       await tester.tap(find.text('Continuar'));

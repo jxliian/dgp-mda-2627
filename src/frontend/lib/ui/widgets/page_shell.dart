@@ -422,7 +422,7 @@ class _Barra extends StatelessWidget {
   }
 
   Widget _hacerCabeceraPulsable(Widget contenido) {
-    final onPressed = this.onHeaderPressed;
+    final onPressed = onHeaderPressed;
     if (onPressed == null) return contenido;
     return Semantics(
       button: true,

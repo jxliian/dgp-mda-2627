@@ -75,7 +75,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _solicitudModoIniciada = false;
   String? _errorModoAlumno;
   List<PasswordLoginImage> _imagenesContrasena = const [];
-  int _imagenesPorGrupo = 0;
+  int _simbolosDisponibles = maxPictogramasVisiblesContrasena;
   int _longitudContrasena = maxContrasenaAlumno;
 
   bool get esAlumno => role == UserRole.student;
@@ -85,9 +85,11 @@ class _LoginScreenState extends State<LoginScreen> {
       !esAlumno ||
       ((_modoAlumnoCargado || widget.student == null) &&
           _errorModoAlumno == null &&
-          (_modoAlumnoCargado
-              ? password.text.length == _longitudContrasena
-              : validStudentPasswordLength(password.text.length)));
+          password.text.isNotEmpty &&
+          (!_modoAlumnoCargado && widget.student == null ||
+              password.text.length == _longitudContrasena) &&
+          studentPasswordSymbolsError(password.text, _simbolosDisponibles) ==
+              null);
   void _cambioContrasena() => setState(() {
     error = null;
     _botonRecuperado = false;
@@ -163,16 +165,20 @@ class _LoginScreenState extends State<LoginScreen> {
       final imagenes = usaImagenes
           ? await repositorio.passwordImages()
           : const <PasswordLoginImage>[];
-      if (usaImagenes && imagenes.isEmpty) {
+      if (usaImagenes &&
+          List.generate(
+            modo.visibleImages,
+            (id) => id,
+          ).any((id) => !imagenes.any((image) => image.id == id))) {
         throw const ApiException(
-          'El catálogo de contraseñas no tiene suficientes imágenes activas.',
+          'Faltan pictogramas del conjunto de acceso. Pide ayuda al administrador.',
         );
       }
       if (!mounted) return;
       setState(() {
         _alumnoUsaImagenes = usaImagenes;
         _imagenesContrasena = imagenes;
-        _imagenesPorGrupo = modo.visibleImages;
+        _simbolosDisponibles = modo.visibleImages;
         _longitudContrasena = modo.passwordLength;
         _modoAlumnoCargado = true;
         _cargandoModoAlumno = false;
@@ -247,6 +253,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   '${_longitudContrasena == 1 ? 'dígito' : 'dígitos'}.',
       );
       return;
+    }
+    if (esAlumno) {
+      final symbolError = studentPasswordSymbolsError(
+        password.text,
+        _simbolosDisponibles,
+      );
+      if (symbolError != null) {
+        setState(() => error = symbolError);
+        return;
+      }
     }
     if (!form.currentState!.validate()) return;
     setState(() {
@@ -358,15 +374,9 @@ class _LoginScreenState extends State<LoginScreen> {
         : Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: esAlumno
-                    ? _anchoConTeclado
-                    : _anchoFormularioCentro,
+                maxWidth: esAlumno ? _anchoConTeclado : _anchoFormularioCentro,
               ),
-              child: Column(
-                children: [
-                  _formulario(),
-                ],
-              ),
+              child: Column(children: [_formulario()]),
             ),
           ),
   );
@@ -425,13 +435,14 @@ class _LoginScreenState extends State<LoginScreen> {
                 _tecladoDeImagenes()
             else if (esAlumno)
               StudentNumericPasswordPad(
+                visibleCount: _simbolosDisponibles,
+                maxLength: _longitudContrasena,
                 password: password,
                 minLength: _longitudContrasena,
-                maxLength: _longitudContrasena,
                 habilitado: !entrando,
                 puedeEnviar: _puedeEnviar && !entrando,
                 enviando: entrando,
-                autoSubmitOnComplete: true,
+                autoSubmitOnComplete: _modoAlumnoCargado,
                 fallo: _falloAccesoAlumno,
                 recuperado: _botonRecuperado,
                 onSubmit: entrar,
@@ -480,21 +491,22 @@ class _LoginScreenState extends State<LoginScreen> {
             Medidas.trazo * 2 +
             Notice.compactIconSize +
             Notice.compactIconSpacing;
-        final texto = TextPainter(
-          text: const TextSpan(
-            text: _errorInesperadoCentro,
-            style: TextStyle(
-              fontSize: Notice.compactFontSize,
-              height: Notice.compactLineHeight,
-            ),
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout(
-          maxWidth: (constraints.maxWidth - avisoHorizontal)
-              .clamp(1.0, double.infinity)
-              .toDouble(),
-        );
+        final texto =
+            TextPainter(
+              text: const TextSpan(
+                text: _errorInesperadoCentro,
+                style: TextStyle(
+                  fontSize: Notice.compactFontSize,
+                  height: Notice.compactLineHeight,
+                ),
+              ),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout(
+              maxWidth: (constraints.maxWidth - avisoHorizontal)
+                  .clamp(1.0, double.infinity)
+                  .toDouble(),
+            );
         final altoAviso =
             Notice.compactVerticalMargin * 2 +
             Notice.compactPadding * 2 +
@@ -513,7 +525,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _tecladoDeImagenes() => StudentImagePasswordPad(
     password: password,
     images: _imagenesContrasena,
-    imagesPerPage: _imagenesPorGrupo,
+    visibleCount: _simbolosDisponibles,
     minLength: _longitudContrasena,
     maxLength: _longitudContrasena,
     habilitado: !entrando,

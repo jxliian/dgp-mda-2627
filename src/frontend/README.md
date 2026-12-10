@@ -74,7 +74,7 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 | Portadas V1 / V2 | `WelcomeScreen` |
 | Elección de aulas del alumno | `StudentClassesScreen` |
 | Buscarse por foto | `StudentSelectionScreen` |
-| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; 1–4 selecciones según la longitud devuelta por el backend, con repetición permitida y envío automático al completar |
+| Login del alumno | `LoginScreen`, teclado numérico o conjunto fijo del backend; 1–4 selecciones según la longitud recibida, con repetición y envío automático al completar |
 | Selección de días | `DaysScreen` |
 | Pantalla inicial del alumno | `AgendaScreen`, fecha, filtros y paginación |
 | Vista de tarea | `TaskDetailScreen` |
@@ -209,54 +209,59 @@ necesario para no recortar contenido.
 
 Interfaz en español, controles amplios, etiquetas de acciones, teclado, texto escalable, estados con texto e iconos, colores configurables, contraste alto y lectura en voz cuando esté habilitada. El alumno dispone de ajustes de accesibilidad y foto cuando tiene permiso para modificar su perfil.
 
-### Pictogramas visibles en la contraseña (integrado con backend)
+### Símbolos disponibles en la contraseña (integrado con backend)
 
-En **Mis ajustes → Accesibilidad → Apoyos → Pictogramas de la contraseña a la
-vez**, el alumno introduce un número entero **entre 1 y 10**, el límite del
-catálogo de acceso (IDs 0–9). Se valida antes de guardar; no se aceptan campos
-vacíos, decimales ni valores fuera del intervalo. Se respeta el permiso
-`stud_access_profile_mod`; administración también puede configurarlo desde la
-accesibilidad de la ficha del alumno. Se aplica al acceso con imágenes y a la
-creación/confirmación de una contraseña gráfica. Si hay menos imágenes activas
-que la cantidad elegida, se muestran las disponibles.
+La cantidad **de 1 a 10** define todo el conjunto de símbolos del acceso,
+**sin páginas ni flechas**. Con cantidad **3** se muestran los pictogramas de
+los IDs **0, 1 y 2**, o los números **0, 1 y 2** si el acceso es numérico. La
+contraseña solo puede usar esos símbolos, en cualquier orden y con repeticiones.
+La cantidad disponible es independiente de la longitud de la secuencia, que
+puede tener **de 1 a 4 selecciones**, según el contrato del backend.
 
-La preferencia se guarda en el campo **`stud_access_npwd_imgs_visible`** mediante
-`PUT /users/student/{username}`. Se envían únicamente los ajustes modificados,
-con la cantidad como entero JSON. Se lee desde el perfil (`GET /users/me`) y
-las fichas de administración. El alta de alumnos incluye el valor predeterminado
-**10**. Al guardar los apoyos, el resto de ajustes del perfil se conserva.
+Administración configura el acceso en **Permisos y accesibilidad → Acciones**
+al activar/desactivar imágenes, o desde **Apoyos → Actualizar contraseña**:
+primero se introduce la cantidad; después se crea la secuencia con el teclado
+restringido y se repite para confirmarla. Cambiar la cantidad descarta la
+secuencia anterior del borrador. Cancelar o volver no escribe en el servidor.
+En el alta o edición de una cuenta numérica se pide también la cantidad antes
+de los campos de contraseña; se comprueba que ambas contraseñas coincidan y
+que todos los dígitos pertenezcan al conjunto. La edición de una contraseña
+gráfica reutiliza el asistente de selección y confirmación de imágenes.
 
-Antes de entrar se consulta **una sola vez**
-`GET /auth/login-mode?username=...&role=student`, sin token: se recoge el modo
-de acceso y la cantidad visible de la misma respuesta. Así otro dispositivo
-recupera la cantidad de ese alumno sin iniciar sesión ni conservar cachés
-locales. Las preferencias anteriores de `SharedPreferences` dejan de utilizarse;
-no se envían automáticamente al servidor ni sustituyen el valor de la BD.
+La cantidad (`stud_access_npwd_imgs_visible`) y la nueva contraseña se envían
+**juntas en una sola petición** de alta o edición del alumno. No se permite
+cambiar el conjunto de una cuenta existente sin una nueva contraseña compatible.
+Los demás ajustes de accesibilidad continúan guardándose de forma independiente.
+El alumno consulta su cantidad en **Mis ajustes → Accesibilidad → Apoyos** y
+puede editar los apoyos autorizados; los cambios de símbolos requieren ayuda de
+administración porque el backend reserva a ese perfil los cambios de contraseña.
 
-El login consulta `GET /auth/login-mode` y adapta sus casillas y el envío
-automático a `stud_pwd_len` (de 1 a 4 símbolos), tanto para dígitos como para
-imágenes. Si una versión anterior del backend no devuelve la longitud, se
-mantiene el valor actual de cuatro. La creación y el cambio de contraseña
-siguen limitados a cuatro símbolos; véase la nota para futuros cambios en
-`lib/models/validation.dart` y `lib/screens/student_password_change_screen.dart`.
+El login obtiene modo, cantidad y longitud (`stud_pwd_len`) en una sola llamada
+pública a `GET /auth/login-mode`. Muestra el mismo conjunto fijo en cualquier
+dispositivo y tantas casillas como símbolos tenga la contraseña. Al completarla
+se inicia sesión automáticamente; el asistente de cambio conserva la confirmación
+explícita. Si el servidor omite la longitud, se usan cuatro casillas. Las antiguas
+preferencias de `SharedPreferences` no se usan. Si falta un ID de imagen del
+conjunto, se informa del problema; no se sustituye por un animal de otro ID.
+La demostración mantiene estos datos en memoria y los reinicia al abandonarla.
+Los errores del servidor conservan el borrador para reintentar el guardado.
 
-Las flechas grandes a ambos lados permiten recorrer el catálogo completo sin
-perder la secuencia elegida y sin mostrar un contador de grupos. El ajuste
-cambia las imágenes ofrecidas simultáneamente; no cambia las credenciales.
-Salir sin **Guardar** descarta la edición. Si el servidor rechaza la escritura,
-se conserva el formulario y se muestra el error sin simular un guardado local.
-En demostración, el mismo campo vive en el perfil ficticio en memoria y se
-reinicia al abandonar ese modo.
+**Cuentas anteriores:** si una contraseña creada con el teclado paginado usaba
+símbolos fuera de su cantidad configurada, administración debe reconfigurarla
+con este asistente. El frontend no puede recuperar ni transformar el hash de
+una contraseña existente. El conjunto usa IDs fijos porque el contrato actual
+solo guarda una cantidad, no una lista de animales elegidos individualmente.
 
-Un servidor anterior que omita la cantidad en `login-mode` conserva la vista de
-hasta diez imágenes. Las cantidades presentes con tipo o rango inválido y los
-errores HTTP se muestran como errores de carga. Para guardar la preferencia se
-requiere el backend actualizado y la
+**Alcance de frontend:** no se han cambiado backend, BD ni migraciones. El
+backend existente acepta la cantidad y la contraseña en la misma operación y
+valida su formato, pero no relaciona sus símbolos con la cantidad. Esa regla
+se aplica en los formularios y repositorios del frontend; exigirla también a
+otros clientes requeriría ampliar la validación del servidor.
+
+Para guardar la preferencia se requiere el backend actualizado y la
 [migración ya aportada por backend](../../docs/diseno_arquitectura/modelado_datos/MigracionPictogramasVisiblesContrasena.sqlscript).
-La aplicación cliente no ejecuta la migración ni modifica el esquema. La
-preferencia se guarda en el perfil del alumno; no depende del navegador ni de
-una caché local. La carga de datos de prueba puede establecer valores iniciales
-distintos para cada alumno.
+El cliente no ejecuta SQL; los datos iniciales del centro pueden configurar
+cantidades diferentes por alumno.
 
 ### Perfiles y fotografías
 

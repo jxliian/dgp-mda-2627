@@ -71,11 +71,12 @@ class _AutovidaAppState extends State<AutovidaApp> {
   }
 
   Widget get _inicio => switch (state.user?.role) {
-    null => state.roleAfterLogout == null
-        ? StudentClassesScreen(
-            welcomePageBuilder: (_) => const WelcomeScreen(),
-          )
-        : const LoginScreen(roles: LoginScreen.perfilesDelCentro),
+    null =>
+      state.roleAfterLogout == null
+          ? StudentClassesScreen(
+              welcomePageBuilder: (_) => const WelcomeScreen(),
+            )
+          : const LoginScreen(roles: LoginScreen.perfilesDelCentro),
     UserRole.student => AgendaScreen(student: state.user!, isHomeScreen: true),
     UserRole.staff => const StaffClassesScreen(),
     UserRole.parent => const FamilyStudentsScreen(),
@@ -88,8 +89,13 @@ class _AutovidaAppState extends State<AutovidaApp> {
     child: AnimatedBuilder(
       animation: state,
       builder: (context, _) => MaterialApp(
-        // Al cerrar sesión se descarta toda la pila de pantallas anterior.
-        key: ValueKey(state.sessionVersion),
+        // Un acceso público puede haber sustituido la ruta raíz. Al entrar o
+        // salir, la nueva identidad reconstruye la pila con su inicio correcto.
+        key: ValueKey((
+          state.sessionVersion,
+          state.user?.role,
+          state.user?.username,
+        )),
         title: 'Autovida',
         debugShowCheckedModeBanner: false,
         locale: const Locale('es', 'ES'),

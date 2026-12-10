@@ -8,6 +8,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
+import '../models/student_login_settings.dart';
 import '../models/validation.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
@@ -15,6 +16,7 @@ import '../ui/ui.dart';
 import 'accessibility_settings_menu_screen.dart';
 import 'associations_screen.dart';
 import 'class_picker_screen.dart';
+import 'student_password_change_screen.dart';
 
 /// Alta y edición de cuentas (SCRUM-8 y SCRUM-9).
 ///
@@ -39,6 +41,8 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
   final apellidos = TextEditingController();
   final contrasena = TextEditingController();
   final repeticion = TextEditingController();
+  final cantidadSimbolos = TextEditingController();
+  bool configurandoContrasena = false;
   late UserRole rol;
   late AccessSettings ajustes;
   AppUser? _usuarioEditado;
@@ -64,6 +68,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     apellidos.text = ape;
     rol = cuenta?.role ?? UserRole.student;
     ajustes = cuenta?.access.copy() ?? AccessSettings();
+    cantidadSimbolos.text = '${ajustes.number('npwd_imgs_visible')}';
   }
 
   @override
@@ -73,6 +78,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     apellidos.dispose();
     contrasena.dispose();
     repeticion.dispose();
+    cantidadSimbolos.dispose();
     super.dispose();
   }
 
@@ -95,10 +101,37 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     // Al crear, el servidor exige los ajustes completos; al modificar se
     // tocan desde la pantalla de accesibilidad, no desde aquí.
     if (esAlumno && esNueva) ...ajustes.toJson(),
+    if (esAlumno && (esNueva || contrasena.text.isNotEmpty))
+      'stud_access_npwd_imgs_visible': int.parse(cantidadSimbolos.text),
   };
 
   Future<void> guardar() async {
-    if (guardando || !form.currentState!.validate()) return;
+    if (guardando || configurandoContrasena || !form.currentState!.validate()) {
+      return;
+    }
+    if (esAlumno &&
+        !esNueva &&
+        contrasena.text.isEmpty &&
+        int.parse(cantidadSimbolos.text) !=
+            ajustes.number('npwd_imgs_visible')) {
+      setState(
+        () => error =
+            'Para cambiar la cantidad de símbolos, crea y confirma una contraseña nueva.',
+      );
+      return;
+    }
+    if (esAlumno &&
+        ajustes.flag('img_pwd') &&
+        (esNueva || contrasena.text.isNotEmpty)) {
+      final passwordProblem = studentPasswordSymbolsError(
+        contrasena.text,
+        int.parse(cantidadSimbolos.text),
+      );
+      if (passwordProblem != null) {
+        setState(() => error = passwordProblem);
+        return;
+      }
+    }
     final problema = fullNameError(_nombreCompleto);
     if (problema != null) {
       setState(() => error = problema);
@@ -176,7 +209,24 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
             'Contraseña',
             hint: 'Al modificar una cuenta, déjala vacía para no cambiarla.',
           ),
-          _fila([(1, _campoContrasena()), (1, _campoRepeticion())]),
+          if (esAlumno) ...[
+            _campoCantidadSimbolos(),
+            const SizedBox(height: 18),
+          ],
+          if (esAlumno && ajustes.flag('img_pwd'))
+            OutlinedButton.icon(
+              onPressed: guardando || configurandoContrasena
+                  ? null
+                  : _configurarContrasena,
+              icon: const Icon(Icons.lock_reset),
+              label: Text(
+                contrasena.text.isEmpty
+                    ? 'Configurar contraseña con imágenes'
+                    : 'Contraseña confirmada. Cambiar',
+              ),
+            )
+          else
+            _fila([(1, _campoContrasena()), (1, _campoRepeticion())]),
           if (error != null) Notice(error!, error: true),
           if (aviso != null) Notice(aviso!),
           FormActions(
@@ -258,6 +308,9 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     if (!mounted || accesibilidad == null) return;
     setState(() {
       ajustes = accesibilidad.copy();
+      cantidadSimbolos.text = '${ajustes.number('npwd_imgs_visible')}';
+      contrasena.clear();
+      repeticion.clear();
       _usuarioEditado = AppUser(
         username: cuenta.username,
         fullName: cuenta.fullName,
@@ -366,6 +419,60 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     ],
   );
 
+  Widget _campoCantidadSimbolos() => TextFormField(
+    key: const ValueKey('password-image-count'),
+    controller: cantidadSimbolos,
+    enabled: !guardando && !cuentaGuardada && !configurandoContrasena,
+    keyboardType: TextInputType.number,
+    validator: passwordImageCountError,
+    autovalidateMode: AutovalidateMode.onUserInteraction,
+    decoration: const InputDecoration(
+      labelText: 'Cantidad de símbolos del acceso',
+      helperText: 'Entre 1 y 10. La contraseña solo podrá usar esos símbolos.',
+      helperMaxLines: 3,
+    ),
+    onChanged: (_) => setState(() {
+      if (ajustes.flag('img_pwd')) {
+        contrasena.clear();
+        repeticion.clear();
+      }
+    }),
+  );
+
+  Future<void> _configurarContrasena() async {
+    if (passwordImageCountError(cantidadSimbolos.text) != null) {
+      form.currentState!.validate();
+      return;
+    }
+    setState(() => configurandoContrasena = true);
+    try {
+      final result = await openPage<StudentPasswordDraft>(
+        context,
+        StudentPasswordChangeScreen(
+          student:
+              _usuarioEditado ??
+              widget.user ??
+              AppUser(
+                username: usuario.text.trim(),
+                fullName: _nombreCompleto,
+                role: UserRole.student,
+                access: ajustes.copy(),
+              ),
+          imageMode: true,
+          initialSymbolCount: int.parse(cantidadSimbolos.text),
+        ),
+      );
+      if (!mounted || result == null) return;
+      setState(() {
+        cantidadSimbolos.text = '${result.symbolCount}';
+        contrasena.text = result.password;
+        repeticion.text = result.password;
+      });
+    } finally {
+      if (mounted) setState(() => configurandoContrasena = false);
+    }
+  }
+
   Widget _campoContrasena() => TextFormField(
     controller: contrasena,
     enabled: !guardando && !cuentaGuardada,
@@ -373,7 +480,12 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     keyboardType: esAlumno ? TextInputType.number : TextInputType.text,
     validator: (valor) {
       if (!esNueva && (valor == null || valor.isEmpty)) return null;
-      if (esAlumno) return studentNumericPasswordError(valor);
+      if (esAlumno) {
+        return studentPasswordSymbolsError(
+          valor,
+          int.tryParse(cantidadSimbolos.text) ?? 0,
+        );
+      }
       final error = passwordError(valor);
       if (error != null) return error;
       return null;
@@ -381,7 +493,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
     decoration: InputDecoration(
       labelText: esNueva ? 'Contraseña *' : 'Nueva contraseña (opcional)',
       helperText: esAlumno
-          ? 'Usa entre $minContrasenaAlumno y $maxContrasenaAlumno dígitos. Puedes repetirlos.'
+          ? 'Usa entre $minContrasenaAlumno y $maxContrasenaAlumno dígitos de los disponibles. Puedes repetirlos.'
           : null,
     ),
   );

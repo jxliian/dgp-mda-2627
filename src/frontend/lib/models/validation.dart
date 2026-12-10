@@ -24,6 +24,7 @@ String? fullNameError(String? value) {
 /// Reglas del backend para la contraseña del alumno (de 1 a 4 símbolos).
 const minContrasenaAlumno = 1;
 const maxContrasenaAlumno = 4;
+
 /// Rango admitido por backend para la longitud de una contraseña de alumno.
 const minLongitudContrasenaAlumno = minContrasenaAlumno;
 const minImagenesContrasena = minContrasenaAlumno;
@@ -63,6 +64,42 @@ String? studentNumericPasswordError(String? value) {
   if (!validStudentPasswordLength(value.length)) {
     return 'La contraseña debe tener entre $minContrasenaAlumno y '
         '$maxContrasenaAlumno dígitos.';
+  }
+  return null;
+}
+
+/// La cantidad limita el alfabeto, no la longitud de la secuencia.
+String? studentPasswordSymbolsError(String? value, int count) {
+  final formatError = studentNumericPasswordError(value);
+  if (formatError != null) return formatError;
+  if (passwordImageCountError('$count') != null) {
+    return 'Elige primero una cantidad de símbolos entre 1 y 10.';
+  }
+  if (value!.codeUnits.any((digit) => digit - 48 >= count)) {
+    return 'Usa solo los símbolos disponibles para la cantidad elegida.';
+  }
+  return null;
+}
+
+/// No cambia el alfabeto de una cuenta existente sin una nueva contraseña.
+String? studentCredentialChangesError(Json payload, {AppUser? previous}) {
+  if ((previous?.role.name ?? payload['role']) != 'student') return null;
+  final count = payload.containsKey('stud_access_npwd_imgs_visible')
+      ? payload['stud_access_npwd_imgs_visible']
+      : previous?.access.number('npwd_imgs_visible') ??
+            maxPictogramasVisiblesContrasena;
+  if (count is! int || passwordImageCountError('$count') != null) {
+    return 'Elige una cantidad de símbolos entre 1 y 10.';
+  }
+  if (previous != null &&
+      count != previous.access.number('npwd_imgs_visible') &&
+      payload['password'] == null) {
+    return 'Para cambiar los símbolos, crea y confirma una contraseña nueva.';
+  }
+  if (payload['password'] != null) {
+    return payload['password'] is String
+        ? studentPasswordSymbolsError(payload['password'] as String, count)
+        : 'Escribe una contraseña válida.';
   }
   return null;
 }

@@ -3,8 +3,9 @@ import 'dart:convert';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/models/student_login_settings.dart';
 import 'package:autovida/screens/access_settings_screen.dart';
+import 'package:autovida/screens/access_editor.dart';
 import 'package:autovida/screens/login_screen.dart';
-import 'package:autovida/screens/student_password_change_screen.dart';
+import 'package:autovida/screens/user_editor_screen.dart';
 import 'package:autovida/services/api_client.dart';
 import 'package:autovida/services/repository.dart';
 import 'package:autovida/state/app_state.dart';
@@ -38,6 +39,7 @@ class _Api {
     },
   };
   final requests = <http.Request>[];
+  final inactiveImages = <int>{};
   int? updateError;
   int? modeError;
   Json? modeOverride;
@@ -69,7 +71,7 @@ class _Api {
         modeOverride ??
             {
               'stud_access_img_pwd': student?['stud_access_img_pwd'] ?? false,
-              'stud_pwd_len': 4,
+              'stud_pwd_len': student?['stud_pwd_len'] ?? 4,
               'stud_access_npwd_imgs_visible':
                   student?['stud_access_npwd_imgs_visible'] ?? 10,
             },
@@ -81,7 +83,7 @@ class _Api {
           for (var id = 0; id < 10; id++)
             {
               'pwd_id': id,
-              'pwd_active': true,
+              'pwd_active': !inactiveImages.contains(id),
               'pwd_bin': base64Encode(imagenDePrueba),
             },
         ],
@@ -129,9 +131,14 @@ class _Api {
               students[target]!['stud_access_profile_mod'] != true)) {
         return _json({'errorCode': 1000, 'details': 'Ajustes protegidos'}, 403);
       }
-      students[target]!.addAll(
-        Map<String, dynamic>.from(jsonDecode(request.body) as Map),
+      final changes = Map<String, dynamic>.from(
+        jsonDecode(request.body) as Map,
       );
+      students[target]!.addAll(changes);
+      if (changes['password'] != null) {
+        students[target]!['stud_pwd_len'] =
+            (changes['password'] as String).length;
+      }
       return _json({'username': target, 'role': 'student'});
     }
     throw StateError('Petición inesperada: ${request.method} $path');
@@ -161,6 +168,40 @@ Finder get _countField => find.byKey(const ValueKey('password-image-count'));
 List<http.Request> _updates(_Api server) =>
     server.requests.where((r) => r.method == 'PUT').toList();
 
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _configure(
+  WidgetTester tester, {
+  String password = '021',
+  int count = 3,
+}) async {
+  await _tap(tester, find.text('Actualizar contraseña'));
+  await tester.enterText(_countField, '$count');
+  await _tap(tester, find.text('Elegir contraseña'));
+  for (var repetition = 0; repetition < 2; repetition++) {
+    for (final digit in password.split('')) {
+      await _tap(tester, find.byKey(ValueKey('password-image-$digit')));
+    }
+    await _tap(
+      tester,
+      find.text(repetition == 0 ? 'Continuar' : 'Confirmar contraseña'),
+    );
+  }
+}
+
+Future<(AppState, AppUser)> _admin(_Api server) async {
+  final repo = server.client();
+  await repo.login('admin', '1234', UserRole.admin);
+  return (
+    AppState(repository: repo),
+    (await repo.users()).firstWhere((s) => s.username == 'pablo'),
+  );
+}
+
 void main() {
   setUp(
     () => SharedPreferences.setMockInitialValues({
@@ -168,162 +209,209 @@ void main() {
     }),
   );
 
-  test('el modo público lee la cantidad de cada alumno sin token', () async {
+  test('modo público: cantidad y longitud antes de entrar sin token', () async {
     final server = _Api();
     final repo = server.client();
     repo.api.token = 'no-debe-enviarse';
-    final pablo = await repo.studentLoginSettings('pablo');
-    final ana = await repo.studentLoginSettings('ana');
-    expect(pablo.imagePassword, true);
-    expect(pablo.visibleImages, 7);
-    expect(ana.visibleImages, 2);
-    expect(server.requests, hasLength(2));
-    for (final request in server.requests) {
-      expect(request.url.path, '/auth/login-mode');
-      expect(request.url.queryParameters['role'], 'student');
-      expect(request.headers.containsKey('authorization'), false);
-    }
+    final mode = await repo.studentLoginSettings('pablo');
+    expect(mode.visibleImages, 7);
+    expect(mode.passwordLength, 4);
+    expect(server.requests, hasLength(1));
+    expect(server.requests.single.headers.containsKey('authorization'), false);
     repo.close();
   });
 
   test(
-    'guardar el campo entero se conserva en otro cliente y otro perfil',
+    'guarda cantidad y contraseña juntas y otro dispositivo lee ambas',
     () async {
       final server = _Api();
-      final admin = server.client();
-      await admin.login('admin', '1234', UserRole.admin);
-      final student = (await admin.users()).firstWhere(
-        (s) => s.username == 'pablo',
-      );
-      expect(student.access.number('npwd_imgs_visible'), 7);
-      await admin.saveUser({
+      final (state, student) = await _admin(server);
+      await state.repository.saveUser({
         'stud_access_npwd_imgs_visible': 3,
+        'password': '021',
       }, previous: student);
       expect(jsonDecode(_updates(server).single.body), {
         'stud_access_npwd_imgs_visible': 3,
+        'password': '021',
       });
-      final device = server.client();
-      expect((await device.studentLoginSettings('pablo')).visibleImages, 3);
-      expect(
-        (await device.login(
-          'pablo',
-          '1234',
-          UserRole.student,
-        )).access.number('npwd_imgs_visible'),
-        3,
-      );
-      expect((await device.studentLoginSettings('ana')).visibleImages, 2);
-      admin.close();
-      device.close();
+      final other = server.client();
+      final mode = await other.studentLoginSettings('pablo');
+      expect(mode.visibleImages, 3);
+      expect(mode.passwordLength, 3);
+      expect((await other.studentLoginSettings('ana')).visibleImages, 2);
+      other.close();
+      state.dispose();
     },
   );
 
-  test('el alta incluye el valor del perfil y diez por defecto', () async {
+  test('no envía una reducción que pueda dejar fuera la contraseña', () async {
+    final server = _Api();
+    final (state, student) = await _admin(server);
+    for (final body in [
+      {'stud_access_npwd_imgs_visible': 3},
+      {'stud_access_npwd_imgs_visible': 3, 'password': '1234'},
+    ]) {
+      await expectLater(
+        state.repository.saveUser(body, previous: student),
+        throwsA(isA<ApiException>()),
+      );
+    }
+    expect(_updates(server), isEmpty);
+    state.dispose();
+  });
+
+  test('cantidad y longitud inválidas del servidor se rechazan', () async {
     final server = _Api();
     final repo = server.client();
-    await repo.login('admin', '1234', UserRole.admin);
-    for (final count in [10, 5]) {
-      final user = AppUser(
-        username: 'nuevo$count',
-        fullName: 'Alumno Nuevo',
-        role: UserRole.student,
-        access: count == 10
-            ? null
-            : AccessSettings({'stud_access_npwd_imgs_visible': count}),
+    for (final value in [null, 0, 11, '3', 3.5, true]) {
+      server.modeOverride = {
+        'stud_access_img_pwd': true,
+        'stud_access_npwd_imgs_visible': value,
+      };
+      await expectLater(
+        repo.studentLoginSettings('pablo'),
+        throwsA(isA<FormatException>()),
       );
-      await repo.saveUser({...user.toJson(), 'password': '1234'});
-      final body = jsonDecode(server.requests.last.body) as Map;
-      expect(body['stud_access_npwd_imgs_visible'], count);
-      expect(body['stud_access_npwd_imgs_visible'], isA<int>());
     }
+    for (final value in [null, 0, 5, '2', 2.5, true]) {
+      server.modeOverride = {
+        'stud_access_img_pwd': true,
+        'stud_pwd_len': value,
+      };
+      await expectLater(
+        repo.studentLoginSettings('pablo'),
+        throwsA(isA<FormatException>()),
+      );
+    }
+    expect(
+      StudentLoginSettings.fromJson({
+        'stud_access_img_pwd': true,
+      }).visibleImages,
+      10,
+    );
     repo.close();
   });
 
-  test(
-    'un servidor antiguo usa diez; un campo inválido no se acepta',
-    () async {
-      expect(
-        StudentLoginSettings.fromJson({
-          'stud_access_img_pwd': true,
-        }).visibleImages,
-        10,
-      );
+  testWidgets(
+    'primero pide cantidad y confirma usando solo esos tres animales',
+    (tester) async {
       final server = _Api();
-      final repo = server.client();
-      for (final value in [null, 0, 11, '3', 3.5, true]) {
-        server.modeOverride = {
-          'stud_access_img_pwd': true,
-          'stud_access_npwd_imgs_visible': value,
-        };
-        await expectLater(
-          repo.studentLoginSettings('pablo'),
-          throwsA(isA<FormatException>()),
+      final (state, student) = await _admin(server);
+      await _open(tester, state, AccessSettingsScreen(user: student));
+      await _tap(tester, find.text('Actualizar contraseña'));
+      expect(_countField, findsOneWidget);
+      expect(find.byKey(const ValueKey('password-image-0')), findsNothing);
+      await tester.enterText(_countField, '3');
+      await _tap(tester, find.text('Elegir contraseña'));
+      for (var id = 0; id < 10; id++) {
+        expect(
+          find.byKey(ValueKey('password-image-$id')),
+          id < 3 ? findsOneWidget : findsNothing,
         );
       }
-      server.modeError = 503;
-      await expectLater(
-        repo.studentLoginSettings('pablo'),
-        throwsA(isA<ApiException>()),
-      );
-      repo.close();
+      expect(find.byTooltip('Más pictogramas'), findsNothing);
+      expect(_updates(server), isEmpty);
+      for (var repetition = 0; repetition < 2; repetition++) {
+        for (final digit in ['0', '2', '1']) {
+          await _tap(tester, find.byKey(ValueKey('password-image-$digit')));
+        }
+        await _tap(
+          tester,
+          find.text(repetition == 0 ? 'Continuar' : 'Confirmar contraseña'),
+        );
+      }
+      expect(find.text('Símbolos disponibles: 3'), findsOneWidget);
+      expect(_updates(server), isEmpty);
+      await _tap(tester, find.text('Guardar'));
+      expect(jsonDecode(_updates(server).single.body), {
+        'stud_access_npwd_imgs_visible': 3,
+        'password': '021',
+      });
+      expect(tester.takeException(), isNull);
+      await _close(tester, state);
     },
   );
 
-  testWidgets('el formulario carga el perfil y guarda un PUT parcial', (
+  for (final status in [403, 422, 500]) {
+    testWidgets(
+      'error $status conserva cantidad y contraseña para reintentar',
+      (tester) async {
+        final server = _Api()..updateError = status;
+        final (state, student) = await _admin(server);
+        await _open(tester, state, AccessSettingsScreen(user: student));
+        await _configure(tester);
+        await _tap(tester, find.text('Guardar'));
+        expect(find.text('Símbolos disponibles: 3'), findsOneWidget);
+        expect(server.students['pablo']!['stud_access_npwd_imgs_visible'], 7);
+        expect(state.confirmation, isNull);
+        server.updateError = null;
+        await _tap(tester, find.text('Guardar'));
+        expect(server.students['pablo']!['stud_access_npwd_imgs_visible'], 3);
+        expect(_updates(server), hasLength(2));
+        expect(tester.takeException(), isNull);
+        await _close(tester, state);
+      },
+    );
+  }
+
+  testWidgets('cancelar la configuración no cambia el conjunto ni escribe', (
     tester,
   ) async {
     final server = _Api();
-    final repo = server.client();
-    await repo.login('pablo', '1234', UserRole.student);
-    final state = AppState(repository: repo);
-    await _open(tester, state, AccessSettingsScreen(user: state.user!));
-    expect(tester.widget<TextFormField>(_countField).controller!.text, '7');
+    final (state, student) = await _admin(server);
+    await _open(tester, state, AccessSettingsScreen(user: student));
+    await _tap(tester, find.text('Actualizar contraseña'));
     await tester.enterText(_countField, '3');
-    await tester.tap(find.text('Guardar'));
-    await tester.pumpAndSettle();
-    expect(jsonDecode(_updates(server).single.body), {
-      'stud_access_npwd_imgs_visible': 3,
-    });
-    expect(state.access.number('npwd_imgs_visible'), 3);
-    expect((await repo.studentLoginSettings('pablo')).visibleImages, 3);
-    expect(state.confirmation, 'Ajustes guardados');
-    expect(tester.takeException(), isNull);
+    await _tap(tester, find.text('Elegir contraseña'));
+    await _tap(tester, find.byKey(const ValueKey('password-image-0')));
+    await _tap(tester, find.byTooltip('Volver'));
+    expect(find.text('Símbolos disponibles: 7'), findsOneWidget);
+    expect(_updates(server), isEmpty);
     await _close(tester, state);
   });
 
-  for (final status in [403, 422, 500]) {
-    testWidgets('un error $status conserva el borrador sin simular guardado', (
-      tester,
-    ) async {
-      final server = _Api()..updateError = status;
-      final repo = server.client();
-      await repo.login('pablo', '1234', UserRole.student);
-      final state = AppState(repository: repo);
-      await _open(tester, state, AccessSettingsScreen(user: state.user!));
-      await tester.enterText(_countField, '3');
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(tester.widget<TextFormField>(_countField).controller!.text, '3');
-      expect(state.access.number('npwd_imgs_visible'), 7);
-      expect(server.students['pablo']!['stud_access_npwd_imgs_visible'], 7);
-      expect(state.confirmation, isNull);
-      expect(_updates(server), hasLength(1));
-      server.updateError = null;
-      await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      expect(state.access.number('npwd_imgs_visible'), 3);
-      expect(_updates(server), hasLength(2));
-      expect(tester.takeException(), isNull);
-      await _close(tester, state);
-    });
-  }
-
   testWidgets(
-    'el login usa una lectura del servidor e ignora la preferencia local antigua',
+    'activar imágenes exige crear la contraseña con cantidad y la guarda junta',
     (tester) async {
       final server = _Api();
-      final repo = server.client();
-      final state = AppState(repository: repo);
+      server.students['pablo']!['stud_access_img_pwd'] = false;
+      final (state, student) = await _admin(server);
+      await _open(
+        tester,
+        state,
+        AccessSettingsScreen(
+          user: student,
+          section: AccessSettingsSection.actions,
+          permissions: true,
+        ),
+      );
+      await _tap(tester, find.text('Acceso con contraseña de imágenes'));
+      await _tap(tester, find.text('Guardar'));
+      expect(find.text('Actualiza la contraseña'), findsOneWidget);
+      expect(_updates(server), isEmpty);
+      await _tap(tester, find.text('Volver a ajustes'));
+      await _configure(tester, password: '02');
+      await _tap(tester, find.text('Guardar'));
+      expect(jsonDecode(_updates(server).single.body), {
+        'stud_access_img_pwd': true,
+        'stud_access_npwd_imgs_visible': 3,
+        'password': '02',
+      });
+      await _close(tester, state);
+    },
+  );
+
+  for (final imageMode in [true, false]) {
+    testWidgets('login de tres símbolos fijos; imágenes: $imageMode', (
+      tester,
+    ) async {
+      final server = _Api();
+      server.students['pablo']!.addAll({
+        'stud_access_npwd_imgs_visible': 3,
+        'stud_pwd_len': 2,
+        'stud_access_img_pwd': imageMode,
+      });
+      final state = AppState(repository: server.client());
       await _open(
         tester,
         state,
@@ -332,50 +420,186 @@ void main() {
             username: 'pablo',
             fullName: 'Pablo',
             role: UserRole.student,
-            access: AccessSettings({'stud_access_npwd_imgs_visible': 2}),
           ),
         ),
       );
       for (var id = 0; id < 10; id++) {
         expect(
-          find.byKey(ValueKey('password-image-$id')),
-          id < 7 ? findsOneWidget : findsNothing,
+          imageMode
+              ? find.byKey(ValueKey('password-image-$id'))
+              : find.bySemanticsLabel('Dígito $id'),
+          id < 3 ? findsOneWidget : findsNothing,
         );
       }
+      expect(find.byTooltip('Más pictogramas'), findsNothing);
+      for (final digit in [0, 2]) {
+        await _tap(
+          tester,
+          imageMode
+              ? find.byKey(ValueKey('password-image-$digit'))
+              : find.bySemanticsLabel('Dígito $digit'),
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Iniciar sesión'), findsNothing);
+      final login = server.requests.singleWhere(
+        (r) => r.url.path == '/auth/login',
+      );
+      expect((jsonDecode(login.body) as Map)['password'], '02');
+      expect(state.user?.username, 'pablo');
+      expect(tester.takeException(), isNull);
+      await _close(tester, state);
+    });
+  }
+  testWidgets(
+    'cantidades inválidas, confirmación distinta y cambio de cantidad no escriben',
+    (tester) async {
+      final server = _Api();
+      final (state, student) = await _admin(server);
+      await _open(tester, state, AccessSettingsScreen(user: student));
+      await _tap(tester, find.text('Actualizar contraseña'));
+      for (final value in ['', '0', '-1', '11', '3.5']) {
+        await tester.enterText(_countField, value);
+        await _tap(tester, find.text('Elegir contraseña'));
+        expect(_countField, findsOneWidget);
+        expect(find.byKey(const ValueKey('password-image-0')), findsNothing);
+        expect(_updates(server), isEmpty);
+      }
+      await tester.enterText(_countField, '3');
+      await _tap(tester, find.text('Elegir contraseña'));
+      await _tap(tester, find.byKey(const ValueKey('password-image-0')));
+      await _tap(tester, find.text('Continuar'));
+      await _tap(tester, find.byKey(const ValueKey('password-image-2')));
+      await _tap(tester, find.text('Confirmar contraseña'));
+      expect(find.text('Las contraseñas no coinciden'), findsOneWidget);
+      await _tap(tester, find.text('Volver'));
+      await _tap(tester, find.text('Cambiar cantidad'));
+      await tester.enterText(_countField, '1');
+      await _tap(tester, find.text('Elegir contraseña'));
+      expect(find.byKey(const ValueKey('password-image-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('password-image-1')), findsNothing);
       expect(
-        server.requests.where((r) => r.url.path == '/auth/login-mode'),
-        hasLength(1),
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Continuar'),
+            )
+            .onPressed,
+        isNull,
       );
       expect(_updates(server), isEmpty);
+      await _close(tester, state);
+    },
+  );
+
+  testWidgets(
+    'el alta pide cantidad y rechaza una contraseña numérica fuera del conjunto',
+    (tester) async {
+      final server = _Api();
+      final (state, _) = await _admin(server);
+      await _open(tester, state, const UserEditorScreen());
+      Future<void> enter(String label, String value) async {
+        final field = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == label,
+        );
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+      }
+
+      await enter('Nombre de usuario *', 'nuevo');
+      await enter('Nombre *', 'Alumno Nuevo');
+      await tester.enterText(_countField, '3');
+      await enter('Contraseña *', '1234');
+      await enter('Confirmar contraseña', '1234');
+      await _tap(tester, find.text('Guardar usuario'));
+      expect(
+        server.requests.where(
+          (r) => r.method == 'POST' && r.url.path == '/users',
+        ),
+        isEmpty,
+      );
+      expect(
+        find.textContaining('Usa solo los símbolos disponibles'),
+        findsOneWidget,
+      );
+      await enter('Contraseña *', '020');
+      await enter('Confirmar contraseña', '020');
+      await _tap(tester, find.text('Guardar usuario'));
+      final request = server.requests.singleWhere(
+        (r) => r.method == 'POST' && r.url.path == '/users',
+      );
+      final body = jsonDecode(request.body) as Map;
+      expect(body['stud_access_npwd_imgs_visible'], 3);
+      expect(body['password'], '020');
       expect(tester.takeException(), isNull);
       await _close(tester, state);
     },
   );
 
   testWidgets(
-    'la nueva contraseña usa la cantidad del alumno y el borrador actualizado',
+    'editar una cuenta no permite reducir la cantidad sin cambiar su contraseña',
     (tester) async {
       final server = _Api();
-      final repo = server.client();
-      await repo.login('admin', '1234', UserRole.admin);
-      final state = AppState(repository: repo);
-      final student = AppUser.fromJson(server.students['pablo']!);
-      await _open(
-        tester,
-        state,
-        StudentPasswordChangeScreen(
-          student: student,
-          imageMode: true,
-          imagesPerPage: 3,
-        ),
-      );
-      for (var id = 0; id < 10; id++) {
-        expect(
-          find.byKey(ValueKey('password-image-$id')),
-          id < 3 ? findsOneWidget : findsNothing,
-        );
-      }
+      server.students['pablo']!['stud_access_img_pwd'] = false;
+      final (state, student) = await _admin(server);
+      await _open(tester, state, UserEditorScreen(user: student));
+      await tester.enterText(_countField, '3');
+      await _tap(tester, find.text('Guardar usuario'));
       expect(_updates(server), isEmpty);
+      expect(
+        find.textContaining('crea y confirma una contraseña nueva'),
+        findsOneWidget,
+      );
+      await _close(tester, state);
+    },
+  );
+  testWidgets('no sustituye un animal inactivo por otro fuera del conjunto', (
+    tester,
+  ) async {
+    final server = _Api()..inactiveImages.add(1);
+    server.students['pablo']!['stud_access_npwd_imgs_visible'] = 3;
+    final state = AppState(repository: server.client());
+    await _open(
+      tester,
+      state,
+      LoginScreen(
+        student: AppUser(
+          username: 'pablo',
+          fullName: 'Pablo',
+          role: UserRole.student,
+        ),
+      ),
+    );
+    expect(
+      find.textContaining('Faltan pictogramas del conjunto de acceso'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('password-image-3')), findsNothing);
+    expect(find.byKey(const ValueKey('password-image-0')), findsNothing);
+    expect(_updates(server), isEmpty);
+    await _close(tester, state);
+  });
+  testWidgets(
+    'el acceso escrito consulta la longitud y acepta una contraseña de un símbolo',
+    (tester) async {
+      final server = _Api();
+      server.students['pablo']!.addAll({
+        'stud_access_npwd_imgs_visible': 3,
+        'stud_pwd_len': 1,
+        'stud_access_img_pwd': false,
+      });
+      final state = AppState(repository: server.client());
+      await _open(tester, state, const LoginScreen(roles: [UserRole.student]));
+      final username = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == 'Usuario',
+      );
+      await tester.enterText(username, 'pablo');
+      await _tap(tester, find.bySemanticsLabel('Dígito 0'));
+      await _tap(tester, find.text('Iniciar sesión'));
+      final login = server.requests.singleWhere(
+        (r) => r.url.path == '/auth/login',
+      );
+      expect((jsonDecode(login.body) as Map)['password'], '0');
+      expect(state.user?.username, 'pablo');
       expect(tester.takeException(), isNull);
       await _close(tester, state);
     },
