@@ -20,6 +20,8 @@ class StudentImagePasswordPad extends StatefulWidget {
     required this.onSubmit,
     required this.onChange,
     this.imagesPerPage = 0,
+    this.minLength,
+    this.maxLength = maxContrasenaAlumno,
     this.fallo = false,
     this.recuperado = false,
     this.actionLabel = 'Iniciar sesión',
@@ -32,6 +34,8 @@ class StudentImagePasswordPad extends StatefulWidget {
 
   /// Cero muestra todas. La paginación conserva todos los IDs disponibles.
   final int imagesPerPage;
+  final int? minLength;
+  final int maxLength;
   final bool habilitado;
   final bool puedeEnviar;
   final bool enviando;
@@ -60,7 +64,9 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
     }
   }
 
-  bool get _completa => widget.password.text.length >= maxImagenesContrasena;
+  int get _minLength => widget.minLength ?? widget.maxLength;
+
+  bool get _completa => widget.password.text.length >= widget.maxLength;
 
   void _escribir(int id) {
     if (_completa) return;
@@ -126,7 +132,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       final cellWidth = (gridWidth - gap * (columns - 1)) / columns - .01;
       final slotSide = math.min(
         markerHeight,
-        (width - gap * (maxContrasenaAlumno - 1)) / maxContrasenaAlumno,
+        (width - gap * (widget.maxLength - 1)) / widget.maxLength,
       );
       return SizedBox(
         height: height,
@@ -273,12 +279,12 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
     liveRegion: true,
     label: widget.fallo
         ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-        : '${widget.password.text.length} imágenes seleccionadas; máximo $maxImagenesContrasena',
+        : '${widget.password.text.length} imágenes seleccionadas; máximo ${widget.maxLength}',
     excludeSemantics: true,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (var i = 0; i < maxContrasenaAlumno; i++) ...[
+        for (var i = 0; i < widget.maxLength; i++) ...[
           if (i > 0) SizedBox(width: gap),
           _casilla(i, side),
         ],
@@ -326,7 +332,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
               ),
             ),
     );
-    return index >= minContrasenaAlumno && seleccionada == null && !widget.fallo
+    return index >= _minLength && seleccionada == null && !widget.fallo
         ? Opacity(opacity: 0.38, child: casilla)
         : casilla;
   }
@@ -366,6 +372,8 @@ class StudentNumericPasswordPad extends StatelessWidget {
     required this.enviando,
     required this.onSubmit,
     required this.onChange,
+    this.minLength,
+    this.maxLength = maxContrasenaAlumno,
     this.fallo = false,
     this.recuperado = false,
     this.actionLabel = 'Iniciar sesión',
@@ -381,6 +389,8 @@ class StudentNumericPasswordPad extends StatelessWidget {
   final bool recuperado;
   final VoidCallback onSubmit;
   final VoidCallback onChange;
+  final int? minLength;
+  final int maxLength;
   final String actionLabel;
   final String busyLabel;
   final IconData actionIcon;
@@ -388,7 +398,9 @@ class StudentNumericPasswordPad extends StatelessWidget {
   static const _minAnchoTecla = 88.0;
   static const _separacion = 10.0;
 
-  bool get _completa => password.text.length >= maxContrasenaAlumno;
+  int get _minLength => minLength ?? maxLength;
+
+  bool get _completa => password.text.length >= maxLength;
 
   void _escribir(int digito) {
     if (_completa) return;
@@ -419,7 +431,7 @@ class StudentNumericPasswordPad extends StatelessWidget {
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              for (var i = 0; i < maxContrasenaAlumno; i++) _casilla(i, bajo),
+              for (var i = 0; i < maxLength; i++) _casilla(i, bajo),
             ],
           ),
         ),
@@ -551,7 +563,7 @@ class StudentNumericPasswordPad extends StatelessWidget {
             )
           : null,
     );
-    return index >= minContrasenaAlumno && !tieneDigito && !fallo
+    return index >= _minLength && !tieneDigito && !fallo
         ? Opacity(opacity: 0.38, child: casilla)
         : casilla;
   }
