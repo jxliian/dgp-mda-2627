@@ -13,6 +13,8 @@ import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
+import 'student_classes_screen.dart';
+import 'welcome_screen.dart';
 
 /// Icono asociado a cada perfil del centro.
 IconData roleIcon(UserRole role) => switch (role) {
@@ -22,24 +24,16 @@ IconData roleIcon(UserRole role) => switch (role) {
   UserRole.admin => Icons.admin_panel_settings_outlined,
 };
 
-/// Nombre corto, para cuando varios perfiles comparten una fila.
-String roleShortLabel(UserRole role) => switch (role) {
-  UserRole.student => 'Alumno',
-  UserRole.staff => 'Personal',
-  UserRole.parent => 'Familia',
-  UserRole.admin => 'Dirección',
-};
-
 /// Pantalla de credenciales.
 ///
-/// Se llega desde la portada, que ya ha decidido el camino: el personal y las
-/// familias escriben usuario y contraseña, administración entra con su cuenta,
-/// y el alumno llega con su foto ya elegida y solo pone su clave.
+/// Los perfiles del centro comparten usuario y contraseña; el frontend prueba
+/// los roles permitidos por esta ruta, sin pedir que la persona elija uno.
+/// El alumnado llega desde el directorio y solo introduce su contraseña.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.roles = perfilesDelCentro, this.student});
 
-  /// Perfiles que puede elegir quien entra. Con uno solo no se muestra
-  /// selector: la portada ya lo ha decidido.
+  /// Roles permitidos en esta ruta. En acceso al centro se prueban en orden
+  /// hasta autenticar; el formulario no pide elegir uno.
   final List<UserRole> roles;
 
   /// Alumno elegido en el directorio de fotos. Fija perfil y usuario.
@@ -58,7 +52,9 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  static const _anchoFormulario = 560.0;
+  static const _errorInesperadoCentro =
+      'Error inesperado. Comprueba la conexión e inténtalo de nuevo.';
+  static const _anchoFormularioCentro = 760.0;
   static const _anchoConTeclado = 1500.0;
 
   final form = GlobalKey<FormState>();
@@ -69,6 +65,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _falloAccesoAlumno = false;
   bool _botonRecuperado = false;
   Timer? _temporizadorFallo;
+  bool _falloAccesoCentro = false;
+  Timer? _temporizadorFalloCentro;
   bool ocultarContrasena = true;
   String? error;
   bool _modoAlumnoCargado = false;
@@ -90,13 +88,29 @@ class _LoginScreenState extends State<LoginScreen> {
           (_modoAlumnoCargado
               ? password.text.length == _longitudContrasena
               : validStudentPasswordLength(password.text.length)));
-  bool get hayQueElegirPerfil =>
-      widget.student == null && widget.roles.length > 1;
-
   void _cambioContrasena() => setState(() {
     error = null;
     _botonRecuperado = false;
   });
+
+  void _cambioCredencialesCentro() {
+    if (error == null) return;
+    setState(() => error = null);
+  }
+
+  /// Mantiene el formulario de personal bloqueado brevemente tras un fallo.
+  /// El aviso tiene un espacio fijo reservado para no desplazar sus controles.
+  void _bloquearAccesoCentro({String? mensaje}) {
+    _temporizadorFalloCentro?.cancel();
+    setState(() {
+      error = mensaje;
+      entrando = false;
+      _falloAccesoCentro = true;
+    });
+    _temporizadorFalloCentro = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _falloAccesoCentro = false);
+    });
+  }
 
   void _mostrarFalloAcceso() {
     _temporizadorFallo?.cancel();
@@ -149,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final imagenes = usaImagenes
           ? await repositorio.passwordImages()
           : const <PasswordLoginImage>[];
-      if (usaImagenes && imagenes.length < minImagenesContrasena) {
+      if (usaImagenes && imagenes.isEmpty) {
         throw const ApiException(
           'El catálogo de contraseñas no tiene suficientes imágenes activas.',
         );
@@ -175,12 +189,37 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _temporizadorFallo?.cancel();
+    _temporizadorFalloCentro?.cancel();
     username.dispose();
     password.dispose();
     super.dispose();
   }
 
   Future<void> entrar() async {
+    if (!esAlumno) {
+      final validacionUsuario = usernameError(username.text);
+      final validacionContrasena = passwordError(password.text);
+      if (validacionUsuario != null || validacionContrasena != null) {
+        // Se informa en una sola zona reservada para que los errores no creen
+        // mensajes pequeños bajo cada campo ni desplacen el formulario.
+        late final String mensaje;
+        if (validacionUsuario != null && validacionContrasena != null) {
+          if (username.text.trim().isEmpty && password.text.isEmpty) {
+            mensaje = 'Introduce tu usuario y tu contraseña.';
+          } else {
+            mensaje = 'Revisa el usuario y la contraseña.';
+          }
+        } else if (validacionUsuario != null) {
+          mensaje = validacionUsuario;
+        } else {
+          mensaje = validacionContrasena!;
+        }
+        setState(() {
+          error = mensaje;
+        });
+        return;
+      }
+    }
     // Si el alumno escribe su usuario, primero se consulta su modo de acceso.
     if (esAlumno && widget.student == null && !_modoAlumnoCargado) {
       if (!form.currentState!.validate()) return;
@@ -202,9 +241,9 @@ class _LoginScreenState extends State<LoginScreen> {
     if (esAlumno && password.text.length != _longitudContrasena) {
       setState(
         () => error = _alumnoUsaImagenes
-            ? 'La secuencia debe tener $_longitudContrasena '
+            ? 'La secuencia debe tener exactamente $_longitudContrasena '
                   '${_longitudContrasena == 1 ? 'imagen' : 'imágenes'}.'
-            : 'La contraseña debe tener $_longitudContrasena '
+            : 'La contraseña debe tener exactamente $_longitudContrasena '
                   '${_longitudContrasena == 1 ? 'dígito' : 'dígitos'}.',
       );
       return;
@@ -216,9 +255,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _falloAccesoAlumno = false;
     });
     try {
-      await AppScope.of(
-        context,
-      ).login(username.text.trim(), password.text, role);
+      await _iniciarSesionConRoles();
       password.clear();
       if (mounted) goHome(context);
     } on Object catch (e) {
@@ -228,15 +265,14 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
       if (!esAlumno && e is ApiException && e.code == 1001) {
-        setState(() {
-          error = e.message;
-          entrando = false;
-        });
+        _bloquearAccesoCentro(mensaje: 'Usuario o contraseña incorrectos.');
         return;
       }
-      setState(() {
-        entrando = false;
-      });
+      if (!esAlumno) {
+        _bloquearAccesoCentro(mensaje: _errorInesperadoCentro);
+      } else {
+        setState(() => entrando = false);
+      }
       await showAppErrorDialog(
         context,
         title: 'No se pudo iniciar sesión',
@@ -245,6 +281,29 @@ class _LoginScreenState extends State<LoginScreen> {
         onAction: () => goHome(context),
       );
     }
+  }
+
+  /// El endpoint actual requiere un rol. Para no pedirlo a la persona,
+  /// intentamos los roles permitidos por esta ruta y solo avanzamos ante
+  /// credenciales incorrectas; errores de conexión u otros errores se muestran
+  /// inmediatamente.
+  Future<void> _iniciarSesionConRoles() async {
+    final app = AppScope.of(context);
+    final roles = esAlumno
+        ? [role]
+        : widget.roles.where((candidate) => candidate != UserRole.student);
+    ApiException? errorCredenciales;
+    for (final candidate in roles) {
+      try {
+        await app.login(username.text.trim(), password.text, candidate);
+        return;
+      } on ApiException catch (exception) {
+        if (exception.code != 1001) rethrow;
+        errorCredenciales = exception;
+      }
+    }
+    throw errorCredenciales ??
+        const ApiException('Usuario o contraseña incorrectos', code: 1001);
   }
 
   String _mensajeErrorAcceso(Object error) {
@@ -266,7 +325,7 @@ class _LoginScreenState extends State<LoginScreen> {
         : esAlumno
         ? 'Introduce tu contraseña'
         : 'Iniciar sesión',
-    subtitle: esAlumno ? null : _subtitulo,
+    subtitle: null,
     headerAvatar: esAlumno && widget.student != null
         ? UserAvatar(
             user: widget.student!,
@@ -274,8 +333,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 ? 40
                 : 64,
           )
-        : null,
-    centerHeader: esAlumno && widget.student != null,
+        : esAlumno
+        ? null
+        : const BrandLogo(),
+    onHeaderPressed: esAlumno ? null : _volverALaPortada,
+    headerActionLabel: 'Iniciar sesión. Ir a la portada de acceso',
+    centerHeader: !esAlumno || widget.student != null,
+    showBackButton: esAlumno,
+    actions: esAlumno
+        ? const []
+        : [
+            AccessRouteButton(
+              accessibleLabel: 'Volver a la selección de aulas de alumno',
+              concept: 'alumno',
+              icon: Icons.backpack_outlined,
+              onPressed: _irALaSeleccionDeAulas,
+            ),
+          ],
     maxContentWidth: esAlumno ? _anchoConTeclado : Medidas.anchoMaximo,
     fitContentToViewport: _ajustarTeclado,
     backButtonHeight: _ajustarTeclado ? 48 : 76,
@@ -284,14 +358,12 @@ class _LoginScreenState extends State<LoginScreen> {
         : Center(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: esAlumno ? _anchoConTeclado : _anchoFormulario,
+                maxWidth: esAlumno
+                    ? _anchoConTeclado
+                    : _anchoFormularioCentro,
               ),
               child: Column(
                 children: [
-                  if (!esAlumno) ...[
-                    const Brand(large: true),
-                    const SizedBox(height: 24),
-                  ],
                   _formulario(),
                 ],
               ),
@@ -299,38 +371,37 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
   );
 
-  String get _subtitulo => hayQueElegirPerfil
-      ? 'Elige tu tipo de cuenta y escribe tus datos.'
-      : role.label;
+  void _volverALaPortada() =>
+      replaceStackWithPage(context, const WelcomeScreen());
+
+  void _irALaSeleccionDeAulas() => replaceStackWithPage(
+    context,
+    StudentClassesScreen(welcomePageBuilder: (_) => const WelcomeScreen()),
+  );
 
   Widget _formulario({bool ajustar = false}) => Card(
     child: Padding(
       padding: ajustar
           ? EdgeInsets.all(MediaQuery.sizeOf(context).height < 500 ? 4 : 8)
-          : const EdgeInsets.fromLTRB(24, 8, 24, 18),
+          : EdgeInsets.fromLTRB(
+              MediaQuery.sizeOf(context).width < Pantalla.compacta ? 18 : 32,
+              8,
+              MediaQuery.sizeOf(context).width < Pantalla.compacta ? 18 : 32,
+              18,
+            ),
       child: Form(
         key: form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (!esAlumno)
+              const SectionTitle('Bienvenido a AUTOVIDA', centered: true),
             if (widget.student == null) ...[
-              if (hayQueElegirPerfil) ...[
-                const SectionTitle('¿Quién eres?', centered: true),
-                _FilaDePerfiles(
-                  perfiles: widget.roles,
-                  seleccionado: role,
-                  habilitado: !entrando,
-                  onSelect: (elegido) => setState(() {
-                    role = elegido;
-                    error = null;
-                  }),
-                ),
-              ],
-              const SectionTitle('Tus datos', centered: true),
               TextFormField(
                 controller: username,
-                validator: usernameError,
-                enabled: !entrando,
+                validator: esAlumno ? usernameError : null,
+                enabled: !entrando && !_falloAccesoCentro,
+                onChanged: esAlumno ? null : (_) => _cambioCredencialesCentro(),
                 autocorrect: false,
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.username],
@@ -355,15 +426,12 @@ class _LoginScreenState extends State<LoginScreen> {
             else if (esAlumno)
               StudentNumericPasswordPad(
                 password: password,
-                minLength: _modoAlumnoCargado
-                    ? _longitudContrasena
-                    : minContrasenaAlumno,
-                maxLength: _modoAlumnoCargado
-                    ? _longitudContrasena
-                    : maxContrasenaAlumno,
+                minLength: _longitudContrasena,
+                maxLength: _longitudContrasena,
                 habilitado: !entrando,
                 puedeEnviar: _puedeEnviar && !entrando,
                 enviando: entrando,
+                autoSubmitOnComplete: true,
                 fallo: _falloAccesoAlumno,
                 recuperado: _botonRecuperado,
                 onSubmit: entrar,
@@ -371,17 +439,28 @@ class _LoginScreenState extends State<LoginScreen> {
               )
             else
               _campoContrasena(),
-            if (error != null &&
-                (!esAlumno || (_alumnoUsaImagenes && password.text.isEmpty)))
+            if (!esAlumno)
+              _huecoErrorAccesoCentro()
+            else if (error != null &&
+                (_alumnoUsaImagenes && password.text.isEmpty))
               Notice(error!, error: true),
             if (!esAlumno) const SizedBox(height: 14),
             if (!esAlumno)
               FilledButton.icon(
-                onPressed: entrando || !_puedeEnviar ? null : entrar,
+                onPressed: entrando || _falloAccesoCentro || !_puedeEnviar
+                    ? null
+                    : entrar,
+                style: _falloAccesoCentro
+                    ? FilledButton.styleFrom(
+                        backgroundColor: Paleta.alertaTinta,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: Paleta.alertaTinta,
+                        disabledForegroundColor: Colors.white,
+                      )
+                    : null,
                 icon: const Icon(Icons.login),
                 label: Text(entrando ? 'Entrando…' : 'Iniciar sesión'),
               ),
-            if (!esAlumno) _recordatorioDeContrasena(),
             if (AppScope.of(context).demo && !ajustar) Notice(_cuentasDePrueba),
           ],
         ),
@@ -389,15 +468,58 @@ class _LoginScreenState extends State<LoginScreen> {
     ),
   );
 
+  Widget _huecoErrorAccesoCentro() {
+    // Reserva exactamente el espacio que ocuparía el aviso, incluido el
+    // escalado de texto, para que el botón no salte cuando aparezca el error.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Se calcula el espacio para el mensaje más largo que se muestra aquí.
+        // Los avisos de campos vacíos y credenciales incorrectas ocupan menos.
+        const avisoHorizontal =
+            Notice.compactPadding * 2 +
+            Medidas.trazo * 2 +
+            Notice.compactIconSize +
+            Notice.compactIconSpacing;
+        final texto = TextPainter(
+          text: const TextSpan(
+            text: _errorInesperadoCentro,
+            style: TextStyle(
+              fontSize: Notice.compactFontSize,
+              height: Notice.compactLineHeight,
+            ),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(
+          maxWidth: (constraints.maxWidth - avisoHorizontal)
+              .clamp(1.0, double.infinity)
+              .toDouble(),
+        );
+        final altoAviso =
+            Notice.compactVerticalMargin * 2 +
+            Notice.compactPadding * 2 +
+            Medidas.trazo * 2 +
+            texto.height;
+        return SizedBox(
+          height: altoAviso,
+          child: error == null
+              ? null
+              : Notice(error!, error: true, compact: true),
+        );
+      },
+    );
+  }
+
   Widget _tecladoDeImagenes() => StudentImagePasswordPad(
     password: password,
     images: _imagenesContrasena,
     imagesPerPage: _imagenesPorGrupo,
-    minLength: _modoAlumnoCargado ? _longitudContrasena : minContrasenaAlumno,
-    maxLength: _modoAlumnoCargado ? _longitudContrasena : maxContrasenaAlumno,
+    minLength: _longitudContrasena,
+    maxLength: _longitudContrasena,
     habilitado: !entrando,
     puedeEnviar: _puedeEnviar && !entrando,
     enviando: entrando,
+    autoSubmitOnComplete: true,
     fallo: _falloAccesoAlumno,
     recuperado: _botonRecuperado,
     onSubmit: entrar,
@@ -406,10 +528,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _campoContrasena() => TextFormField(
     controller: password,
-    validator: passwordError,
-    enabled: !entrando,
+    validator: esAlumno ? passwordError : null,
+    enabled: !entrando && (esAlumno || !_falloAccesoCentro),
     obscureText: ocultarContrasena,
     autofillHints: const [AutofillHints.password],
+    onChanged: esAlumno ? null : (_) => _cambioCredencialesCentro(),
     onFieldSubmitted: (_) => entrando ? null : entrar(),
     decoration: InputDecoration(
       labelText: 'Contraseña',
@@ -417,7 +540,9 @@ class _LoginScreenState extends State<LoginScreen> {
         tooltip: ocultarContrasena
             ? 'Mostrar contraseña'
             : 'Ocultar contraseña',
-        onPressed: () => setState(() => ocultarContrasena = !ocultarContrasena),
+        onPressed: entrando || _falloAccesoCentro
+            ? null
+            : () => setState(() => ocultarContrasena = !ocultarContrasena),
         icon: Icon(
           ocultarContrasena
               ? Icons.visibility_outlined
@@ -427,100 +552,8 @@ class _LoginScreenState extends State<LoginScreen> {
     ),
   );
 
-  Widget _recordatorioDeContrasena() => TextButton(
-    onPressed: () => setState(() => error = _pedirCambioAlAdministrador),
-    child: const Text('¿Has olvidado tu contraseña?'),
-  );
-
-  String get _cuentasDePrueba => switch (role) {
-    UserRole.admin => 'Cuenta de prueba: admin. Contraseña: 1234.',
-    UserRole.student => 'Cuenta de prueba: el alumnado usa 1234.',
-    _ =>
-      'Cuentas de prueba: lucia (personal) y familia (tutor). '
-          'Contraseña: 1234.',
-  };
-
-  static const _pedirCambioAlAdministrador =
-      'Si has olvidado tu contraseña, pide al administrador del centro que la cambie.';
-}
-
-/// Perfiles disponibles, todos en una fila y del mismo tamaño.
-class _FilaDePerfiles extends StatelessWidget {
-  const _FilaDePerfiles({
-    required this.perfiles,
-    required this.seleccionado,
-    required this.habilitado,
-    required this.onSelect,
-  });
-
-  final List<UserRole> perfiles;
-  final UserRole seleccionado;
-  final bool habilitado;
-  final ValueChanged<UserRole> onSelect;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      for (final perfil in perfiles) ...[
-        if (perfil != perfiles.first) const SizedBox(width: 10),
-        Expanded(
-          child: _BotonDePerfil(
-            role: perfil,
-            seleccionado: seleccionado == perfil,
-            onPressed: habilitado ? () => onSelect(perfil) : null,
-          ),
-        ),
-      ],
-    ],
-  );
-}
-
-class _BotonDePerfil extends StatelessWidget {
-  const _BotonDePerfil({
-    required this.role,
-    required this.seleccionado,
-    required this.onPressed,
-  });
-
-  final UserRole role;
-  final bool seleccionado;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final contenido = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(roleIcon(role), size: 40),
-        const SizedBox(height: 8),
-        Text(
-          role.label,
-          textAlign: TextAlign.center,
-          // Con la letra muy ampliada se recorta en pantalla, pero el nombre
-          // completo del perfil sigue anunciándose al lector.
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-        ),
-      ],
-    );
-    const relleno = EdgeInsets.symmetric(horizontal: 6, vertical: 20);
-    return Semantics(
-      selected: seleccionado,
-      button: true,
-      label: role.label,
-      excludeSemantics: true,
-      child: seleccionado
-          ? FilledButton(
-              onPressed: onPressed,
-              style: FilledButton.styleFrom(padding: relleno),
-              child: contenido,
-            )
-          : OutlinedButton(
-              onPressed: onPressed,
-              style: OutlinedButton.styleFrom(padding: relleno),
-              child: contenido,
-            ),
-    );
-  }
+  String get _cuentasDePrueba => esAlumno
+      ? 'Cuenta de prueba del alumno: contraseña 1234.'
+      : 'Cuentas de prueba: admin (administración), lucia (personal) y '
+            'familia (tutor). Contraseña: 1234.';
 }

@@ -444,12 +444,11 @@ void main() {
       );
       expect(pad.maxLength, 2);
 
-      // Con 2 dígitos erróneos falla; no deja escribir 4 dígitos.
-      await _tapNumericDigits(tester, '1234');
-      expect(pad.password.text, '12');
-      await tester.tap(find.text('Iniciar sesión'));
+      // Al completar los 2 dígitos intenta acceder automáticamente.
+      await _tapNumericDigits(tester, '12');
       await tester.pumpAndSettle();
       expect(loginState.user, isNull);
+      expect(pad.password.text, isEmpty);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
 
@@ -461,7 +460,6 @@ void main() {
 
       // Con la nueva contraseña de 2 dígitos entra.
       await _tapNumericDigits(tester, '42');
-      await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
       expect(loginState.user?.username, 'pablo');
       await _close(tester, loginState);
@@ -482,7 +480,6 @@ void main() {
         4,
       );
       await _tapImages(tester, [1, 2, 3, 4]);
-      await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
       expect(anaLogin.user?.username, 'ana');
       await _close(tester, anaLogin);
@@ -539,7 +536,6 @@ void main() {
         findsOneWidget,
       );
       await _tapImages(tester, [6]);
-      await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
       expect(anaState.user?.username, 'ana');
       await _close(tester, anaState);
@@ -582,7 +578,6 @@ void main() {
         3,
       );
       await _tapImages(tester, [2, 2, 9]);
-      await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
       expect(anaState2.user?.username, 'ana');
       await _close(tester, anaState2);

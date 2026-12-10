@@ -37,12 +37,16 @@ Future<AppState> _abrir(WidgetTester tester, {UserRole? rol}) async {
   addTearDown(tester.view.resetDevicePixelRatio);
   final repositorio = _ServidorBasico();
   if (rol != null) {
-    await repositorio.login(switch (rol) {
-      UserRole.student => 'pablo',
-      UserRole.parent => 'familia',
-      UserRole.staff => 'lucia',
-      UserRole.admin => 'admin',
-    }, '1234', rol);
+    await repositorio.login(
+      switch (rol) {
+        UserRole.student => 'pablo',
+        UserRole.parent => 'familia',
+        UserRole.staff => 'lucia',
+        UserRole.admin => 'admin',
+      },
+      '1234',
+      rol,
+    );
     // De base un alumno no crea tareas; aquí se comprueba el caso de quien
     // sí lo tiene habilitado, que es cuando aparece el botón.
     if (rol == UserRole.student) {
@@ -65,8 +69,7 @@ void main() {
     tester,
   ) async {
     final estado = await _abrir(tester);
-    await tester.tap(find.text('Alumno'));
-    await tester.pumpAndSettle();
+    // La aplicación ya abre en la selección de aula.
     expect(find.textContaining('no muestra las fotos'), findsOneWidget);
     await tester.tap(find.text('Entrar con mi usuario'));
     await tester.pumpAndSettle();
@@ -80,7 +83,10 @@ void main() {
     tester,
   ) async {
     final estado = await _abrir(tester, rol: UserRole.student);
-    expect(find.textContaining('no permite consultar la lista'), findsOneWidget);
+    expect(
+      find.textContaining('no permite consultar la lista'),
+      findsOneWidget,
+    );
     expect(find.text('Preparar la mochila'), findsNothing);
     expect(find.byTooltip('Añadir mi tarea'), findsOneWidget);
     expect(tester.takeException(), isNull);

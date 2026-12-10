@@ -71,7 +71,6 @@ class DemoRepository implements AutovidaRepository {
           : maxContrasenaAlumno,
     );
   }
-
   @override
   Future<List<PasswordLoginImage>> passwordImages() async => const [];
   final Map<String, AppUser> _users = {};

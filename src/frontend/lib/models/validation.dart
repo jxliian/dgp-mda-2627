@@ -24,6 +24,8 @@ String? fullNameError(String? value) {
 /// Reglas del backend para la contraseña del alumno (de 1 a 4 símbolos).
 const minContrasenaAlumno = 1;
 const maxContrasenaAlumno = 4;
+/// Rango admitido por backend para la longitud de una contraseña de alumno.
+const minLongitudContrasenaAlumno = minContrasenaAlumno;
 const minImagenesContrasena = minContrasenaAlumno;
 const maxImagenesContrasena = maxContrasenaAlumno;
 const maxBytesContrasena = 72;

@@ -19,7 +19,7 @@ class StudentLoginSettings {
     final count = json.containsKey('stud_access_npwd_imgs_visible')
         ? json['stud_access_npwd_imgs_visible']
         : maxPictogramasVisiblesContrasena;
-    // Los servidores anteriores usaban siempre cuatro símbolos.
+    // Servidores previos omitían la longitud y usaban cuatro símbolos.
     final length = json.containsKey('stud_pwd_len')
         ? json['stud_pwd_len']
         : maxContrasenaAlumno;

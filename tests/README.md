@@ -10,7 +10,7 @@
    
     
    
-**Última ejecución registrada de la suite de integración:** 30/11/2026 · **392 casos:** 392 correctos y 0 fallos; incluye los 33 casos de pictogramas ARASAAC. El total cuenta cada combinación de las pruebas parametrizadas. La nueva suite `test_student_passwords.py` se añadió después y todavía no está incluida ni ejecutada.
+**Última ejecución registrada de la suite de integración:** 30/11/2026 · **392 casos:** 392 correctos y 0 fallos; incluye los 33 casos de pictogramas ARASAAC. El total cuenta cada combinación de las pruebas parametrizadas. Las suites `test_student_passwords.py` y `test_security.py` se añadieron después y todavía no están incluidas en esa ejecución registrada.
    
     
    
@@ -39,6 +39,7 @@
 | SCRUM-707 a SCRUM-710 |  Gestionar las imágenes para contraseñas gráficas del alumnado |  `test_password_images.py` |
 | Contraseña fija del alumnado | Cuatro dígitos, creación, cambio, login y repetición de IDs gráficos | `test_student_passwords.py` |
 | Pictogramas ARASAAC (33 casos) | Guardar, consultar, modificar, quitar y validar los IDs asociados a tareas y pasos | `test_arasaac_pictograms.py` |
+| Seguridad transversal | Hash y exposición de credenciales, elevación de rol, acceso a perfiles ajenos, permisos de foto y acceso a tareas | `test_security.py` |
   
    
    
@@ -685,6 +686,40 @@ La confirmación previa al borrado es comportamiento de interfaz y no forma part
 | **Error encontrado** |  **Casos que fallaron** |  
 | Referencia incorrecta a los campos de accesibilidad: no se podían crear alumnos ni modificar cuentas |  6 |  
 | Comprobación incorrecta del final del fichero: se rechazaban todas las imágenes PNG |  1 |  
+
+## Pruebas de seguridad (`test_security.py`)
+
+La suite de seguridad complementa las pruebas funcionales con intentos
+deliberados de acceso cruzado y cambios de permisos. Comprueba que:
+
+- Los cuatro roles leen su propia ficha sin recibir el hash de contraseña ni el
+  token de sesión, y que las contraseñas de prueba se almacenan como hashes.
+- Un token que no pertenece a la sesión activa no autentica, y los usuarios no
+  administradores no pueden elevar su rol ni editar perfiles de otras cuentas.
+- Un alumno no puede cambiar los ajustes de otro alumno; un alumno sin permiso
+  de perfil no puede cambiar su foto.
+- Una familia sin vínculo y una petición anónima no pueden borrar una tarea de
+  otro usuario; los datos de la tarea deben permanecer en la base.
+- Un username con sintaxis de inyección SQL no permite consultar cuentas ni
+  alterar su cantidad.
+
+Para ejecutar solo esta suite, desde `src/backend/proyectFastAPI`:
+
+```bash
+uv run --with pytest python -m pytest ../../../tests/integration/test_security.py -v
+```
+
+Las pruebas usan las fixtures de `integration/conftest.py`. Al iniciar, la
+fixture elimina y recrea la base PostgreSQL `autovida_test` y carga datos
+ficticios. Antes de ejecutar la suite de seguridad o la suite completa, verifica
+que las variables de conexión de `.env` apuntan a un PostgreSQL local de pruebas.
+No configures esas variables con una instancia compartida ni de producción: la
+base `autovida_test` sí se borra y vuelve a crear.
+
+Esta suite no comprueba limitación de intentos ni caducidad temporal de sesiones:
+son controles que deben definirse e implementarse antes de añadir pruebas de
+aceptación para esos comportamientos. Tampoco sustituye un pentest ni una
+auditoría de configuración de PostgreSQL o del despliegue.
   
    
    

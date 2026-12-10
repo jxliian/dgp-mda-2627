@@ -17,7 +17,12 @@ void main() {
     final state = AppState(repository: DemoRepository());
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
-    expect(find.text('AUTOVIDA'), findsOneWidget);
+    // La aplicación abre ya en la selección de aula: a la portada se llega
+    // desde la cabecera.
+    await tester.tap(
+      find.bySemanticsLabel('AUTOVIDA. Ir a la portada de acceso'),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Alumno'), findsOneWidget);
     expect(find.text('Personal o Familia'), findsOneWidget);
 
@@ -73,8 +78,6 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final state = AppState(repository: ServidorConDibujos());
       await tester.pumpWidget(AutovidaApp(state: state));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Alumno'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Aula de la autonomía'));
       await tester.pumpAndSettle();

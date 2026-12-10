@@ -21,15 +21,33 @@ void main() {
     const minimoTextoSecundario = 4.5;
 
     test('los textos sobre el fondo superan 7:1', () {
-      expect(_contraste(Paleta.tinta, Paleta.lino), greaterThan(minimoTextoPrincipal));
-      expect(_contraste(Paleta.tintaSuave, Paleta.lino), greaterThan(minimoTextoPrincipal));
-      expect(_contraste(Paleta.bosque, Paleta.lino), greaterThan(minimoTextoPrincipal));
-      expect(_contraste(Paleta.tinta, Paleta.papel), greaterThan(minimoTextoPrincipal));
-      expect(_contraste(Paleta.tintaSuave, Paleta.papel), greaterThan(minimoTextoPrincipal));
+      expect(
+        _contraste(Paleta.tinta, Paleta.lino),
+        greaterThan(minimoTextoPrincipal),
+      );
+      expect(
+        _contraste(Paleta.tintaSuave, Paleta.lino),
+        greaterThan(minimoTextoPrincipal),
+      );
+      expect(
+        _contraste(Paleta.bosque, Paleta.lino),
+        greaterThan(minimoTextoPrincipal),
+      );
+      expect(
+        _contraste(Paleta.tinta, Paleta.papel),
+        greaterThan(minimoTextoPrincipal),
+      );
+      expect(
+        _contraste(Paleta.tintaSuave, Paleta.papel),
+        greaterThan(minimoTextoPrincipal),
+      );
     });
 
     test('el texto sobre los botones principales supera 7:1', () {
-      expect(_contraste(Colors.white, Paleta.bosque), greaterThan(minimoTextoPrincipal));
+      expect(
+        _contraste(Colors.white, Paleta.bosque),
+        greaterThan(minimoTextoPrincipal),
+      );
     });
 
     test('los avisos y las insignias superan 4.5:1', () {
@@ -97,7 +115,11 @@ void main() {
       ) async {
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-        final estado = await _abrir(tester, caso, tamano: const Size(1280, 2400));
+        final estado = await _abrir(
+          tester,
+          caso,
+          tamano: const Size(1280, 2400),
+        );
         expect(tester.takeException(), isNull);
         await _cerrar(tester, estado);
       });
@@ -171,8 +193,11 @@ bool _esPulsable(SemanticsData datos) =>
     !datos.flagsCollection.isTextField &&
     !datos.flagsCollection.isHidden;
 
-String _nombre(SemanticsData datos) =>
-    [datos.label, datos.tooltip, datos.value].where((t) => t.isNotEmpty).join(' ');
+String _nombre(SemanticsData datos) => [
+  datos.label,
+  datos.tooltip,
+  datos.value,
+].where((t) => t.isNotEmpty).join(' ');
 
 /// Relación de contraste según WCAG 2.x.
 double _contraste(Color a, Color b) {

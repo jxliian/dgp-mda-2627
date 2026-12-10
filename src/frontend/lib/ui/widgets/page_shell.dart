@@ -21,6 +21,8 @@ class PageShell extends StatelessWidget {
     required this.child,
     this.subtitle,
     this.headerAvatar,
+    this.onHeaderPressed,
+    this.headerActionLabel = 'Ir a la portada de acceso',
     this.centerHeader = false,
     this.actions = const [],
     this.session = true,
@@ -41,6 +43,10 @@ class PageShell extends StatelessWidget {
   /// otra persona consulta su agenda).
   final Widget? headerAvatar;
 
+  /// Convierte el grupo completo de logo y título en un único objetivo táctil.
+  final VoidCallback? onHeaderPressed;
+  final String headerActionLabel;
+
   /// Centra el avatar y el título en la barra, respetando la acción de volver.
   final bool centerHeader;
 
@@ -54,9 +60,7 @@ class PageShell extends StatelessWidget {
   /// Permite bloquear las acciones de cabecera durante un estado temporal.
   final bool actionsEnabled;
 
-  /// Indica si esta pantalla tiene una pantalla anterior a la que volver.
-  /// Las pantallas raíz deben desactivarlo explícitamente para que la barra no
-  /// conserve una decisión obsoleta al volver de una ruta secundaria.
+  /// Indica si la barra muestra el botón de volver.
   final bool showBackButton;
 
   /// Ancho opcional del contenido; las pantallas habituales conservan el
@@ -88,6 +92,8 @@ class PageShell extends StatelessWidget {
           (encabezadoAlumno
               ? const SessionAvatar(size: Medidas.avatarCabeceraAlumno)
               : null),
+      onHeaderPressed: onHeaderPressed,
+      headerActionLabel: headerActionLabel,
       centerHeader: centerHeader || encabezadoAlumno,
       actions: actions,
       session: session && state.user != null,
@@ -161,6 +167,8 @@ class _Barra extends StatelessWidget {
     required this.session,
     this.subtitle,
     this.headerAvatar,
+    this.onHeaderPressed,
+    this.headerActionLabel = 'Ir a la portada de acceso',
     this.centerHeader = false,
     this.studentHeader = false,
     this.actions = const [],
@@ -175,6 +183,8 @@ class _Barra extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? headerAvatar;
+  final VoidCallback? onHeaderPressed;
+  final String headerActionLabel;
   final bool centerHeader;
   final bool studentHeader;
   final List<Widget> actions;
@@ -380,9 +390,9 @@ class _Barra extends StatelessWidget {
 
   Widget _cabecera(BuildContext context, bool estrecha) {
     final texto = _titulo(context);
-    if (headerAvatar == null) return texto;
+    if (headerAvatar == null) return _hacerCabeceraPulsable(texto);
     if (centerHeader) {
-      return ConstrainedBox(
+      return _hacerCabeceraPulsable(ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -392,22 +402,42 @@ class _Barra extends StatelessWidget {
             Flexible(child: texto),
           ],
         ),
-      );
+      ));
     }
     if (estrecha) {
-      return Column(
+      return _hacerCabeceraPulsable(Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [headerAvatar!, const SizedBox(height: 8), texto],
-      );
+      ));
     }
-    return Row(
+    return _hacerCabeceraPulsable(Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         headerAvatar!,
         const SizedBox(width: 14),
         Expanded(child: texto),
       ],
+    ));
+  }
+
+  Widget _hacerCabeceraPulsable(Widget contenido) {
+    final onPressed = onHeaderPressed;
+    if (onPressed == null) return contenido;
+    return Semantics(
+      button: true,
+      header: true,
+      label: headerActionLabel,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(Medidas.radioControl),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: ExcludeSemantics(child: contenido),
+        ),
+      ),
     );
   }
 

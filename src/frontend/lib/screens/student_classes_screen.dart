@@ -18,18 +18,38 @@ import 'login_screen.dart';
 /// El directorio de aulas es necesario para el acceso visual del alumnado.
 /// Si la carga falla, explica el error en un diálogo y vuelve a la portada.
 class StudentClassesScreen extends StatelessWidget {
-  const StudentClassesScreen({super.key});
+  const StudentClassesScreen({super.key, this.welcomePageBuilder});
+
+  /// La portada se abre desde el logo de la cabecera en todas las instancias.
+  final WidgetBuilder? welcomePageBuilder;
 
   @override
   Widget build(BuildContext context) => PageShell(
     title: 'AUTOVIDA',
     headerAvatar: const BrandLogo(),
+    onHeaderPressed: welcomePageBuilder == null
+        ? null
+        : () => _irALaPortada(context),
+    headerActionLabel: 'AUTOVIDA. Ir a la portada de acceso',
     centerHeader: true,
     session: false,
+    showBackButton: false,
+    actions: [
+      _AccesoPersonalAction(
+        destination: const LoginScreen(
+          roles: LoginScreen.perfilesDelCentro,
+        ),
+      ),
+    ],
     maxContentWidth: 1300,
     child: LoadPanel<List<Classroom>>(
       load: () => _aulas(context),
-      errorBuilder: (context, error) => _ErrorCargaAulas(error: error),
+      errorBuilder: (context, error) => _ErrorCargaAulas(
+        error: error,
+        onReturn: welcomePageBuilder == null
+            ? () => goHome(context)
+            : () => _irALaPortada(context),
+      ),
       builder: (aulas) {
         if (aulas.isEmpty) return const _EntrarConUsuario();
         return LayoutBuilder(
@@ -120,6 +140,48 @@ class StudentClassesScreen extends StatelessWidget {
       return const [];
     }
   }
+
+  void _irALaPortada(BuildContext context) {
+    final builder = welcomePageBuilder;
+    if (builder == null) return;
+    replaceStackWithPage(context, builder(context));
+  }
+}
+
+/// Comprueba la conexión al solicitar el acceso de personal/familia desde la
+/// selección de aulas, antes de pedir credenciales.
+class _AccesoPersonalAction extends StatefulWidget {
+  const _AccesoPersonalAction({required this.destination});
+
+  final Widget destination;
+
+  @override
+  State<_AccesoPersonalAction> createState() => _AccesoPersonalActionState();
+}
+
+class _AccesoPersonalActionState extends State<_AccesoPersonalAction> {
+  bool _comprobando = false;
+
+  Future<void> _abrir() async {
+    if (_comprobando) return;
+    setState(() => _comprobando = true);
+    try {
+      if (!await ensureBackendConnection(context) || !mounted) return;
+      await openPage(context, widget.destination);
+    } finally {
+      if (mounted) setState(() => _comprobando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AccessRouteButton(
+    accessibleLabel: 'Acceso de personal o familia',
+    concept: 'personal_familia',
+    icon: Icons.groups_2_outlined,
+    enabled: !_comprobando,
+    busy: _comprobando,
+    onPressed: _abrir,
+  );
 }
 
 /// Las aulas con número inicial aparecen primero y en orden numérico; el resto
@@ -402,9 +464,10 @@ class StudentSelectionScreen extends StatelessWidget {
 
 /// Presenta los fallos de carga en un diálogo modal accesible.
 class _ErrorCargaAulas extends StatefulWidget {
-  const _ErrorCargaAulas({required this.error});
+  const _ErrorCargaAulas({required this.error, required this.onReturn});
 
   final Object error;
+  final VoidCallback onReturn;
 
   @override
   State<_ErrorCargaAulas> createState() => _ErrorCargaAulasState();
@@ -421,7 +484,7 @@ class _ErrorCargaAulasState extends State<_ErrorCargaAulas> {
         title: 'No se pudieron cargar las aulas',
         message: _mensajeError(widget.error),
         actionLabel: 'Volver al inicio',
-        onAction: () => goHome(context),
+        onAction: widget.onReturn,
       );
     });
   }

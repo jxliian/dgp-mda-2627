@@ -166,6 +166,12 @@ void main() {
       tester,
     ) async {
       final state = await abrirApp(tester);
+      // La aplicación abre ya en la selección de aula: a la portada se llega
+      // desde la cabecera.
+      await tester.tap(
+        find.bySemanticsLabel('AUTOVIDA. Ir a la portada de acceso'),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Alumno'), findsOneWidget);
       expect(find.text('Personal o Familia'), findsOneWidget);
       expect(

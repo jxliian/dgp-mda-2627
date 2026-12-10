@@ -4,13 +4,16 @@ import 'models/domain.dart';
 import 'screens/admin_screen.dart';
 import 'screens/agenda_screen.dart';
 import 'screens/days_screen.dart';
+import 'screens/login_screen.dart';
 import 'screens/staff_classes_screen.dart';
 import 'screens/staff_students_screen.dart';
+import 'screens/student_classes_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'state/app_state.dart';
 import 'ui/ui.dart';
 
-/// Aplicación Autovida. La pantalla de inicio depende de quién haya entrado.
+/// Aplicación AUTOVIDA: la selección de aulas abre primero; desde ella se
+/// conserva el acceso a la portada con las dos opciones de usuario.
 class AutovidaApp extends StatefulWidget {
   const AutovidaApp({super.key, this.state});
 
@@ -69,9 +72,14 @@ class _AutovidaAppState extends State<AutovidaApp> {
   }
 
   Widget get _inicio => switch (state.user?.role) {
-    // La portada pregunta primero qué tipo de usuario entra.
-    null => const WelcomeScreen(),
-    // El alumno entra donde diga su ajuste: a sus tareas de hoy o a elegir
+    // Sin sesión se entra por donde se salió: la selección de aula para el
+    // alumnado y la pantalla de credenciales para el resto.
+    null => state.roleAfterLogout == null
+        ? StudentClassesScreen(
+            welcomePageBuilder: (_) => const WelcomeScreen(),
+          )
+        : const LoginScreen(roles: LoginScreen.perfilesDelCentro),
+    // Y el alumno entra donde diga su ajuste: a sus tareas de hoy o a elegir
     // día. Lo decide el frontend; el servidor solo guarda el booleano.
     UserRole.student => state.access.flag('mainpage_tasks')
         ? AgendaScreen(student: state.user!, isHomeScreen: true)

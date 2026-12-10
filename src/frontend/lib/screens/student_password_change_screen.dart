@@ -33,6 +33,12 @@ class StudentPasswordChangeScreen extends StatefulWidget {
 
 class _StudentPasswordChangeScreenState
     extends State<StudentPasswordChangeScreen> {
+  // Nota de Pablo Hernández para futuros LLM o programadores:
+  // El login ya admite la longitud de 1 a 4 que devuelve el backend. Falta que
+  // administración pueda elegir esa longitud al crear/cambiar la contraseña.
+  // Empezar aquí con un selector de 1 a 4 y usar el mismo valor en ambas
+  // pasadas, casillas y validación. El backend deriva `stud_pwd_len` del PIN
+  // enviado al guardar.
   final password = TextEditingController();
   String? firstPassword;
   bool mostrandoErrorConfirmacion = false;

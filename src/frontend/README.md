@@ -32,7 +32,8 @@ La demostración está separada de los datos reales, muestra un aviso permanente
 | Administrador | `admin` | `1234` |
 | Personal | `lucia` | `1234` |
 | Tutor familiar | `familia` | `1234` |
-| Alumno | `pablo`, `ana`, etc. | `1234` |
+| Alumnado en modo numérico | `pablo`, `mateo`, `leo`, `ines`, `samuel`, `noa` | `1234` |
+| Alumnado en modo imágenes | `ana`, `valeria` | Caballo → conejo → elefante → gato (IDs `1-2-3-4`, equivalente a `1234`) |
 
 ## Backend y migración
 
@@ -54,7 +55,7 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ENABLE_STUDENT_DIRECTORY=true
 ```
 
-El directorio anterior al login muestra aulas, nombres de pila, identificadores de acceso y fotos de alumnos matriculados. No expone tareas, preferencias ni contraseñas. Puede desactivarse con `ENABLE_STUDENT_DIRECTORY=false`; si el directorio no está disponible, el recorrido del alumno muestra un error y vuelve a la portada. El login por usuario se reserva a personal, familias y administración.
+Sin sesión, la aplicación abre primero el selector de aulas. El logo AUTOVIDA lleva a la portada con las opciones «Alumno» y «Personal o Familia»; desde las cabeceras de aulas y login hay accesos directos entre ambas rutas. El directorio muestra aulas, nombres de pila, identificadores de acceso y fotos de alumnos matriculados. No expone tareas, preferencias ni contraseñas. Puede desactivarse con `ENABLE_STUDENT_DIRECTORY=false`; si el directorio no está disponible, se muestra un error accesible y se puede volver a la portada. El login por usuario se reserva a personal, familias y administración.
 
 Para crear una **base separada de datos ficticios**, configura `DB_NAME=autovida_demo` y ejecuta desde `src/backend`:
 
@@ -73,12 +74,12 @@ Se conservan tarjetas grandes, paginación con flechas, fotografía del alumno, 
 | Portadas V1 / V2 | `WelcomeScreen` |
 | Elección de aulas del alumno | `StudentClassesScreen` |
 | Buscarse por foto | `StudentSelectionScreen` |
-| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; entre 1 y 4 selecciones según la longitud de su contraseña y repetición permitida |
+| Login del alumno | `LoginScreen`, teclado numérico o catálogo de imágenes del backend; 1–4 selecciones según la longitud devuelta por el backend, con repetición permitida y envío automático al completar |
 | Selección de días | `DaysScreen` |
 | Pantalla inicial del alumno | `AgendaScreen`, fecha, filtros y paginación |
 | Vista de tarea | `TaskDetailScreen` |
 | Pantalla de paso | `TaskRunScreen`, temporizador, pausa y confirmación |
-| Login personal / tutor | `LoginScreen`, selección de rol |
+| Login personal / tutor / administración | `LoginScreen`, un único campo de usuario y contraseña; el frontend identifica el rol probando los permitidos por esa ruta |
 | Aulas del personal | `StaffClassesScreen` |
 | Alumnos del aula | `ClassStudentsScreen` |
 | Alumnos del tutor | `FamilyStudentsScreen` |
@@ -98,10 +99,12 @@ La contraseña visual utiliza imágenes e identificadores del catálogo propio d
 
 El acceso por imágenes ajusta las filas, columnas y el tamaño de los pictogramas
 al ancho y al alto que quedan tras la cabecera y las zonas seguras del dispositivo.
-Las casillas de la clave, el catálogo correspondiente, **Borrar** e **Iniciar sesión** se
-mantienen visibles sin scroll. Girar el dispositivo o redimensionar la ventana
-conserva la selección. Las pruebas cubren móvil, tablet y escritorio, las dos
-orientaciones y texto ampliado al 200 %.
+Las casillas configuradas (de una a cuatro), el catálogo y **Borrar** se
+mantienen visibles sin scroll en el espacio objetivo de tabletas. El acceso se
+envía al completar la longitud indicada por el backend, sin botón de envío
+separado. Girar el dispositivo o redimensionar la ventana conserva la selección.
+Las pruebas cubren móvil, tableta y escritorio, las dos orientaciones y texto
+ampliado al 200 %.
 
 El teclado visual representa los dígitos `0–9` mediante símbolos estables; envía la contraseña numérica habitual, compatible con bcrypt. Administración debe configurar una contraseña numérica para el alumnado. Las cuentas de personal, familia y administración mantienen el teclado convencional.
 
@@ -230,6 +233,13 @@ recupera la cantidad de ese alumno sin iniciar sesión ni conservar cachés
 locales. Las preferencias anteriores de `SharedPreferences` dejan de utilizarse;
 no se envían automáticamente al servidor ni sustituyen el valor de la BD.
 
+El login consulta `GET /auth/login-mode` y adapta sus casillas y el envío
+automático a `stud_pwd_len` (de 1 a 4 símbolos), tanto para dígitos como para
+imágenes. Si una versión anterior del backend no devuelve la longitud, se
+mantiene el valor actual de cuatro. La creación y el cambio de contraseña
+siguen limitados a cuatro símbolos; véase la nota para futuros cambios en
+`lib/models/validation.dart` y `lib/screens/student_password_change_screen.dart`.
+
 Las flechas grandes a ambos lados permiten recorrer el catálogo completo sin
 perder la secuencia elegida y sin mostrar un contador de grupos. El ajuste
 cambia las imágenes ofrecidas simultáneamente; no cambia las credenciales.
@@ -243,7 +253,10 @@ hasta diez imágenes. Las cantidades presentes con tipo o rango inválido y los
 errores HTTP se muestran como errores de carga. Para guardar la preferencia se
 requiere el backend actualizado y la
 [migración ya aportada por backend](../../docs/diseno_arquitectura/modelado_datos/MigracionPictogramasVisiblesContrasena.sqlscript).
-Esta integración solo modifica frontend; no aplica migraciones ni cambia BD.
+La aplicación cliente no ejecuta la migración ni modifica el esquema. La
+preferencia se guarda en el perfil del alumno; no depende del navegador ni de
+una caché local. La carga de datos de prueba puede establecer valores iniciales
+distintos para cada alumno.
 
 ### Perfiles y fotografías
 
