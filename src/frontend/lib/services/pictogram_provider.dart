@@ -42,6 +42,7 @@ class Pictograms {
     'profile_mod': 2380, // escribir
     'task_mod': 11228, // deberes
     'img_pwd': 8153, // llave
+    'mainpage_tasks': 5898, // agenda
     // Portada: por dónde entra cada cual.
     'alumno': 5900, // alumno
     'personal_familia': 6556, // maestro

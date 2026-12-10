@@ -50,6 +50,9 @@ AJUSTES_DE_ALUMNO = {
     'stud_access_profile_mod': True,
     'stud_access_task_mod': True,
     'stud_access_img_pwd': False,
+    # Pablo y Ana entran directos a sus tareas de hoy. Poniéndolo en False,
+    # su pantalla principal pasa a ser el selector de día de la semana.
+    'stud_access_mainpage_tasks': True,
 }
 
 CUENTAS = [

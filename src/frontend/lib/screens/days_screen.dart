@@ -11,12 +11,29 @@ import '../models/domain.dart';
 import '../state/app_state.dart';
 import '../services/pictogram_provider.dart';
 import '../ui/ui.dart';
+import 'agenda_screen.dart';
 
 /// Selector de día de la semana, con fichas grandes y nombres completos.
+///
+/// Sirve para dos cosas. Abierto desde la agenda es un **selector**: devuelve
+/// el día elegido y se cierra. Como **pantalla principal** del alumno ---lo
+/// decide su ajuste «pantalla principal: tareas»--- no devuelve nada ni tiene
+/// a dónde volver: al elegir un día abre la agenda de ese día.
 class DaysScreen extends StatefulWidget {
-  const DaysScreen({super.key, required this.selected});
+  const DaysScreen({
+    super.key,
+    required this.selected,
+    this.isHomeScreen = false,
+    this.student,
+  });
 
   final DateTime selected;
+
+  /// Es la primera pantalla del alumno: sin botón de volver.
+  final bool isHomeScreen;
+
+  /// Alumno cuya agenda se abre al elegir día. Solo hace falta como portada.
+  final AppUser? student;
 
   @override
   State<DaysScreen> createState() => _DaysScreenState();
@@ -45,8 +62,23 @@ class _DaysScreenState extends State<DaysScreen> {
   static const _separacion = 14.0;
   static const _anchoMinimoFicha = 140.0;
 
+  /// Al elegir un día: como portada se entra en su agenda; como selector se
+  /// devuelve la fecha a quien lo abrió.
+  Future<void> elegir(DateTime dia) async {
+    final alumno = widget.student;
+    if (!widget.isHomeScreen || alumno == null) {
+      Navigator.pop(context, dia);
+      return;
+    }
+    await openPage<bool>(
+      context,
+      AgendaScreen(student: alumno, initialDay: dia),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => PageShell(
+    showBackButton: !widget.isHomeScreen,
     title: 'Elige un día',
     subtitle: 'Semana del ${DateFormat('d MMMM', 'es').format(lunes)}',
     child: Column(
@@ -112,7 +144,7 @@ class _DaysScreenState extends State<DaysScreen> {
       titleOnOneLine: true,
       vertical: true,
       edge: esHoy ? Paleta.ambar : Paleta.bosque,
-      onTap: () => Navigator.pop(context, dia),
+      onTap: () => elegir(dia),
     );
   }
 
@@ -128,7 +160,7 @@ class _DaysScreenState extends State<DaysScreen> {
               iconSize: 32,
             ),
             OutlinedButton(
-              onPressed: () => Navigator.pop(context, DateTime.now()),
+              onPressed: () => elegir(DateTime.now()),
               child: const Text('Hoy'),
             ),
             NavigationArrowButton(
@@ -154,7 +186,7 @@ class _DaysScreenState extends State<DaysScreen> {
               showLabel: true,
             ),
             OutlinedButton(
-              onPressed: () => Navigator.pop(context, DateTime.now()),
+              onPressed: () => elegir(DateTime.now()),
               child: const Text('Hoy'),
             ),
             NavigationArrowButton(

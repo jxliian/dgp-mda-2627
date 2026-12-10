@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'models/domain.dart';
 import 'screens/admin_screen.dart';
 import 'screens/agenda_screen.dart';
+import 'screens/days_screen.dart';
 import 'screens/staff_classes_screen.dart';
 import 'screens/staff_students_screen.dart';
 import 'screens/welcome_screen.dart';
@@ -70,7 +71,15 @@ class _AutovidaAppState extends State<AutovidaApp> {
   Widget get _inicio => switch (state.user?.role) {
     // La portada pregunta primero qué tipo de usuario entra.
     null => const WelcomeScreen(),
-    UserRole.student => AgendaScreen(student: state.user!, isHomeScreen: true),
+    // El alumno entra donde diga su ajuste: a sus tareas de hoy o a elegir
+    // día. Lo decide el frontend; el servidor solo guarda el booleano.
+    UserRole.student => state.access.flag('mainpage_tasks')
+        ? AgendaScreen(student: state.user!, isHomeScreen: true)
+        : DaysScreen(
+            selected: DateTime.now(),
+            isHomeScreen: true,
+            student: state.user!,
+          ),
     UserRole.staff => const StaffClassesScreen(),
     UserRole.parent => const FamilyStudentsScreen(),
     UserRole.admin => const AdminScreen(),

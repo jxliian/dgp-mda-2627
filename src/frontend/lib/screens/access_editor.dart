@@ -66,6 +66,10 @@ class _AccessEditorState extends State<AccessEditor> {
     ),
     'task_mod': ('Puede crear y borrar tareas', Icons.add_task),
     'img_pwd': ('Acceso con contraseña de imágenes', Icons.key_outlined),
+    'mainpage_tasks': (
+      'Pantalla principal: tareas',
+      Icons.checklist_outlined,
+    ),
   };
 
   void _guardar(String clave, Object valor) {

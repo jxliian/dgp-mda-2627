@@ -50,6 +50,9 @@ class AccessSettings {
     'stud_access_profile_mod': false,
     'stud_access_task_mod': false,
     'stud_access_img_pwd': false,
+    // Qué ve el alumno nada más entrar: sus tareas de hoy o el selector de
+    // día. El servidor lo crea en `true`, igual que aquí.
+    'stud_access_mainpage_tasks': true,
     'stud_access_npwd_imgs_visible': 10,
   };
   bool flag(String key) => values['stud_access_$key'] == true;

@@ -25,10 +25,14 @@ class AgendaScreen extends StatefulWidget {
     super.key,
     required this.student,
     this.isHomeScreen = false,
+    this.initialDay,
   });
 
   final AppUser student;
   final bool isHomeScreen;
+
+  /// Día que se abre. Sin indicar nada, hoy.
+  final DateTime? initialDay;
 
   @override
   State<AgendaScreen> createState() => _AgendaScreenState();
@@ -42,7 +46,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
     'Completadas',
   ];
 
-  DateTime dia = DateTime.now();
+  late DateTime dia = widget.initialDay ?? DateTime.now();
   String filtro = _filtros.first;
   String? claseFiltrada;
   UserRole? creadorFiltrado;
