@@ -50,6 +50,7 @@ class AccessSettings {
     'stud_access_profile_mod': false,
     'stud_access_task_mod': false,
     'stud_access_img_pwd': false,
+    'stud_access_npwd_imgs_visible': 10,
   };
   bool flag(String key) => values['stud_access_$key'] == true;
   int number(String key) => (values['stud_access_$key'] as num).toInt();

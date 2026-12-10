@@ -71,58 +71,46 @@ Future<void> _open(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  test('se conserva tras reiniciar, separado por alumno y servidor', () async {
-    final state = await _state();
-    await state.savePasswordImagePageSize('pablo', 4);
-    expect(await state.passwordImagePageSize('ana'), 10);
-    final restarted = await _state();
-    expect(await restarted.passwordImagePageSize('pablo'), 4);
-    restarted.serverUrl = 'https://otro-servidor.example';
-    expect(await restarted.passwordImagePageSize('pablo'), 10);
-    restarted.serverUrl = state.serverUrl;
-    await restarted.savePasswordImagePageSize('pablo', 10);
-    expect(await (await _state()).passwordImagePageSize('pablo'), 10);
+  test('el campo del perfil se conserva al leer, copiar y serializar', () {
+    final user = AppUser.fromJson({
+      'username': 'pablo',
+      'role': 'student',
+      'stud_access_npwd_imgs_visible': 7,
+    });
+    expect(user.access.number('npwd_imgs_visible'), 7);
+    expect(user.access.copy().number('npwd_imgs_visible'), 7);
+    expect(user.toJson()['stud_access_npwd_imgs_visible'], 7);
+    expect(AccessSettings().number('npwd_imgs_visible'), 10);
   });
 
   test(
-    'respeta permisos y no permite cantidades fuera de los límites',
+    'la demostración mantiene la preferencia en el perfil y la reinicia',
     () async {
       final state = await _state();
-      await expectLater(
-        state.savePasswordImagePageSize('ana', 2),
-        throwsA(isA<ApiException>()),
+      await state.repository.saveUser({
+        'stud_access_npwd_imgs_visible': 3,
+      }, previous: state.user);
+      await state.refreshProfile();
+      expect(state.access.number('npwd_imgs_visible'), 3);
+      await state.logout();
+      expect(
+        (await state.repository.studentLoginSettings('pablo')).visibleImages,
+        3,
       );
-      await expectLater(
-        state.savePasswordImagePageSize('pablo', 11),
-        throwsA(isA<ApiException>()),
-      );
-      state.access.values['stud_access_profile_mod'] = false;
-      await expectLater(
-        state.savePasswordImagePageSize('pablo', 2),
-        throwsA(isA<ApiException>()),
-      );
-      await state.login('admin', '1234', UserRole.admin);
-      await state.savePasswordImagePageSize('ana', 6);
-      expect(await state.passwordImagePageSize('ana'), 6);
+      final fresh = await _state();
+      expect(fresh.access.number('npwd_imgs_visible'), 10);
     },
   );
-
-  test('la demostración no lee ni sobrescribe preferencias reales', () async {
-    final real = await _state();
-    await real.savePasswordImagePageSize('pablo', 4);
-    final demo = await _state(demo: true);
-    expect(await demo.passwordImagePageSize('pablo'), 10);
-    await demo.savePasswordImagePageSize('pablo', 2);
-    expect(await demo.passwordImagePageSize('pablo'), 2);
-    expect(await (await _state(demo: true)).passwordImagePageSize('pablo'), 10);
-    expect(await (await _state()).passwordImagePageSize('pablo'), 4);
-  });
 
   test('acepta enteros de 1 a 10 y rechaza entradas fuera de rango', () async {
     final state = await _state();
     for (var count = 1; count <= 10; count++) {
-      await state.savePasswordImagePageSize('pablo', count);
-      expect(await state.passwordImagePageSize('pablo'), count);
+      expect(passwordImageCountError('$count'), isNull);
+      await state.repository.saveUser({
+        'stud_access_npwd_imgs_visible': count,
+      }, previous: state.user);
+      await state.refreshProfile();
+      expect(state.access.number('npwd_imgs_visible'), count);
     }
     for (final input in [
       '',
@@ -135,23 +123,17 @@ void main() {
     ]) {
       expect(passwordImageCountError(input), isNotNull);
     }
-    for (final count in [-1, 0, 11]) {
+    for (final value in [-1, 0, 11, 3.5, '3', true, null]) {
       await expectLater(
-        state.savePasswordImagePageSize('pablo', count),
+        state.repository.saveUser({
+          'stud_access_npwd_imgs_visible': value,
+        }, previous: state.user),
         throwsA(isA<ApiException>()),
       );
     }
   });
 
-  test('recupera la antigua opción Todos como diez pictogramas', () async {
-    final state = await _state();
-    await state.savePasswordImagePageSize('pablo', 4);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(prefs.getKeys().single, 0);
-    expect(await (await _state()).passwordImagePageSize('pablo'), 10);
-  });
-
-  testWidgets('una cantidad inválida no guarda cambios locales ni remotos', (
+  testWidgets('una cantidad inválida no envía cambios al servidor', (
     tester,
   ) async {
     final state = await _state(autoDispose: false);
@@ -163,7 +145,7 @@ void main() {
       await tester.tap(find.text('Guardar'));
       await tester.pump();
       expect(tester.widget<TextFormField>(field).controller!.text, input);
-      expect(await state.passwordImagePageSize('pablo'), 10);
+      expect(state.access.number('npwd_imgs_visible'), 10);
       expect((state.repository as _Server).writes, isEmpty);
       expect(
         find.textContaining(RegExp(r'(entero del 1 al 10|entre 1 y 10)')),
@@ -175,9 +157,7 @@ void main() {
   });
 
   for (final mixed in [false, true]) {
-    testWidgets('guardar accesibilidad; cambios remotos: $mixed', (
-      tester,
-    ) async {
+    testWidgets('guardar cantidad y otros apoyos: $mixed', (tester) async {
       final state = await _state(autoDispose: false);
       await _open(tester, state, AccessSettingsScreen(user: state.user!));
       await tester.enterText(
@@ -187,15 +167,13 @@ void main() {
       if (mixed) await tester.tap(find.text('Alto contraste'));
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
-      expect(await state.passwordImagePageSize('pablo'), 3);
-      expect(
-        (state.repository as _Server).writes,
-        mixed
-            ? [
-                {'stud_access_contrast': true},
-              ]
-            : isEmpty,
-      );
+      expect(state.access.number('npwd_imgs_visible'), 3);
+      expect((state.repository as _Server).writes, [
+        {
+          'stud_access_npwd_imgs_visible': 3,
+          if (mixed) 'stud_access_contrast': true,
+        },
+      ]);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();
@@ -230,7 +208,7 @@ void main() {
     );
     await tester.tap(find.byTooltip('Volver'));
     await tester.pumpAndSettle();
-    expect(await state.passwordImagePageSize('pablo'), 10);
+    expect(state.access.number('npwd_imgs_visible'), 10);
     await _open(
       tester,
       state,
@@ -258,7 +236,10 @@ void main() {
       ) async {
         final state = await _state(autoDispose: false);
         final student = state.user!;
-        await state.savePasswordImagePageSize(student.username, count);
+        await state.repository.saveUser({
+          'stud_access_npwd_imgs_visible': count,
+        }, previous: student);
+        await state.refreshProfile();
         await state.logout();
         await _open(
           tester,
