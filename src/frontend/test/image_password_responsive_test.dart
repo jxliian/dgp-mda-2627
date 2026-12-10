@@ -69,7 +69,8 @@ void _fits(WidgetTester tester, Size viewport) {
     expect(bounds.bottom, lessThanOrEqualTo(viewport.height - 24));
     expect(bounds.size.shortestSide, greaterThanOrEqualTo(48));
   }
-  for (final label in ['Borrar', 'Iniciar sesión']) {
+  expect(find.text('Iniciar sesión'), findsNothing);
+  for (final label in ['Borrar']) {
     final finder = find.text(label);
     expect(finder.hitTestable(), findsOneWidget);
     expect(

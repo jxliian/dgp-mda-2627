@@ -74,20 +74,22 @@ class _AutovidaAppState extends State<AutovidaApp> {
   Widget get _inicio => switch (state.user?.role) {
     // Sin sesión se entra por donde se salió: la selección de aula para el
     // alumnado y la pantalla de credenciales para el resto.
-    null => state.roleAfterLogout == null
-        ? StudentClassesScreen(
-            welcomePageBuilder: (_) => const WelcomeScreen(),
-          )
-        : const LoginScreen(roles: LoginScreen.perfilesDelCentro),
+    null =>
+      state.roleAfterLogout == null
+          ? StudentClassesScreen(
+              welcomePageBuilder: (_) => const WelcomeScreen(),
+            )
+          : const LoginScreen(roles: LoginScreen.perfilesDelCentro),
     // Y el alumno entra donde diga su ajuste: a sus tareas de hoy o a elegir
     // día. Lo decide el frontend; el servidor solo guarda el booleano.
-    UserRole.student => state.access.flag('mainpage_tasks')
-        ? AgendaScreen(student: state.user!, isHomeScreen: true)
-        : DaysScreen(
-            selected: DateTime.now(),
-            isHomeScreen: true,
-            student: state.user!,
-          ),
+    UserRole.student =>
+      state.access.flag('mainpage_tasks')
+          ? AgendaScreen(student: state.user!, isHomeScreen: true)
+          : DaysScreen(
+              selected: DateTime.now(),
+              isHomeScreen: true,
+              student: state.user!,
+            ),
     UserRole.staff => const StaffClassesScreen(),
     UserRole.parent => const FamilyStudentsScreen(),
     UserRole.admin => const AdminScreen(),
@@ -99,8 +101,13 @@ class _AutovidaAppState extends State<AutovidaApp> {
     child: AnimatedBuilder(
       animation: state,
       builder: (context, _) => MaterialApp(
-        // Al cerrar sesión se descarta toda la pila de pantallas anterior.
-        key: ValueKey(state.sessionVersion),
+        // Un acceso público puede haber sustituido la ruta raíz. Al entrar o
+        // salir, la nueva identidad reconstruye la pila con su inicio correcto.
+        key: ValueKey((
+          state.sessionVersion,
+          state.user?.role,
+          state.user?.username,
+        )),
         title: 'Autovida',
         debugShowCheckedModeBanner: false,
         locale: const Locale('es', 'ES'),

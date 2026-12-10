@@ -39,3 +39,13 @@ class StudentLoginSettings {
     );
   }
 }
+
+/// Borrador confirmado: se guarda junto a la cantidad en una sola petición.
+class StudentPasswordDraft {
+  const StudentPasswordDraft({
+    required this.password,
+    required this.symbolCount,
+  });
+  final String password;
+  final int symbolCount;
+}

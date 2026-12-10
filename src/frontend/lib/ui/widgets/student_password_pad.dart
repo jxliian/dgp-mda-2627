@@ -3,13 +3,12 @@ import 'package:flutter/material.dart';
 import '../../models/domain.dart';
 import '../../models/validation.dart';
 import '../theme.dart';
-import 'navigation_arrow.dart';
 
 /// Teclado gráfico: cada selección añade al PIN el ID devuelto por el backend.
 /// Este catálogo es propio del acceso y no es ARASAAC. Mantener sus bytes e
 /// identificadores vinculados al contrato de autenticación; los pictogramas de
 /// contenido/navegación deben resolverse por separado.
-class StudentImagePasswordPad extends StatefulWidget {
+class StudentImagePasswordPad extends StatelessWidget {
   const StudentImagePasswordPad({
     super.key,
     required this.password,
@@ -19,7 +18,7 @@ class StudentImagePasswordPad extends StatefulWidget {
     required this.enviando,
     required this.onSubmit,
     required this.onChange,
-    this.imagesPerPage = 0,
+    this.visibleCount = maxPictogramasVisiblesContrasena,
     this.autoSubmitOnComplete = false,
     this.minLength,
     this.maxLength = maxContrasenaAlumno,
@@ -35,10 +34,8 @@ class StudentImagePasswordPad extends StatefulWidget {
   final TextEditingController password;
   final List<PasswordLoginImage> images;
 
-  /// Cero muestra todas. La paginación conserva todos los IDs disponibles.
-  final int imagesPerPage;
-  /// Login puede enviar al completar el PIN; otros formularios conservan
-  /// el botón explícito para confirmar o pasar al siguiente paso.
+  /// Conjunto fijo de IDs: desde cero hasta visibleCount - 1.
+  final int visibleCount;
   final bool autoSubmitOnComplete;
   final int? minLength;
   final int maxLength;
@@ -53,41 +50,21 @@ class StudentImagePasswordPad extends StatefulWidget {
   final String busyLabel;
   final IconData actionIcon;
 
-  @override
-  State<StudentImagePasswordPad> createState() =>
-      _StudentImagePasswordPadState();
-}
+  int get _minLength => minLength ?? maxLength;
 
-class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
-  int _page = 0;
-
-  @override
-  void didUpdateWidget(StudentImagePasswordPad oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.imagesPerPage != widget.imagesPerPage ||
-        (!oldWidget.fallo && widget.fallo)) {
-      _page = 0;
-    }
-  }
-
-  int get _minLength => widget.minLength ?? widget.maxLength;
-
-  bool get _completa => widget.password.text.length >= widget.maxLength;
+  bool get _completa => password.text.length >= maxLength;
 
   void _escribir(int id) {
     if (_completa) return;
-    widget.password.text += '$id';
-    widget.onChange();
-    if (widget.autoSubmitOnComplete && _completa) widget.onSubmit();
+    password.text += '$id';
+    onChange();
+    if (autoSubmitOnComplete && _completa) onSubmit();
   }
 
   void _borrar() {
-    if (widget.password.text.isNotEmpty) {
-      widget.password.text = widget.password.text.substring(
-        0,
-        widget.password.text.length - 1,
-      );
-      widget.onChange();
+    if (password.text.isNotEmpty) {
+      password.text = password.text.substring(0, password.text.length - 1);
+      onChange();
     }
   }
 
@@ -99,19 +76,14 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       final height = constraints.hasBoundedHeight
           ? constraints.maxHeight
           : math.min(620.0, width * .8 + 160);
-      final pageSize = widget.imagesPerPage > 0
-          ? widget.imagesPerPage
-          : math.max(1, widget.images.length);
-      final pages = math.max(1, (widget.images.length / pageSize).ceil());
-      final currentPage = _page.clamp(0, pages - 1);
-      final offset = currentPage * pageSize;
-      final visibleImages = widget.images.skip(offset).take(pageSize).toList();
-      final paginated = pages > 1;
+      final visibleImages =
+          images
+              .where((image) => image.id >= 0 && image.id < visibleCount)
+              .toList()
+            ..sort((a, b) => a.id.compareTo(b.id));
       final gap = (height * .02).clamp(4.0, 12.0);
       final markerHeight = (height * .16).clamp(28.0, 94.0);
       final actionsHeight = (height * .17).clamp(48.0, 84.0);
-      final arrowSize = (width * .12).clamp(64.0, 104.0);
-      final gridWidth = paginated ? width - 2 * (arrowSize + gap) : width;
       final gridHeight = math.max(
         0.0,
         height - markerHeight - actionsHeight - gap * 2,
@@ -125,7 +97,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       ) {
         final rows = (visibleImages.length / candidate).ceil();
         final available = math.min(
-          (gridWidth - gap * (candidate - 1)) / candidate,
+          (width - gap * (candidate - 1)) / candidate,
           (gridHeight - gap * (rows - 1)) / rows,
         );
         if (available > side) {
@@ -136,10 +108,10 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       side = side.clamp(0.0, 194.0);
       // Deja margen al redondeo de píxeles para no enviar la última tecla
       // de una fila a otra y exceder la altura calculada.
-      final cellWidth = (gridWidth - gap * (columns - 1)) / columns - .01;
+      final cellWidth = (width - gap * (columns - 1)) / columns - .01;
       final slotSide = math.min(
         markerHeight,
-        (width - gap * (widget.maxLength - 1)) / widget.maxLength,
+        (width - gap * (maxLength - 1)) / maxLength,
       );
       return SizedBox(
         height: height,
@@ -148,34 +120,20 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
             SizedBox(height: markerHeight, child: _marcador(slotSide, gap)),
             SizedBox(height: gap),
             Expanded(
-              child: Row(
-                children: [
-                  if (paginated) ...[
-                    _arrow(currentPage, pages, arrowSize, previous: true),
-                    SizedBox(width: gap),
-                  ],
-                  Expanded(
-                    child: Center(
-                      child: Wrap(
-                        spacing: gap,
-                        runSpacing: gap,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          for (var i = 0; i < visibleImages.length; i++)
-                            SizedBox(
-                              width: cellWidth,
-                              height: side,
-                              child: _tecla(visibleImages[i], offset + i),
-                            ),
-                        ],
+              child: Center(
+                child: Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final image in visibleImages)
+                      SizedBox(
+                        width: cellWidth,
+                        height: side,
+                        child: _tecla(image, image.id),
                       ),
-                    ),
-                  ),
-                  if (paginated) ...[
-                    SizedBox(width: gap),
-                    _arrow(currentPage, pages, arrowSize, previous: false),
                   ],
-                ],
+                ),
               ),
             ),
             SizedBox(height: gap),
@@ -185,23 +143,6 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       );
     },
   );
-
-  Widget _arrow(int page, int pages, double size, {required bool previous}) =>
-      SizedBox.square(
-        dimension: size,
-        child: NavigationArrowButton(
-          previous: previous,
-          label: previous ? 'Pictogramas anteriores' : 'Más pictogramas',
-          size: size,
-          iconSize: size * .75,
-          onPressed:
-              widget.habilitado &&
-                  !widget.fallo &&
-                  (previous ? page > 0 : page < pages - 1)
-              ? () => setState(() => _page = page + (previous ? -1 : 1))
-              : null,
-        ),
-      );
 
   Widget _acciones(
     double width,
@@ -213,10 +154,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
       children: [
         Expanded(
           child: OutlinedButton(
-            onPressed:
-                widget.habilitado &&
-                    !widget.fallo &&
-                    widget.password.text.isNotEmpty
+            onPressed: habilitado && !fallo && password.text.isNotEmpty
                 ? _borrar
                 : null,
             style: OutlinedButton.styleFrom(
@@ -227,37 +165,33 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
             child: _rotulo('Borrar', Icons.backspace_outlined, width),
           ),
         ),
-        if (!widget.autoSubmitOnComplete) ...[
+        if (!autoSubmitOnComplete) ...[
           SizedBox(width: gap),
           Expanded(
             child: FilledButton(
-              onPressed: widget.puedeEnviar && !widget.fallo
-                  ? widget.onSubmit
-                  : null,
+              onPressed: puedeEnviar && !fallo ? onSubmit : null,
               style: FilledButton.styleFrom(
                 minimumSize: Size.zero,
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                backgroundColor: widget.fallo
+                backgroundColor: fallo
                     ? Paleta.terracotaTinta
-                    : widget.recuperado
+                    : recuperado
                     ? Paleta.bosque
                     : null,
-                disabledBackgroundColor: widget.fallo
+                disabledBackgroundColor: fallo
                     ? Paleta.terracotaTinta
-                    : widget.recuperado
+                    : recuperado
                     ? Paleta.bosque
                     : null,
-                foregroundColor: widget.fallo || widget.recuperado
-                    ? Colors.white
-                    : null,
-                disabledForegroundColor: widget.fallo || widget.recuperado
+                foregroundColor: fallo || recuperado ? Colors.white : null,
+                disabledForegroundColor: fallo || recuperado
                     ? Colors.white
                     : null,
               ),
               child: _rotulo(
-                widget.enviando ? widget.busyLabel : widget.actionLabel,
-                widget.actionIcon,
+                enviando ? busyLabel : actionLabel,
+                actionIcon,
                 width,
               ),
             ),
@@ -286,14 +220,14 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
 
   Widget _marcador(double side, double gap) => Semantics(
     liveRegion: true,
-    label: widget.fallo
+    label: fallo
         ? 'Contraseña incorrecta. La secuencia se ha borrado.'
-        : '${widget.password.text.length} imágenes seleccionadas; máximo ${widget.maxLength}',
+        : '${password.text.length} imágenes seleccionadas; máximo $maxLength',
     excludeSemantics: true,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (var i = 0; i < widget.maxLength; i++) ...[
+        for (var i = 0; i < maxLength; i++) ...[
           if (i > 0) SizedBox(width: gap),
           _casilla(i, side),
         ],
@@ -302,12 +236,10 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
   );
 
   Widget _casilla(int index, double side) {
-    final id = index < widget.password.text.length
-        ? int.parse(widget.password.text[index])
+    final id = index < password.text.length
+        ? int.parse(password.text[index])
         : null;
-    final seleccionada = widget.images
-        .where((image) => image.id == id)
-        .firstOrNull;
+    final seleccionada = images.where((image) => image.id == id).firstOrNull;
     final casilla = Container(
       width: side,
       height: side,
@@ -321,7 +253,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
           width: Medidas.trazoGrueso,
         ),
       ),
-      child: widget.fallo
+      child: fallo
           ? FittedBox(
               child: const Icon(
                 Icons.close,
@@ -341,7 +273,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
               ),
             ),
     );
-    return index >= _minLength && seleccionada == null && !widget.fallo
+    return index >= _minLength && seleccionada == null && !fallo
         ? Opacity(opacity: 0.38, child: casilla)
         : casilla;
   }
@@ -352,7 +284,7 @@ class _StudentImagePasswordPadState extends State<StudentImagePasswordPad> {
     excludeSemantics: true,
     child: OutlinedButton(
       key: ValueKey('password-image-${image.id}'),
-      onPressed: widget.habilitado && !widget.fallo && !_completa
+      onPressed: habilitado && !fallo && !_completa
           ? () => _escribir(image.id)
           : null,
       style: OutlinedButton.styleFrom(
@@ -381,6 +313,7 @@ class StudentNumericPasswordPad extends StatelessWidget {
     required this.enviando,
     required this.onSubmit,
     required this.onChange,
+    this.visibleCount = maxPictogramasVisiblesContrasena,
     this.autoSubmitOnComplete = false,
     this.minLength,
     this.maxLength = maxContrasenaAlumno,
@@ -397,7 +330,9 @@ class StudentNumericPasswordPad extends StatelessWidget {
   final bool habilitado;
   final bool puedeEnviar;
   final bool enviando;
+
   /// Actívalo solo en el login; los formularios de cambio siguen confirmando.
+  final int visibleCount;
   final bool autoSubmitOnComplete;
   final bool fallo;
   final bool recuperado;
@@ -465,7 +400,7 @@ class StudentNumericPasswordPad extends StatelessWidget {
               runSpacing: _separacion,
               alignment: WrapAlignment.center,
               children: [
-                for (var digit = 0; digit <= 9; digit++)
+                for (var digit = 0; digit < visibleCount; digit++)
                   SizedBox(
                     width: ancho,
                     child: Semantics(
@@ -538,7 +473,9 @@ class StudentNumericPasswordPad extends StatelessWidget {
   }
 
   Widget _botonBorrar(bool bajo) => OutlinedButton.icon(
-    onPressed: habilitado && !fallo && password.text.isNotEmpty ? _borrar : null,
+    onPressed: habilitado && !fallo && password.text.isNotEmpty
+        ? _borrar
+        : null,
     style: OutlinedButton.styleFrom(
       minimumSize: Size(0, bajo ? 84 : 104),
       textStyle: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600),

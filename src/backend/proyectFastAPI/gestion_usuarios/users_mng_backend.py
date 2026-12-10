@@ -9,8 +9,11 @@ from ..DB.database import get_db
 from ..auth.auth_backend import get_current_user, get_optional_current_user, require_admin
 from ..errors import ErrorCode, raise_api_error
 from .users_mng_db import (
+    DEFAULT_STUDENT_NOTICE_MINUTES,
     DEFAULT_STUDENT_PWD_IMGS_VISIBLE,
+    MAX_STUDENT_NOTICE_MINUTES,
     MAX_STUDENT_PWD_IMGS_VISIBLE,
+    MIN_STUDENT_NOTICE_MINUTES,
     MIN_STUDENT_PWD_IMGS_VISIBLE,
     STUDENT_ACCESS_FIELDS,
     users_mng_db,
@@ -133,6 +136,12 @@ class CreateStudentRequest(CreateUserBase):
         ge=MIN_STUDENT_PWD_IMGS_VISIBLE,
         le=MAX_STUDENT_PWD_IMGS_VISIBLE,
     )
+    stud_access_notifications: StrictBool = True
+    stud_access_notice_minutes: StrictInt = Field(
+        default=DEFAULT_STUDENT_NOTICE_MINUTES,
+        ge=MIN_STUDENT_NOTICE_MINUTES,
+        le=MAX_STUDENT_NOTICE_MINUTES,
+    )
 
 
 class CreateNonStudentUserRequest(CreateUserBase):
@@ -174,6 +183,8 @@ class UpdateUserRequest(BaseModel):
                     "stud_access_img_pwd": False,
                     "stud_access_mainpage_tasks": True,
                     "stud_access_npwd_imgs_visible": 10,
+                    "stud_access_notifications": True,
+                    "stud_access_notice_minutes": 5,
                 }
             ]
         },
@@ -202,6 +213,12 @@ class UpdateUserRequest(BaseModel):
         default=None,
         ge=MIN_STUDENT_PWD_IMGS_VISIBLE,
         le=MAX_STUDENT_PWD_IMGS_VISIBLE,
+    )
+    stud_access_notifications: StrictBool | None = None
+    stud_access_notice_minutes: StrictInt | None = Field(
+        default=None,
+        ge=MIN_STUDENT_NOTICE_MINUTES,
+        le=MAX_STUDENT_NOTICE_MINUTES,
     )
 
     @field_validator("username")

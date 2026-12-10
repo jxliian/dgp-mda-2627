@@ -19,25 +19,31 @@ void main() {
     await tester.pumpAndSettle();
     // La aplicación abre ya en la selección de aula: a la portada se llega
     // desde la cabecera.
+    expect(find.text('¿A qué aula perteneces?'), findsOneWidget);
     await tester.tap(
       find.bySemanticsLabel('AUTOVIDA. Ir a la portada de acceso'),
     );
     await tester.pumpAndSettle();
+    expect(find.text('AUTOVIDA'), findsOneWidget);
     expect(find.text('Alumno'), findsOneWidget);
     expect(find.text('Personal o Familia'), findsOneWidget);
 
     // Personal, familias y dirección comparten pantalla de credenciales.
     await tester.tap(find.text('Personal o Familia'));
     await tester.pumpAndSettle();
-    expect(find.text(UserRole.staff.label), findsOneWidget);
-    expect(find.text(UserRole.parent.label), findsOneWidget);
-    expect(find.text(UserRole.admin.label), findsOneWidget);
+    expect(find.text(UserRole.staff.label), findsNothing);
+    expect(find.text(UserRole.parent.label), findsNothing);
+    expect(find.text(UserRole.admin.label), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'lucia');
     await tester.enterText(find.byType(TextField).at(1), '1234');
     await tester.ensureVisible(find.text('Iniciar sesión').last);
     await tester.tap(find.text('Iniciar sesión').last);
     await tester.pumpAndSettle();
     expect(find.text('Mis aulas'), findsOneWidget);
+    await state.logout();
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.text('¿A qué aula perteneces?'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
@@ -53,11 +59,14 @@ void main() {
     final state = AppState(repository: DemoRepository());
     await tester.pumpWidget(AutovidaApp(state: state));
     await tester.pumpAndSettle();
+    await tester.tap(
+      find.bySemanticsLabel('AUTOVIDA. Ir a la portada de acceso'),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Personal o Familia'));
     await tester.pumpAndSettle();
     // Un único acceso: dirección es un perfil más de la misma pantalla.
-    await tester.tap(find.text(UserRole.admin.label));
-    await tester.pumpAndSettle();
+    expect(find.text(UserRole.admin.label), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'admin');
     await tester.enterText(find.byType(TextField).at(1), '1234');
     await tester.ensureVisible(find.text('Iniciar sesión').last);
@@ -88,11 +97,9 @@ void main() {
       // Ambas acciones se adaptan al espacio y mantienen un objetivo táctil
       // de al menos 48 px, sin desplazar el teclado fuera de la pantalla.
       final erase = find.widgetWithText(OutlinedButton, 'Borrar');
-      final entrar = find.widgetWithText(FilledButton, 'Iniciar sesión');
+      expect(find.widgetWithText(FilledButton, 'Iniciar sesión'), findsNothing);
       expect(tester.getSize(erase).height, greaterThanOrEqualTo(48));
-      expect(tester.getSize(erase).height, tester.getSize(entrar).height);
       expect(tester.getSize(erase).width, greaterThan(300));
-      expect(tester.getSize(erase).width, tester.getSize(entrar).width);
       await tester.tap(find.bySemanticsLabel('Seleccionar imagen 1'));
       await tester.pump();
       await tester.ensureVisible(erase);
@@ -107,11 +114,12 @@ void main() {
         await tester.tap(tecla);
         await tester.pump();
       }
-      await tester.ensureVisible(find.text('Iniciar sesión'));
-      await tester.tap(find.text('Iniciar sesión'));
       await tester.pumpAndSettle();
       expect(find.text('Mis tareas'), findsOneWidget);
       expect(find.text('Preparar la mochila'), findsOneWidget);
+      await state.logout();
+      await tester.pumpAndSettle();
+      expect(find.text('¿A qué aula perteneces?'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();
