@@ -36,6 +36,8 @@ STUDENT_ACCESS_FIELDS = (
     "stud_access_img_pwd",
     "stud_access_mainpage_tasks",
     "stud_access_npwd_imgs_visible",
+    "stud_access_notifications",
+    "stud_access_notice_minutes",
 )
 STUDENT_ACCESS_PERMISSION_FIELDS = frozenset(
     {
@@ -44,6 +46,9 @@ STUDENT_ACCESS_PERMISSION_FIELDS = frozenset(
         "stud_access_task_mod",
         "stud_access_img_pwd",
         "stud_access_mainpage_tasks",
+        # El aviso «tu tarea empieza pronto» (SCRUM-740) lo decide un adulto, no el alumno.
+        "stud_access_notifications",
+        "stud_access_notice_minutes",
     }
 )
 DEFAULT_AVATAR = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Foto de perfil predeterminada">
@@ -58,6 +63,9 @@ DEFAULT_STUDENT_PASSWORD_LENGTH = 4
 MIN_STUDENT_PWD_IMGS_VISIBLE = 1
 MAX_STUDENT_PWD_IMGS_VISIBLE = 10
 DEFAULT_STUDENT_PWD_IMGS_VISIBLE = 10
+MIN_STUDENT_NOTICE_MINUTES = 1
+MAX_STUDENT_NOTICE_MINUTES = 30
+DEFAULT_STUDENT_NOTICE_MINUTES = 5
 
 
 class ImagePasswordError(ValueError):

@@ -51,6 +51,9 @@ CREATE TABLE Student (
     stud_access_mainpage_tasks BOOLEAN NOT NULL DEFAULT TRUE,
     stud_access_npwd_imgs_visible SMALLINT NOT NULL DEFAULT 10
         CONSTRAINT ck_student_npwd_imgs_visible CHECK (stud_access_npwd_imgs_visible BETWEEN 1 AND 10),
+    stud_access_notifications BOOLEAN NOT NULL DEFAULT TRUE,
+    stud_access_notice_minutes SMALLINT NOT NULL DEFAULT 5
+        CONSTRAINT ck_student_notice_minutes CHECK (stud_access_notice_minutes BETWEEN 1 AND 30),
     stud_pwd_len SMALLINT NOT NULL DEFAULT 4
         CONSTRAINT ck_student_pwd_len CHECK (stud_pwd_len BETWEEN 1 AND 4),
     CONSTRAINT fk_student_user FOREIGN KEY (stud_usr) REFERENCES users(username) ON UPDATE CASCADE ON DELETE CASCADE

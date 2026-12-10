@@ -53,6 +53,8 @@ erDiagram
         boolean stud_access_img_pwd
         boolean stud_access_mainpage_tasks
         smallint stud_access_npwd_imgs_visible
+        boolean stud_access_notifications
+        smallint stud_access_notice_minutes
         int stud_pwd_len
     }
     Parents {
@@ -77,6 +79,8 @@ erDiagram
 `users.avatar_id_fk` es obligatorio y referencia `Avatar.avatar_id`. En cada alta se crea una silueta predeterminada. Al cambiar la foto se actualiza la referencia común y se retira la imagen anterior cuando ninguna cuenta la usa. Cada cuenta pertenece a una especialización de rol; solo `Student` añade los campos de accesibilidad.
 
 `Student.stud_access_mainpage_tasks` determina qué vista inicial presenta el frontend tras iniciar sesión: `TRUE` indica la agenda de tareas del día actual; `FALSE`, la selección de día de la semana. En la base de datos no admite `NULL` y usa `TRUE` por defecto. La API también acepta altas de alumnos de clientes anteriores que omitan el campo y guarda `TRUE`, conservando la portada actual. El backend devuelve el campo en la respuesta de login y en el perfil; no selecciona ni sirve páginas.
+
+`Student.stud_access_notifications` activa o desactiva el aviso «tu tarea empieza pronto» (por defecto `TRUE`) y `Student.stud_access_notice_minutes` guarda con cuántos minutos de antelación se muestra (entre 1 y 30; por defecto `5`). Solo los cambia el administrador, mediante la edición de usuario. El aviso no se guarda en la base de datos: la app lo calcula con la hora de inicio de cada tarea de la agenda y estos dos ajustes, que recibe en el perfil del alumno.
 
 `passwords` es un catálogo independiente de imágenes para el inicio gráfico del alumnado; no guarda contraseñas ni una relación por usuario. `pwd_id` es un dígito entre 0 y 9 que identifica la imagen enviada en la secuencia de acceso. El catálogo admite diez imágenes en total y no reutiliza los IDs desactivados. Por eso, una secuencia como los IDs 1, 2, 3 y 4 se representa como `1234`. La secuencia se hashea y se almacena en `users.password`, igual que las credenciales de texto. `Student.stud_access_img_pwd` activa este modo solo para la cuenta del alumno. `Student.stud_access_npwd_imgs_visible` guarda cuántos pictogramas del catálogo se muestran simultáneamente en el teclado gráfico (entero entre 1 y 10; valor por defecto `10`), y se expone tanto en el perfil como en `GET /auth/login-mode` para poder leerlo antes de iniciar sesión. `Student.stud_pwd_len` guarda cuántos símbolos tiene su contraseña, entre 1 y 4, porque el hash no permite saberlo; se actualiza cada vez que cambia la contraseña. `pwd_active` permite retirar una imagen de nuevas selecciones sin eliminar IDs que ya forman parte de contraseñas existentes. El `alt_text` acompaña a cada imagen del catálogo y se devuelve en las respuestas de la API.
 
