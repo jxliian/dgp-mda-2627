@@ -374,6 +374,52 @@ def delete_class_task_step(
     )
 
 
+@router.put("/{class_name}/tasks/{task_id}/image")
+async def update_class_task_image(
+    class_name: ClassNamePath,
+    task_id: Annotated[int, Path(gt=0)],
+    file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255),
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Sube o reemplaza la imagen de una tarea de clase."""
+    if user["role"] != "staff":
+        raise_api_error(ErrorCode.CLASS_ACCESS_DENIED)
+    image, media_type = await tasks_backend.read_step_image(file)
+    result = _run_db_operation(
+        tasks_db.set_task_image,
+        db,
+        "staff",
+        user["username"],
+        task_id,
+        image,
+        alt_text,
+        class_name,
+    )
+    return {**result, "media_type": media_type}
+
+
+@router.delete("/{class_name}/tasks/{task_id}/image")
+def delete_class_task_image(
+    class_name: ClassNamePath,
+    task_id: Annotated[int, Path(gt=0)],
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Retira la imagen de una tarea de clase sin eliminar la tarea."""
+    if user["role"] != "staff":
+        raise_api_error(ErrorCode.CLASS_ACCESS_DENIED)
+    return _run_db_operation(
+        tasks_db.delete_task_image,
+        db,
+        "staff",
+        user["username"],
+        task_id,
+        class_name,
+    )
+
+
 @router.put("/{class_name}/tasks/{task_id}/steps/{step_id}/image")
 async def update_class_task_step_image(
     class_name: ClassNamePath,

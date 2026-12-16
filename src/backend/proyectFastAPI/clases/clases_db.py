@@ -353,7 +353,9 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
     _ensure_staff_class(db, class_name, staff_username)
     rows = db.execute(
         text(
-            "SELECT task.task_id, task.task_title, task.task_pictogram_id, task.task_pictogram_alt_text, task.task_start_hour, task.task_duration, "
+            "SELECT task.task_id, task.task_title, task.task_pictogram_id, task.task_pictogram_alt_text, "
+            "(task.task_image IS NOT NULL) AS has_image, task.task_image_alt_text, "
+            "task.task_start_hour, task.task_duration, "
             "task.task_creator, "
             "COALESCE(("
             "SELECT bool_and(per_student.done) FROM ("
@@ -378,7 +380,12 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
         ),
         {"class_name": class_name},
     ).mappings().all()
-    tasks = [dict(row) for row in rows]
+    tasks = []
+    for row in rows:
+        item = dict(row)
+        has_image = bool(item.pop("has_image", False))
+        item["image_url"] = f"/student-tasks/{item['task_id']}/image" if has_image else None
+        tasks.append(item)
     task_ids = [task["task_id"] for task in tasks]
     if task_ids:
         step_rows = db.execute(
@@ -497,8 +504,9 @@ def update_class_task(
                 "task_duration = :task_duration, alt_task_id_fk = :alt_task_id_fk, "
                 "task_pictogram_id = :task_pictogram_id, "
                 "task_pictogram_alt_text = :task_pictogram_alt_text "
-                "WHERE task_id = :task_id RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, "
-                "task_duration, task_creator, alt_task_id_fk"
+                "WHERE task_id = :task_id RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, "
+                "(task_image IS NOT NULL) AS has_image, task_image_alt_text, "
+                "task_start_hour, task_duration, task_creator, alt_task_id_fk"
             ),
             {
                 "task_id": task_id,
@@ -545,8 +553,11 @@ def update_class_task(
             )
             task_indexes[username] = index
         db.commit()
+        task_data = dict(task)
+        has_image = bool(task_data.pop("has_image", False))
+        task_data["image_url"] = f"/student-tasks/{task_data['task_id']}/image" if has_image else None
         return success_response(
-            **dict(task),
+            **task_data,
             task_finished=bool(students) and all(
                 bool(state_before.get(username, {}).get("task_finished", False))
                 for username in students
@@ -658,7 +669,9 @@ def assign_task(
                 "INSERT INTO Tasks "
                 "(task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, alt_task_id_fk) "
                 "VALUES (:title, :pictogram_id, :pictogram_alt_text, :start_hour, :duration, :creator, :alt_task_id) "
-                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, "
+                "(task_image IS NOT NULL) AS has_image, task_image_alt_text, "
+                "task_start_hour, task_duration, task_creator, "
                 "FALSE AS task_finished, alt_task_id_fk"
             ),
             {
@@ -697,8 +710,11 @@ def assign_task(
             ],
         )
         db.commit()
+        task_data = dict(task)
+        has_image = bool(task_data.pop("has_image", False))
+        task_data["image_url"] = f"/student-tasks/{task_data['task_id']}/image" if has_image else None
         return success_response(
-            **dict(task),
+            **task_data,
             class_name=class_name,
             students=students,
             task_indexes=task_indexes,

@@ -40,6 +40,19 @@ def _today() -> date:
     return date.today()
 
 
+def _task_image_url(task_id: int, has_image: bool) -> str | None:
+    """Construye la ruta de descarga cuando la tarea tiene una imagen guardada."""
+    return f"/student-tasks/{task_id}/image" if has_image else None
+
+
+def _attach_task_image_fields(task: dict) -> dict:
+    """Reemplaza la bandera interna has_image por image_url manteniendo task_image_alt_text."""
+    has_image = bool(task.pop("has_image", False))
+    task["image_url"] = _task_image_url(task["task_id"], has_image)
+    task.setdefault("task_image_alt_text", None)
+    return task
+
+
 def _step_image_url(task_id: int, step_id: int, has_image: bool) -> str | None:
     """Construye la ruta de descarga cuando el paso tiene una imagen guardada."""
     return f"/student-tasks/{task_id}/steps/{step_id}/image" if has_image else None
@@ -241,6 +254,7 @@ def list_student_tasks(
             "SELECT * FROM ("
             "SELECT task.task_id, task.task_title, "
             "task.task_pictogram_id, task.task_pictogram_alt_text, "
+            "(task.task_image IS NOT NULL) AS has_image, task.task_image_alt_text, "
             "COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS task_start_hour, "
             "task.task_duration, task.task_creator, assigned.task_finished, "
             f"{EFFECTIVE_TASK_STATUS_SQL} AS task_status, "
@@ -260,7 +274,7 @@ def list_student_tasks(
         ),
         parameters,
     ).mappings().all()
-    tasks = [dict(row) for row in rows]
+    tasks = [_attach_task_image_fields(dict(row)) for row in rows]
     task_ids = [task["task_id"] for task in tasks]
     steps_by_task = _load_steps_for_student(db, student_username, task_date, task_ids)
     for task in tasks:
@@ -315,6 +329,7 @@ def update_student_task_progress(
         existing = db.execute(
             text(
                 "SELECT task.task_id, task.task_title, task.task_pictogram_id, task.task_pictogram_alt_text, "
+                "(task.task_image IS NOT NULL) AS has_image, task.task_image_alt_text, "
                 "COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS task_start_hour, "
                 "task.task_start_hour AS base_start_hour, "
                 "task.task_duration, task.task_creator, task.alt_task_id_fk, "
@@ -527,6 +542,8 @@ def update_student_task_progress(
             "task_title": existing["task_title"],
             "task_pictogram_id": existing["task_pictogram_id"],
             "task_pictogram_alt_text": existing["task_pictogram_alt_text"],
+            "image_url": _task_image_url(existing["task_id"], bool(existing["has_image"])),
+            "task_image_alt_text": existing["task_image_alt_text"],
             "task_start_hour": existing["task_start_hour"],
             "task_duration": existing["task_duration"],
             "task_creator": existing["task_creator"],
@@ -623,7 +640,9 @@ def create_task(
                 "INSERT INTO Tasks "
                 "(task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, alt_task_id_fk) "
                 "VALUES (:task_title, :task_pictogram_id, :task_pictogram_alt_text, :task_start_hour, :task_duration, :creator_username, :alt_task_id_fk) "
-                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, "
+                "(task_image IS NOT NULL) AS has_image, task_image_alt_text, "
+                "task_start_hour, task_duration, task_creator, "
                 "FALSE AS task_finished, alt_task_id_fk"
             ),
             {
@@ -654,7 +673,7 @@ def create_task(
         )
         db.commit()
         return success_response(
-            **dict(task),
+            **_attach_task_image_fields(dict(task)),
             stud_usr_fk=student_username,
             task_index=task_index,
             task_date=task_date,
@@ -721,7 +740,9 @@ def set_alternative_task(
             text(
                 "UPDATE Tasks SET alt_task_id_fk = :alt_task_id_fk "
                 "WHERE task_id = :task_id AND task_creator = :creator_username "
-                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, task_creator, "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, "
+                "(task_image IS NOT NULL) AS has_image, task_image_alt_text, "
+                "task_start_hour, task_duration, task_creator, "
                 f"{TASK_FINISHED_SQL} AS task_finished, alt_task_id_fk"
             ),
             {
@@ -731,7 +752,7 @@ def set_alternative_task(
             },
         ).mappings().one()
         db.commit()
-        return success_response(**dict(result))
+        return success_response(**_attach_task_image_fields(dict(result)))
     except IntegrityError as exc:
         db.rollback()
         constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", "") or ""
@@ -1286,14 +1307,13 @@ def delete_task_step_image(
         raise
 
 
-def get_task_step_image(
+def _ensure_can_view_task_media(
     db: Session,
     viewer_role: str,
     viewer_username: str,
     task_id: int,
-    step_id: int,
-) -> dict:
-    """Devuelve el binario y texto alternativo de la imagen de un paso si el usuario puede verlo."""
+) -> None:
+    """Comprueba que la tarea exista y que el usuario tenga relación vigente para ver sus medios."""
     if viewer_role not in {"student", "parent", "staff"}:
         raise CatalogError(ErrorCode.TASK_CREATOR_REQUIRED)
 
@@ -1340,6 +1360,136 @@ def get_task_step_image(
 
     if allowed is None:
         raise CatalogError(ErrorCode.ASSOCIATION_ACCESS_DENIED)
+
+
+def set_task_image(
+    db: Session,
+    creator_role: str,
+    creator_username: str,
+    task_id: int,
+    image_bytes: bytes,
+    alt_text: str | None = None,
+    class_name: str | None = None,
+) -> dict:
+    """Asocia o reemplaza la imagen de apoyo visual de una tarea autorizada."""
+    try:
+        task = _lock_task_for_step_operation(
+            db, creator_role, creator_username, task_id, class_name
+        )
+        if creator_role == "staff" and task["task_creator"] != creator_username:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+        _validate_step_schedule(task, creator_role)
+
+        title = db.execute(
+            text("SELECT task_title FROM Tasks WHERE task_id = :task_id"),
+            {"task_id": task_id},
+        ).scalar_one_or_none()
+        cleaned_alt = alt_text.strip() if alt_text else ""
+        if not cleaned_alt:
+            clean_title = (title or "").strip()
+            cleaned_alt = f"Imagen de la tarea: {clean_title[:200]}" if clean_title else "Imagen de la tarea"
+
+        updated_task = db.execute(
+            text(
+                "UPDATE Tasks SET task_image = :task_image, "
+                "task_image_alt_text = :task_image_alt_text "
+                "WHERE task_id = :task_id "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, "
+                "(task_image IS NOT NULL) AS has_image, task_image_alt_text, "
+                "task_start_hour, task_duration, task_creator, alt_task_id_fk"
+            ),
+            {
+                "task_image": image_bytes,
+                "task_image_alt_text": cleaned_alt[:255],
+                "task_id": task_id,
+            },
+        ).mappings().one()
+        db.commit()
+        return success_response(
+            **_attach_task_image_fields(dict(updated_task)),
+            **({"class_name": class_name} if class_name else {}),
+        )
+    except CatalogError:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def delete_task_image(
+    db: Session,
+    creator_role: str,
+    creator_username: str,
+    task_id: int,
+    class_name: str | None = None,
+) -> dict:
+    """Retira la imagen de una tarea sin eliminar la tarea ni sus pasos."""
+    try:
+        task = _lock_task_for_step_operation(
+            db, creator_role, creator_username, task_id, class_name
+        )
+        if creator_role == "staff" and task["task_creator"] != creator_username:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+        _validate_step_schedule(task, creator_role)
+
+        updated_task = db.execute(
+            text(
+                "UPDATE Tasks SET task_image = NULL, task_image_alt_text = NULL "
+                "WHERE task_id = :task_id "
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, "
+                "(task_image IS NOT NULL) AS has_image, task_image_alt_text, "
+                "task_start_hour, task_duration, task_creator, alt_task_id_fk"
+            ),
+            {"task_id": task_id},
+        ).mappings().one()
+        db.commit()
+        return success_response(
+            **_attach_task_image_fields(dict(updated_task)),
+            **({"class_name": class_name} if class_name else {}),
+        )
+    except CatalogError:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_task_image(
+    db: Session,
+    viewer_role: str,
+    viewer_username: str,
+    task_id: int,
+) -> dict:
+    """Devuelve el binario y texto alternativo de la imagen de una tarea si el usuario puede verla."""
+    _ensure_can_view_task_media(db, viewer_role, viewer_username, task_id)
+
+    row = db.execute(
+        text(
+            "SELECT task_image, task_image_alt_text FROM Tasks "
+            "WHERE task_id = :task_id"
+        ),
+        {"task_id": task_id},
+    ).mappings().first()
+    if row is None or row["task_image"] is None:
+        raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+    return {
+        "task_image": bytes(row["task_image"]),
+        "task_image_alt_text": row["task_image_alt_text"] or "Imagen de la tarea",
+    }
+
+
+def get_task_step_image(
+    db: Session,
+    viewer_role: str,
+    viewer_username: str,
+    task_id: int,
+    step_id: int,
+) -> dict:
+    """Devuelve el binario y texto alternativo de la imagen de un paso si el usuario puede verlo."""
+    _ensure_can_view_task_media(db, viewer_role, viewer_username, task_id)
 
     row = db.execute(
         text(
@@ -1502,8 +1652,9 @@ def update_student_task(
                 "task_pictogram_id = :task_pictogram_id, "
                 "task_pictogram_alt_text = :task_pictogram_alt_text "
                 "WHERE task_id = :task_id "
-                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, task_start_hour, task_duration, "
-                "task_creator, alt_task_id_fk"
+                "RETURNING task_id, task_title, task_pictogram_id, task_pictogram_alt_text, "
+                "(task_image IS NOT NULL) AS has_image, task_image_alt_text, "
+                "task_start_hour, task_duration, task_creator, alt_task_id_fk"
             ),
             {
                 "task_id": task_id,
@@ -1557,7 +1708,7 @@ def update_student_task(
         )
         db.commit()
         return success_response(
-            **dict(updated_task),
+            **_attach_task_image_fields(dict(updated_task)),
             task_finished=task_finished,
             stud_usr_fk=student_username,
             task_index=new_task_index,
