@@ -383,8 +383,9 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
     if task_ids:
         step_rows = db.execute(
             text(
-                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, step_index, "
-                "generic_task_id_fk FROM Steps "
+                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
+                "(step_image IS NOT NULL) AS has_image, step_image_alt_text, "
+                "step_finished, step_index, generic_task_id_fk FROM Steps "
                 "WHERE generic_task_id_fk IN :task_ids "
                 "ORDER BY generic_task_id_fk, step_index NULLS LAST, step_id"
             ).bindparams(bindparam("task_ids", expanding=True)),
@@ -392,12 +393,20 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
         ).mappings().all()
         steps_by_task: dict[int, list[dict]] = {task_id: [] for task_id in task_ids}
         for step in step_rows:
-            steps_by_task[step["generic_task_id_fk"]].append(
+            task_id = step["generic_task_id_fk"]
+            step_id = step["step_id"]
+            steps_by_task[task_id].append(
                 {
-                    "step_id": step["step_id"],
+                    "step_id": step_id,
                     "step_description": step["step_description"],
                     "step_pictogram_id": step["step_pictogram_id"],
                     "step_pictogram_alt_text": step["step_pictogram_alt_text"],
+                    "image_url": (
+                        f"/student-tasks/{task_id}/steps/{step_id}/image"
+                        if step["has_image"]
+                        else None
+                    ),
+                    "step_image_alt_text": step["step_image_alt_text"],
                     "step_finished": step["step_finished"],
                     "step_index": step["step_index"],
                 }

@@ -2,7 +2,7 @@ from datetime import date, time
 from importlib import import_module
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, File, Form, Path, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from sqlalchemy.orm import Session
 
@@ -12,6 +12,7 @@ from ..errors import CatalogError, ErrorCode, raise_api_error, success_response
 from . import clases_db
 
 router = APIRouter(prefix="/classes", tags=["classes"])
+tasks_backend = import_module("..tareas alumnos.studs_tasks_backend", package=__package__)
 tasks_db = import_module("..tareas alumnos.studs_tasks_db", package=__package__)
 ClassNamePath = Annotated[str, Path(min_length=1, max_length=50, pattern=r"^\S(?:.*\S)?$")]
 UsernamePath = Annotated[str, Path(min_length=1, max_length=50, pattern=r"^\S+$")]
@@ -364,6 +365,56 @@ def delete_class_task_step(
         raise_api_error(ErrorCode.CLASS_ACCESS_DENIED)
     return _run_db_operation(
         tasks_db.delete_task_step,
+        db,
+        "staff",
+        user["username"],
+        task_id,
+        step_id,
+        class_name,
+    )
+
+
+@router.put("/{class_name}/tasks/{task_id}/steps/{step_id}/image")
+async def update_class_task_step_image(
+    class_name: ClassNamePath,
+    task_id: Annotated[int, Path(gt=0)],
+    step_id: Annotated[int, Path(gt=0)],
+    file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255),
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Sube o reemplaza la imagen de un paso de una tarea de clase."""
+    if user["role"] != "staff":
+        raise_api_error(ErrorCode.CLASS_ACCESS_DENIED)
+    image, media_type = await tasks_backend.read_step_image(file)
+    result = _run_db_operation(
+        tasks_db.set_task_step_image,
+        db,
+        "staff",
+        user["username"],
+        task_id,
+        step_id,
+        image,
+        alt_text,
+        class_name,
+    )
+    return {**result, "media_type": media_type}
+
+
+@router.delete("/{class_name}/tasks/{task_id}/steps/{step_id}/image")
+def delete_class_task_step_image(
+    class_name: ClassNamePath,
+    task_id: Annotated[int, Path(gt=0)],
+    step_id: Annotated[int, Path(gt=0)],
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Retira la imagen de un paso de una tarea de clase sin eliminar el paso."""
+    if user["role"] != "staff":
+        raise_api_error(ErrorCode.CLASS_ACCESS_DENIED)
+    return _run_db_operation(
+        tasks_db.delete_task_step_image,
         db,
         "staff",
         user["username"],

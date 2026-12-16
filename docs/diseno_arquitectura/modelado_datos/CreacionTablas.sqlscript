@@ -113,18 +113,24 @@ CREATE TABLE Canteen_Task (
 );
 
 -- 9. Tabla Steps
--- Cada paso puede tener un pictograma externo y su texto alternativo.
+-- Cada paso puede tener un pictograma externo y/o una imagen propia con su texto alternativo.
 CREATE TABLE Steps (
     step_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     step_description TEXT,
     step_pictogram_id INT CHECK (step_pictogram_id IS NULL OR step_pictogram_id > 0),
     step_pictogram_alt_text VARCHAR(255),
+    step_image BYTEA,
+    step_image_alt_text VARCHAR(255),
     step_finished BOOLEAN,
     step_index INT,
     generic_task_id_fk INT NOT NULL,
     CONSTRAINT ck_steps_pictogram_alt_text CHECK (
         (step_pictogram_id IS NOT NULL OR step_pictogram_alt_text IS NULL)
         AND (step_pictogram_alt_text IS NULL OR length(trim(step_pictogram_alt_text)) > 0)
+    ),
+    CONSTRAINT ck_steps_image_alt_text CHECK (
+        (step_image IS NOT NULL AND step_image_alt_text IS NOT NULL AND length(trim(step_image_alt_text)) > 0)
+        OR (step_image IS NULL AND step_image_alt_text IS NULL)
     ),
     CONSTRAINT fk_steps_generic_task FOREIGN KEY (generic_task_id_fk) REFERENCES Generic_Task(task_id_fk) ON DELETE CASCADE
 );

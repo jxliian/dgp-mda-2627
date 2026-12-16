@@ -1,14 +1,16 @@
 from datetime import date, time
 from importlib import import_module
 from typing import Annotated, Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Path, Query
+from fastapi import APIRouter, Depends, File, Form, Path, Query, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_validator
 from sqlalchemy.orm import Session
 
 from ..DB.database import get_db
 from ..auth.auth_backend import get_current_user
 from ..errors import CatalogError, ErrorCode, raise_api_error
+from ..gestion_usuarios.users_mng_backend import MAX_AVATAR_BYTES, _image_media_type
 
 tasks_db = import_module(".studs_tasks_db", package=__package__)
 
@@ -22,6 +24,20 @@ def _run_db_operation(operation, *args):
         return operation(*args)
     except CatalogError as exc:
         raise_api_error(exc.code)
+
+
+async def read_step_image(file: UploadFile) -> tuple[bytes, str]:
+    """Lee y valida una imagen PNG, JPEG o WebP de hasta 5 MB para un paso."""
+    try:
+        image = await file.read(MAX_AVATAR_BYTES + 1)
+        if len(image) > MAX_AVATAR_BYTES:
+            raise_api_error(ErrorCode.AVATAR_TOO_LARGE)
+        media_type = _image_media_type(image)
+        if media_type is None:
+            raise_api_error(ErrorCode.AVATAR_INVALID_IMAGE)
+        return image, media_type
+    finally:
+        await file.close()
 
 
 class CreateTaskRequest(BaseModel):
@@ -222,6 +238,87 @@ def delete_task_step(
         user["username"],
         task_id,
         step_id,
+    )
+
+
+@router.put("/{task_id}/steps/{step_id}/image")
+async def update_individual_task_step_image(
+    task_id: Annotated[int, Path(gt=0)],
+    step_id: Annotated[int, Path(gt=0)],
+    file: UploadFile = File(...),
+    alt_text: str | None = Form(None, max_length=255),
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Sube o reemplaza la imagen de apoyo visual de un paso de una tarea individual."""
+    if user["role"] not in {"staff", "parent", "student"}:
+        raise_api_error(ErrorCode.TASK_CREATOR_REQUIRED)
+
+    image, media_type = await read_step_image(file)
+    result = _run_db_operation(
+        tasks_db.set_task_step_image,
+        db,
+        user["role"],
+        user["username"],
+        task_id,
+        step_id,
+        image,
+        alt_text,
+    )
+    return {**result, "media_type": media_type}
+
+
+@router.delete("/{task_id}/steps/{step_id}/image")
+def delete_individual_task_step_image(
+    task_id: Annotated[int, Path(gt=0)],
+    step_id: Annotated[int, Path(gt=0)],
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Retira la imagen de un paso de una tarea individual sin borrar el paso."""
+    if user["role"] not in {"staff", "parent", "student"}:
+        raise_api_error(ErrorCode.TASK_CREATOR_REQUIRED)
+
+    return _run_db_operation(
+        tasks_db.delete_task_step_image,
+        db,
+        user["role"],
+        user["username"],
+        task_id,
+        step_id,
+    )
+
+
+@router.get("/{task_id}/steps/{step_id}/image")
+def get_task_step_image(
+    task_id: Annotated[int, Path(gt=0)],
+    step_id: Annotated[int, Path(gt=0)],
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> Response:
+    """Sirve la imagen binaria de un paso al alumno asignado o a sus responsables."""
+    if user["role"] not in {"student", "parent", "staff"}:
+        raise_api_error(ErrorCode.TASK_CREATOR_REQUIRED)
+
+    result = _run_db_operation(
+        tasks_db.get_task_step_image,
+        db,
+        user["role"],
+        user["username"],
+        task_id,
+        step_id,
+    )
+    image = result["step_image"]
+    media_type = _image_media_type(image)
+    if media_type is None:
+        raise_api_error(ErrorCode.AVATAR_INVALID_IMAGE)
+    return Response(
+        content=image,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "no-store",
+            "X-Alt-Text": quote(result["step_image_alt_text"], safe=""),
+        },
     )
 
 

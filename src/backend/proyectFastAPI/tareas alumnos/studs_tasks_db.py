@@ -40,6 +40,30 @@ def _today() -> date:
     return date.today()
 
 
+def _step_image_url(task_id: int, step_id: int, has_image: bool) -> str | None:
+    """Construye la ruta de descarga cuando el paso tiene una imagen guardada."""
+    return f"/student-tasks/{task_id}/steps/{step_id}/image" if has_image else None
+
+
+def _serialize_step_row(row: dict, task_id: int | None = None) -> dict:
+    """Normaliza los metadatos públicos de un paso incluyendo su imagen si existe."""
+    resolved_task_id = task_id if task_id is not None else row["generic_task_id_fk"]
+    step_id = row["step_id"]
+    payload = {
+        "step_id": step_id,
+        "step_description": row["step_description"],
+        "step_pictogram_id": row["step_pictogram_id"],
+        "step_pictogram_alt_text": row["step_pictogram_alt_text"],
+        "image_url": _step_image_url(resolved_task_id, step_id, bool(row["has_image"])),
+        "step_image_alt_text": row["step_image_alt_text"],
+        "step_finished": bool(row["step_finished"]),
+        "step_index": row["step_index"],
+    }
+    if "generic_task_id_fk" in row and task_id is None:
+        payload["generic_task_id_fk"] = row["generic_task_id_fk"]
+    return payload
+
+
 def _load_steps_for_student(
     db: Session,
     student_username: str,
@@ -52,6 +76,7 @@ def _load_steps_for_student(
     step_rows = db.execute(
         text(
             "SELECT step.step_id, step.step_description, step.step_pictogram_id, step.step_pictogram_alt_text, "
+            "(step.step_image IS NOT NULL) AS has_image, step.step_image_alt_text, "
             "COALESCE(progress.step_finished, step.step_finished, FALSE) AS step_finished, "
             "step.step_index, step.generic_task_id_fk "
             "FROM Steps step "
@@ -70,16 +95,8 @@ def _load_steps_for_student(
     ).mappings().all()
     steps_by_task: dict[int, list[dict]] = {task_id: [] for task_id in task_ids}
     for step in step_rows:
-        steps_by_task[step["generic_task_id_fk"]].append(
-            {
-                "step_id": step["step_id"],
-                "step_description": step["step_description"],
-                "step_pictogram_id": step["step_pictogram_id"],
-                "step_pictogram_alt_text": step["step_pictogram_alt_text"],
-                "step_finished": bool(step["step_finished"]),
-                "step_index": step["step_index"],
-            }
-        )
+        task_id = step["generic_task_id_fk"]
+        steps_by_task[task_id].append(_serialize_step_row(dict(step), task_id=task_id))
     return steps_by_task
 
 
@@ -904,7 +921,9 @@ def reorder_task_steps(
             )
         ordered_steps = db.execute(
             text(
-                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, step_index "
+                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
+                "(step_image IS NOT NULL) AS has_image, step_image_alt_text, "
+                "step_finished, step_index "
                 "FROM Steps WHERE generic_task_id_fk = :task_id "
                 "ORDER BY step_index, step_id"
             ),
@@ -913,7 +932,7 @@ def reorder_task_steps(
         db.commit()
         return success_response(
             task_id=task_id,
-            steps=[dict(step) for step in ordered_steps],
+            steps=[_serialize_step_row(dict(step), task_id=task_id) for step in ordered_steps],
             **({"class_name": class_name} if class_name else {}),
         )
     except CatalogError:
@@ -1040,8 +1059,9 @@ def update_task_step(
             )
         updated_step = db.execute(
             text(
-                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, "
-                "step_index, generic_task_id_fk FROM Steps "
+                "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
+                "(step_image IS NOT NULL) AS has_image, step_image_alt_text, "
+                "step_finished, step_index, generic_task_id_fk FROM Steps "
                 "WHERE step_id = :step_id AND generic_task_id_fk = :task_id"
             ),
             {"step_id": step_id, "task_id": task_id},
@@ -1049,7 +1069,8 @@ def update_task_step(
 
         db.commit()
         return success_response(
-            **dict(updated_step), **({"class_name": class_name} if class_name else {})
+            **_serialize_step_row(dict(updated_step)),
+            **({"class_name": class_name} if class_name else {}),
         )
     except CatalogError:
         db.rollback()
@@ -1088,8 +1109,9 @@ def create_task_step(
                 "INSERT INTO Steps "
                 "(step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, step_index, generic_task_id_fk) "
                 "VALUES (:description, :pictogram_id, :pictogram_alt_text, FALSE, :step_index, :task_id) "
-                "RETURNING step_id, step_description, step_pictogram_id, step_pictogram_alt_text, step_finished, "
-                "step_index, generic_task_id_fk"
+                "RETURNING step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
+                "(step_image IS NOT NULL) AS has_image, step_image_alt_text, "
+                "step_finished, step_index, generic_task_id_fk"
             ),
             {
                 "description": step_description,
@@ -1100,7 +1122,10 @@ def create_task_step(
             },
         ).mappings().one()
         db.commit()
-        return success_response(**dict(step), **({"class_name": class_name} if class_name else {}))
+        return success_response(
+            **_serialize_step_row(dict(step)),
+            **({"class_name": class_name} if class_name else {}),
+        )
     except CatalogError:
         db.rollback()
         raise
@@ -1153,6 +1178,183 @@ def delete_task_step(
     except Exception:
         db.rollback()
         raise
+
+
+def set_task_step_image(
+    db: Session,
+    creator_role: str,
+    creator_username: str,
+    task_id: int,
+    step_id: int,
+    image_bytes: bytes,
+    alt_text: str | None = None,
+    class_name: str | None = None,
+) -> dict:
+    """Asocia o reemplaza la imagen de apoyo visual de un paso autorizado."""
+    try:
+        task = _lock_task_for_step_operation(
+            db, creator_role, creator_username, task_id, class_name
+        )
+        if creator_role == "staff" and task["task_creator"] != creator_username:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+        _validate_step_schedule(task, creator_role)
+
+        existing_step = db.execute(
+            text(
+                "SELECT step_id, step_description FROM Steps "
+                "WHERE step_id = :step_id AND generic_task_id_fk = :task_id"
+            ),
+            {"step_id": step_id, "task_id": task_id},
+        ).mappings().first()
+        if existing_step is None:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+        cleaned_alt = alt_text.strip() if alt_text else ""
+        if not cleaned_alt:
+            desc = (existing_step["step_description"] or "").strip()
+            cleaned_alt = f"Imagen del paso: {desc[:200]}" if desc else "Imagen del paso"
+
+        updated_step = db.execute(
+            text(
+                "UPDATE Steps SET step_image = :step_image, "
+                "step_image_alt_text = :step_image_alt_text "
+                "WHERE step_id = :step_id AND generic_task_id_fk = :task_id "
+                "RETURNING step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
+                "(step_image IS NOT NULL) AS has_image, step_image_alt_text, "
+                "step_finished, step_index, generic_task_id_fk"
+            ),
+            {
+                "step_image": image_bytes,
+                "step_image_alt_text": cleaned_alt[:255],
+                "step_id": step_id,
+                "task_id": task_id,
+            },
+        ).mappings().one()
+        db.commit()
+        return success_response(
+            **_serialize_step_row(dict(updated_step)),
+            **({"class_name": class_name} if class_name else {}),
+        )
+    except CatalogError:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def delete_task_step_image(
+    db: Session,
+    creator_role: str,
+    creator_username: str,
+    task_id: int,
+    step_id: int,
+    class_name: str | None = None,
+) -> dict:
+    """Retira la imagen de un paso sin eliminar el paso ni alterar el orden."""
+    try:
+        task = _lock_task_for_step_operation(
+            db, creator_role, creator_username, task_id, class_name
+        )
+        if creator_role == "staff" and task["task_creator"] != creator_username:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+        _validate_step_schedule(task, creator_role)
+
+        updated_step = db.execute(
+            text(
+                "UPDATE Steps SET step_image = NULL, step_image_alt_text = NULL "
+                "WHERE step_id = :step_id AND generic_task_id_fk = :task_id "
+                "RETURNING step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
+                "(step_image IS NOT NULL) AS has_image, step_image_alt_text, "
+                "step_finished, step_index, generic_task_id_fk"
+            ),
+            {"step_id": step_id, "task_id": task_id},
+        ).mappings().first()
+        if updated_step is None:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+        db.commit()
+        return success_response(
+            **_serialize_step_row(dict(updated_step)),
+            **({"class_name": class_name} if class_name else {}),
+        )
+    except CatalogError:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_task_step_image(
+    db: Session,
+    viewer_role: str,
+    viewer_username: str,
+    task_id: int,
+    step_id: int,
+) -> dict:
+    """Devuelve el binario y texto alternativo de la imagen de un paso si el usuario puede verlo."""
+    if viewer_role not in {"student", "parent", "staff"}:
+        raise CatalogError(ErrorCode.TASK_CREATOR_REQUIRED)
+
+    task_exists = db.execute(
+        text("SELECT 1 FROM Tasks WHERE task_id = :task_id"),
+        {"task_id": task_id},
+    ).scalar_one_or_none()
+    if task_exists is None:
+        raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+    if viewer_role == "student":
+        allowed = db.execute(
+            text(
+                "SELECT 1 FROM stud_task "
+                "WHERE stud_usr_fk = :viewer AND task_id_fk = :task_id LIMIT 1"
+            ),
+            {"viewer": viewer_username, "task_id": task_id},
+        ).scalar_one_or_none()
+    elif viewer_role == "parent":
+        allowed = db.execute(
+            text(
+                "SELECT 1 FROM stud_task assigned "
+                "JOIN par_stud link ON link.stud_usr_fk = assigned.stud_usr_fk "
+                "WHERE assigned.task_id_fk = :task_id "
+                "AND link.par_usr_fk = :viewer LIMIT 1"
+            ),
+            {"viewer": viewer_username, "task_id": task_id},
+        ).scalar_one_or_none()
+    else:
+        allowed = db.execute(
+            text(
+                "SELECT 1 FROM class_task ct "
+                "JOIN class_staff cs ON cs.class_name_fk = ct.class_name_fk "
+                "WHERE ct.task_id_fk = :task_id AND cs.staff_usr_fk = :viewer "
+                "UNION ALL "
+                "SELECT 1 FROM stud_task assigned "
+                "JOIN class_stud enroll ON enroll.stud_usr_fk = assigned.stud_usr_fk "
+                "JOIN class_staff cs ON cs.class_name_fk = enroll.class_name_fk "
+                "WHERE assigned.task_id_fk = :task_id AND cs.staff_usr_fk = :viewer "
+                "LIMIT 1"
+            ),
+            {"viewer": viewer_username, "task_id": task_id},
+        ).scalar_one_or_none()
+
+    if allowed is None:
+        raise CatalogError(ErrorCode.ASSOCIATION_ACCESS_DENIED)
+
+    row = db.execute(
+        text(
+            "SELECT step_image, step_image_alt_text FROM Steps "
+            "WHERE step_id = :step_id AND generic_task_id_fk = :task_id"
+        ),
+        {"step_id": step_id, "task_id": task_id},
+    ).mappings().first()
+    if row is None or row["step_image"] is None:
+        raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+
+    return {
+        "step_image": bytes(row["step_image"]),
+        "step_image_alt_text": row["step_image_alt_text"] or "Imagen del paso",
+    }
 
 
 def update_student_task(
