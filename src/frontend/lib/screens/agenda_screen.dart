@@ -433,6 +433,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
       leading: ajustes.flag('pictograms')
           ? ContentPicture(
               bytes: tarea.image,
+              imageUrl: tarea.imageUrl,
               pictogramId: tarea.pictogramId,
               icon: taskIcon(tarea.title),
               size: 120,

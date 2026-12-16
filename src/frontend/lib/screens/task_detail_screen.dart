@@ -491,6 +491,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         titulo: _tituloDelPaso,
         texto: _textoDelContenido,
         imagen: (muestraElPaso ? pasoActual?.image : null) ?? task.image,
+        // La imagen propia del paso que se está viendo y, si ese paso no
+        // tiene, la de la tarea entera: el apoyo nunca desaparece por cambiar
+        // de paso.
+        imagenUrl:
+            (muestraElPaso ? pasoActual?.imageUrl : null) ?? task.imageUrl,
+        textoDeLaImagen:
+            (muestraElPaso ? pasoActual?.imageAlt : null) ?? task.imageAlt,
         icono: taskIcon(task.title),
         conPictograma: conPictograma,
         escuchar: puedeEscuchar ? _textoParaEscuchar : null,
@@ -666,6 +673,8 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
     required this.icono,
     required this.conPictograma,
     this.imagen,
+    this.imagenUrl,
+    this.textoDeLaImagen,
     this.escuchar,
     this.contador,
     this.reloj,
@@ -678,6 +687,11 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
   final IconData icono;
   final bool conPictograma;
   final Uint8List? imagen;
+
+  /// Imagen de apoyo visual propia del paso o de la tarea, y el texto que la
+  /// describe para quien no la ve.
+  final String? imagenUrl;
+  final String? textoDeLaImagen;
 
   /// Texto que lee el botón de escuchar; `null` si la sesión no lo tiene.
   final String? escuchar;
@@ -710,6 +724,8 @@ class _TarjetaDeInstrucciones extends StatelessWidget {
                   if (conPictograma)
                     ContentPicture(
                       bytes: imagen,
+                      imageUrl: imagenUrl,
+                      alt: textoDeLaImagen,
                       pictogramId: pictograma,
                       icon: icono,
                       size: apretado ? 96 : 150,

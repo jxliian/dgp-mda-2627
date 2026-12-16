@@ -5,14 +5,18 @@
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
 // - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
 import '../models/validation.dart';
 import '../services/api_client.dart';
+import '../services/content_images.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'pictogram_picker_screen.dart';
+import 'task_steps_screen.dart';
 
 /// Alta y edición de una tarea.
 ///
@@ -49,6 +53,10 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
 
   /// Pictograma de cada paso, en el mismo orden que `pasos`.
   final pictogramasDePaso = <int?>[null];
+
+  /// Foto elegida para cada paso de la creación. Los pasos todavía no
+  /// existen, así que esperan aquí hasta que el alta les da número.
+  final imagenesDePaso = <(Uint8List, String)?>[null];
   late DateTime fecha;
   TimeOfDay? hora;
   bool guardando = false;
@@ -56,6 +64,10 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   /// Pictograma de ARASAAC de la tarea. Se guarda solo el número.
   int? pictograma;
   String? error;
+
+  /// Confirmación de lo que se ha hecho sin salir del formulario, como tocar
+  /// los pasos: no es un fallo, así que no va como error.
+  String? aviso;
   AgendaTask? tareaCreada;
   int pasosGuardados = 0;
   bool revisarPasos = false;
@@ -70,6 +82,35 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
 
   bool get bloqueado =>
       guardando || tareaCreada != null || creacionSinConfirmar;
+
+  /// Si desde aquí se pueden gestionar los pasos de una tarea que ya existe.
+  /// Vale para el personal dentro del horario, para el tutor familiar fuera
+  /// de él y para el alumno con permiso de modificación: la regla es la del
+  /// repositorio, no una copia de ella.
+  bool get permiteGestionarPasos {
+    final tarea = widget.task;
+    if (tarea == null) return false;
+    final repo = AppScope.of(context).repository;
+    return repo.canCreateTaskSteps(tarea) ||
+        repo.canEditTaskSteps(tarea) ||
+        repo.canDeleteTaskSteps(tarea);
+  }
+
+  /// Abre la gestión de pasos y, al volver, deja constancia de si cambiaron.
+  Future<void> gestionarPasos() async {
+    final cambiados = await openPage<bool>(
+      context,
+      TaskStepsScreen(task: widget.task!, student: widget.student),
+    );
+    if (!mounted) return;
+    setState(() {
+      error = null;
+      if (cambiados == true) {
+        pasosCambiados = true;
+        aviso = 'Pasos actualizados.';
+      }
+    });
+  }
 
   bool get permitePasos {
     final state = AppScope.of(context);
@@ -219,7 +260,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         final conTexto = [
           for (var i = 0; i < pasos.length; i++)
             if (pasos[i].text.trim().isNotEmpty)
-              (pasos[i].text.trim(), pictogramasDePaso[i]),
+              (pasos[i].text.trim(), pictogramasDePaso[i], imagenesDePaso[i]),
         ];
         final textos = [for (final paso in conTexto) paso.$1];
         if (revisarPasos) {
@@ -242,13 +283,35 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
           revisarPasos = false;
         }
         while (pasosGuardados < textos.length) {
-          await state.repository.createTaskStep(
+          final creado = await state.repository.createTaskStep(
             tareaCreada!,
             conTexto[pasosGuardados].$1,
             pictogramId: conTexto[pasosGuardados].$2,
           );
+          // La foto del paso necesita que el paso exista, así que va justo
+          // detrás de su alta.
+          final foto = conTexto[pasosGuardados].$3;
+          if (foto != null) {
+            await state.repository.setTaskStepImage(
+              tareaCreada!,
+              creado.id,
+              foto.$1,
+              foto.$2,
+            );
+          }
           pasosGuardados++;
         }
+      }
+      // La imagen solo puede subirse cuando la tarea ya tiene número, así que
+      // la elegida durante la creación espera hasta aquí.
+      final pendiente = imagenPendiente;
+      if (pendiente != null && tareaCreada != null) {
+        await state.repository.setTaskImage(
+          tareaCreada!,
+          pendiente.$1,
+          pendiente.$2,
+        );
+        imagenPendiente = null;
       }
       if (mounted) Navigator.pop(context, true);
     } on Object catch (e) {
@@ -357,6 +420,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     setState(() {
       pasos.add(TextEditingController());
       pictogramasDePaso.add(null);
+      imagenesDePaso.add(null);
       pasoActual = pasos.length - 1;
       error = null;
     });
@@ -368,9 +432,11 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     setState(() {
       retirados.add(pasos.removeAt(pasoActual));
       pictogramasDePaso.removeAt(pasoActual);
+      imagenesDePaso.removeAt(pasoActual);
       if (pasos.isEmpty) {
         pasos.add(TextEditingController());
         pictogramasDePaso.add(null);
+        imagenesDePaso.add(null);
       }
       pasoActual = pasoActual.clamp(0, pasos.length - 1);
       error = null;
@@ -387,9 +453,16 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope<bool>(
-    canPop: !guardando && (!editandoPasos || bloqueado),
+    // Al salir hay que contar si se han tocado los pasos, para que la agenda
+    // se recargue aunque no se haya guardado nada del formulario.
+    canPop: !guardando && (!editandoPasos || bloqueado) && !pasosCambiados,
     onPopInvokedWithResult: (didPop, result) {
-      if (!didPop && editandoPasos && !bloqueado) volverADatos();
+      if (didPop) return;
+      if (editandoPasos && !bloqueado) {
+        volverADatos();
+      } else if (pasosCambiados) {
+        Navigator.pop(context, true);
+      }
     },
     child: PageShell(
       title: esNueva ? 'Crear tarea' : 'Modificar tarea',
@@ -408,6 +481,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
             Form(key: formPasos, child: _camposDePasos())
           else
             Form(key: form, child: _datosDeTarea()),
+          if (aviso != null) Notice(aviso!),
           if (error != null) Notice(error!, error: true),
           _acciones(),
         ],
@@ -441,6 +515,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
                 esPersonalDelCentro ? _horarioDelCentro : _fueraDelHorario,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
+              if (permiteGestionarPasos) _accesoALosPasos(),
             ],
           );
           if (restricciones.maxWidth < Pantalla.compacta) {
@@ -460,6 +535,22 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         },
       ),
     ],
+  );
+
+  /// Los pasos de una tarea que ya existe no se editan en este formulario
+  /// ---cada uno se guarda por su cuenta, con su dibujo y su foto---, así que
+  /// desde aquí se entra a su pantalla.
+  ///
+  /// Va en la columna del horario, que es la más corta de las dos: el
+  /// formulario va justo de alto en la tableta y el botón de guardar no puede
+  /// quedar fuera de la pantalla.
+  Widget _accesoALosPasos() => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: guardando ? null : gestionarPasos,
+      icon: const Icon(Icons.edit_note),
+      label: const Text('Pasos de la tarea'),
+    ),
   );
 
   Widget _acciones() {
@@ -495,7 +586,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
             )
           else ...[
             OutlinedButton.icon(
-              onPressed: guardando ? null : () => Navigator.pop(context),
+              onPressed: guardando
+                  ? null
+                  : () => Navigator.pop(context, pasosCambiados ? true : null),
               icon: const Icon(Icons.close),
               label: const Text('Cancelar'),
             ),
@@ -577,6 +670,43 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     if (elegido != null && mounted) setState(() => pictograma = elegido);
   }
 
+  /// Si se han tocado los pasos desde aquí, para avisar al volver de que la
+  /// agenda tiene que recargarse.
+  bool pasosCambiados = false;
+
+  /// Imagen de apoyo visual elegida antes de que la tarea exista: no hay
+  /// todavía a qué tarea subirla, así que se guarda y se sube en cuanto el
+  /// servidor confirma la creación.
+  (Uint8List, String)? imagenPendiente;
+
+  /// Sube la imagen de la tarea, o la recuerda si aún no hay tarea.
+  Future<void> ponerImagen(Uint8List bytes, String filename) async {
+    final tarea = widget.task ?? tareaCreada;
+    if (tarea == null) {
+      setState(() => imagenPendiente = (bytes, filename));
+      return;
+    }
+    await AppScope.of(context).repository.setTaskImage(tarea, bytes, filename);
+    _olvidarLaCache(tarea.imageUrl);
+  }
+
+  Future<void> quitarImagen() async {
+    final tarea = widget.task ?? tareaCreada;
+    if (tarea == null) {
+      setState(() => imagenPendiente = null);
+      return;
+    }
+    await AppScope.of(context).repository.removeTaskImage(tarea);
+    _olvidarLaCache(tarea.imageUrl);
+  }
+
+  /// La dirección de una imagen no cambia al reemplazarla, así que hay que
+  /// olvidar la copia guardada para que las demás pantallas la vuelvan a
+  /// pedir en vez de enseñar la anterior.
+  void _olvidarLaCache(String? url) {
+    if (url != null) ContentImages.compartido.olvidarUna(url);
+  }
+
   /// El dibujo de un paso de la creación, con su buscador de ARASAAC.
   Future<void> elegirPictogramaDePaso(int indice) async {
     final elegido = await openPage<int>(
@@ -588,30 +718,86 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     }
   }
 
-  Widget _campoTitulo() => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      PictogramField(
-        pictogramId: pictograma,
-        icon: taskIcon(titulo.text),
-        enabled: !bloqueado,
-        size: 72,
-        onPick: elegirPictograma,
-        onClear: () => setState(() => pictograma = null),
-      ),
-      const SizedBox(width: 20),
-      Expanded(
-        child: TextFormField(
-          controller: titulo,
-          enabled: !bloqueado,
-          maxLength: 100,
-          validator: requiredText,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'Nombre de la tarea *'),
-        ),
-      ),
-    ],
+  /// El título con los dos apoyos visuales de la tarea: su dibujo de ARASAAC
+  /// y su foto propia.
+  ///
+  /// Los dos cuadros juntos no caben al lado del nombre en una tableta
+  /// vertical, así que cuando la columna se estrecha la foto baja a su propia
+  /// línea, en formato apaisado. Lo que no se hace nunca es esconder uno de
+  /// los dos: los dos tienen que poder cambiarse desde aquí.
+  Widget _campoTitulo() => LayoutBuilder(
+    builder: (context, restricciones) {
+      final cabenJuntos = restricciones.maxWidth >= Pantalla.media;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PictogramField(
+                pictogramId: pictograma,
+                icon: taskIcon(titulo.text),
+                enabled: !bloqueado,
+                size: 72,
+                onPick: elegirPictograma,
+                onClear: () => setState(() => pictograma = null),
+              ),
+              if (cabenJuntos) ...[const SizedBox(width: 12), _campoDeFoto()],
+              const SizedBox(width: 20),
+              Expanded(
+                child: TextFormField(
+                  controller: titulo,
+                  enabled: !bloqueado,
+                  maxLength: 100,
+                  validator: requiredText,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Nombre de la tarea *',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!cabenJuntos) _campoDeFoto(apaisado: true),
+        ],
+      );
+    },
   );
+
+  /// La foto de la tarea. Apaisada, ocupa una línea entera con el cuadro a la
+  /// izquierda y la explicación al lado.
+  Widget _campoDeFoto({bool apaisado = false}) {
+    final tarea = widget.task ?? tareaCreada;
+    final campo = ContentImageField(
+      imageUrl: tarea?.imageUrl,
+      alt: tarea?.imageAlt,
+      bytes: imagenPendiente?.$1,
+      icon: Icons.add_photo_alternate_outlined,
+      enabled: !bloqueado,
+      size: apaisado ? 56 : 72,
+      onPick: ponerImagen,
+      onClear: quitarImagen,
+    );
+    if (!apaisado) return campo;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        campo,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              tarea?.imageUrl == null && imagenPendiente == null
+                  ? 'Puedes ponerle una foto a la tarea.'
+                  : 'Esta tarea lleva una foto. Es la que se le enseña al alumno.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _camposDePasos() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -663,6 +849,24 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
             size: 72,
             onPick: () => elegirPictogramaDePaso(pasoActual),
             onClear: () => setState(() => pictogramasDePaso[pasoActual] = null),
+          ),
+          const SizedBox(width: 10),
+          // La foto del paso. Aquí el paso todavía no existe, así que se
+          // guarda elegida y se sube detrás de su alta, al guardar la tarea.
+          ContentImageField(
+            key: ObjectKey(pasos[pasoActual]),
+            imageUrl: null,
+            alt: null,
+            bytes: imagenesDePaso[pasoActual]?.$1,
+            icon: Icons.add_photo_alternate_outlined,
+            enabled: !bloqueado,
+            size: 72,
+            onPick: (bytes, filename) async {
+              setState(() => imagenesDePaso[pasoActual] = (bytes, filename));
+            },
+            onClear: () async {
+              setState(() => imagenesDePaso[pasoActual] = null);
+            },
           ),
           const SizedBox(width: 16),
           Expanded(

@@ -143,6 +143,7 @@ class TaskStep {
     this.required = true,
     this.image,
     this.imageUrl,
+    this.imageAlt,
     this.genericTaskId,
     this.pictogramId,
   });
@@ -155,7 +156,14 @@ class TaskStep {
   final bool finished;
   final bool required;
   final Uint8List? image;
+
+  /// Dirección de la que se trae la imagen de apoyo visual: el servidor no
+  /// manda los bytes en el listado, solo esta ruta.
   final String? imageUrl;
+
+  /// Texto alternativo de esa imagen. El servidor obliga a que exista y nunca
+  /// esté vacío: si no se indica al subirla, él mismo lo genera.
+  final String? imageAlt;
 
   /// Pictograma de ARASAAC del paso; el servidor solo guarda el número.
   final int? pictogramId;
@@ -171,6 +179,9 @@ class TaskStep {
     finished: json['step_finished'] == true,
     required: json['step_required'] == true,
     imageUrl: json['image_url'] as String?,
+    imageAlt: json['step_image_alt_text'] as String?,
+    // El servidor no manda los bytes; esto recompone los de una tarea que ya
+    // estaba en memoria, porque guardarla y releerla pasa por su JSON.
     image: json['step_image'] == null
         ? null
         : base64Decode(json['step_image'] as String),
@@ -187,6 +198,7 @@ class TaskStep {
     required: required,
     image: image,
     imageUrl: imageUrl,
+    imageAlt: imageAlt,
     pictogramId: pictogramId,
   );
   TaskStep atIndex(int value) => TaskStep(
@@ -200,6 +212,7 @@ class TaskStep {
     required: required,
     image: image,
     imageUrl: imageUrl,
+    imageAlt: imageAlt,
     pictogramId: pictogramId,
   );
   Json toJson() => {
@@ -213,6 +226,7 @@ class TaskStep {
     'step_pictogram_id': pictogramId,
     'step_required': required,
     if (imageUrl != null) 'image_url': imageUrl,
+    if (imageAlt != null) 'step_image_alt_text': imageAlt,
     if (image != null) 'step_image': base64Encode(image!),
   };
 }
@@ -263,6 +277,7 @@ class AgendaTask {
     this.stepsLoaded = true,
     this.image,
     this.imageUrl,
+    this.imageAlt,
     this.canComplete = true,
     this.movedToDate,
     this.carriedFromDate,
@@ -286,7 +301,14 @@ class AgendaTask {
   final List<TaskStep> steps;
   final bool stepsLoaded;
   final Uint8List? image;
+
+  /// Dirección de la que se trae la imagen de apoyo visual: el servidor no
+  /// manda los bytes en el listado, solo esta ruta.
   final String? imageUrl;
+
+  /// Texto alternativo de esa imagen. El servidor obliga a que exista y nunca
+  /// esté vacío: si no se indica al subirla, él mismo lo genera.
+  final String? imageAlt;
 
   /// El servidor decide si la tarea ya puede darse por terminada: lo es cuando
   /// el alumno ha cumplido todos sus pasos de ese día.
@@ -351,6 +373,9 @@ class AgendaTask {
         .map((e) => TaskStep.fromJson(Map<String, dynamic>.from(e as Map)))
         .toList(),
     imageUrl: json['image_url'] as String?,
+    imageAlt: json['task_image_alt_text'] as String?,
+    // El servidor no manda los bytes; esto recompone los de una tarea que ya
+    // estaba en memoria, porque guardarla y releerla pasa por su JSON.
     image: json['task_image'] == null
         ? null
         : base64Decode(json['task_image'] as String),
@@ -405,6 +430,7 @@ class AgendaTask {
       stepsLoaded: stepsLoaded,
       image: image,
       imageUrl: imageUrl,
+      imageAlt: imageAlt,
       canComplete: todos,
       movedToDate: movedTo ?? movedToDate,
       carriedFromDate: carriedFromDate,
@@ -438,6 +464,7 @@ class AgendaTask {
     stepsLoaded: stepsLoaded,
     image: image,
     imageUrl: imageUrl,
+    imageAlt: imageAlt,
     canComplete: canComplete,
     movedToDate: movedToDate,
     carriedFromDate: carriedFromDate,
@@ -462,6 +489,7 @@ class AgendaTask {
     stepsLoaded: stepsLoaded,
     image: image,
     imageUrl: imageUrl,
+    imageAlt: imageAlt,
     canComplete: steps.isEmpty,
     carriedFromDate: date,
     hasTimer: hasTimer,
@@ -498,6 +526,7 @@ class AgendaTask {
         : isoDate(carriedFromDate!),
     if (stepsLoaded) 'steps': steps.map((e) => e.toJson()).toList(),
     if (imageUrl != null) 'image_url': imageUrl,
+    if (imageAlt != null) 'task_image_alt_text': imageAlt,
     if (image != null) 'task_image': base64Encode(image!),
   };
 }

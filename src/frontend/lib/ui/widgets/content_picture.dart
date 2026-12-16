@@ -1,32 +1,51 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../../services/content_images.dart';
 import '../../services/pictogram_provider.dart';
+import '../../state/app_state.dart';
 import '../theme.dart';
 
-/// Apoyo visual de una tarea: su pictograma de ARASAAC, su imagen propia o,
-/// si no tiene ninguno, un icono deducido del título.
+/// Apoyo visual de una tarea o de un paso: su imagen propia, su pictograma de
+/// ARASAAC o, si no tiene ninguno, un icono deducido del título.
 ///
-/// Es decorativo: el título de la tarea ya dice lo mismo, así que se oculta a
-/// los lectores de pantalla para no repetir información. Si el pictograma no
-/// se puede cargar, se muestra el icono de respaldo y la pantalla sigue
-/// funcionando; el título conserva la información para el usuario.
-/// La imagen la entrega el proveedor compartido (`Pictograms`), que devuelve
-/// siempre el mismo objeto para un mismo número: así la caché de Flutter la
-/// reconoce y no se pide una vez por tarjeta. `taskIcon()` sigue dando el
-/// icono de respaldo a partir de palabras del título, para las tareas a las
-/// que nadie ha elegido pictograma.
-class ContentPicture extends StatelessWidget {
+/// **Manda la imagen propia.** Una foto de la mochila de ese alumno, en su
+/// percha, guía mejor que un dibujo genérico de una mochila; el pictograma
+/// queda de respaldo para las tareas y los pasos a los que nadie ha puesto
+/// foto. Los bytes no vienen en el listado: viene una dirección (`imageUrl`),
+/// y de traerla se encarga el proveedor compartido.
+///
+/// El pictograma es decorativo ---el título de la tarea ya dice lo mismo, así
+/// que se oculta a los lectores de pantalla para no repetir información---,
+/// pero **la imagen propia no**: lleva su texto alternativo, que el servidor
+/// obliga a que exista, y que cuenta algo que el título no dice. Por eso,
+/// cuando hay foto con texto, se anuncia como imagen en lugar de ocultarse.
+///
+/// Si un dibujo no se puede cargar se enseña el icono de respaldo y la
+/// pantalla sigue funcionando: nunca una imagen rota, y el título conserva la
+/// información. `taskIcon()` deduce ese icono de las palabras del título.
+class ContentPicture extends StatefulWidget {
   const ContentPicture({
     super.key,
     required this.icon,
     this.bytes,
+    this.imageUrl,
+    this.alt,
     this.pictogramId,
     this.size = 90,
     this.height,
   });
 
   final IconData icon;
+
+  /// Bytes que ya se tienen: una imagen recién elegida, antes de subirla, o
+  /// la de una tarea que estaba en memoria.
   final Uint8List? bytes;
+
+  /// Dirección de la imagen propia en el servidor, si la tiene.
+  final String? imageUrl;
+
+  /// Texto alternativo de la imagen propia.
+  final String? alt;
 
   /// Número del pictograma de ARASAAC, si la tarea o el paso tiene uno.
   final int? pictogramId;
@@ -37,35 +56,110 @@ class ContentPicture extends StatelessWidget {
   final double? height;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Medidas.radioControl),
-          border: Border.all(
-            color: scheme.outlineVariant,
-            width: Medidas.trazo,
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(
-            Medidas.radioControl - Medidas.trazo,
-          ),
-          child: SizedBox(
-            width: size,
-            height: height ?? size,
-            child: _contenido(scheme),
-          ),
-        ),
-      ),
-    );
+  State<ContentPicture> createState() => _ContentPictureState();
+}
+
+class _ContentPictureState extends State<ContentPicture> {
+  /// Imagen propia ya traída. Mientras no llegue se enseña el respaldo, así
+  /// que la caja nunca aparece vacía ni da un salto de tamaño.
+  MemoryImage? propia;
+
+  /// Dirección que ya se ha pedido, para no repetir la petición en cada
+  /// cambio de dependencias.
+  String? pedida;
+
+  /// La petición va aquí y no en `initState` porque necesita el repositorio
+  /// de la sesión, y un `InheritedWidget` no puede consultarse antes.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _traer();
   }
 
+  @override
+  void didUpdateWidget(ContentPicture viejo) {
+    super.didUpdateWidget(viejo);
+    if (viejo.imageUrl != widget.imageUrl) {
+      propia = _deLaCache();
+      _traer();
+    }
+  }
+
+  MemoryImage? _deLaCache() {
+    final url = widget.imageUrl;
+    return url == null ? null : ContentImages.compartido.enCache(url);
+  }
+
+  Future<void> _traer() async {
+    final url = widget.imageUrl;
+    if (url == null || url == pedida) return;
+    pedida = url;
+    propia ??= _deLaCache();
+    if (propia != null) return;
+    final imagen = await ContentImages.compartido.imagen(
+      AppScope.of(context).repository,
+      url,
+    );
+    if (mounted && imagen != null && widget.imageUrl == url) {
+      setState(() => propia = imagen);
+    }
+  }
+
+  /// La imagen propia: la recién elegida, o la que se ha traído.
+  ImageProvider? get _imagenPropia =>
+      widget.bytes != null ? MemoryImage(widget.bytes!) : propia;
+
+  /// El texto alternativo solo acompaña a una imagen propia que se esté
+  /// viendo; un pictograma no lo lleva.
+  String? get _texto {
+    final alt = widget.alt?.trim();
+    if (_imagenPropia == null || alt == null || alt.isEmpty) return null;
+    return alt;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final texto = _texto;
+    final caja = _caja(scheme);
+    return texto == null
+        ? ExcludeSemantics(child: caja)
+        : Semantics(image: true, label: texto, child: caja);
+  }
+
+  Widget _caja(ColorScheme scheme) => Container(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(Medidas.radioControl),
+      border: Border.all(color: scheme.outlineVariant, width: Medidas.trazo),
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(Medidas.radioControl - Medidas.trazo),
+      child: SizedBox(
+        width: widget.size,
+        height: widget.height ?? widget.size,
+        child: _contenido(scheme),
+      ),
+    ),
+  );
+
   Widget _contenido(ColorScheme scheme) {
-    if (pictogramId != null) {
+    // La foto propia va primero: guía mejor que un dibujo genérico.
+    final propia = _imagenPropia;
+    if (propia != null) {
       return Image(
-        image: Pictograms.compartido.imagen(pictogramId!),
+        image: propia,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stack) => _conPictograma(scheme),
+      );
+    }
+    return _conPictograma(scheme);
+  }
+
+  Widget _conPictograma(ColorScheme scheme) {
+    final pictograma = widget.pictogramId;
+    if (pictograma != null) {
+      return Image(
+        image: Pictograms.compartido.imagen(pictograma),
         fit: BoxFit.contain,
         // El pictograma se dibuja sobre blanco: ARASAAC los sirve con fondo
         // transparente y pensados para verse sobre papel.
@@ -75,17 +169,16 @@ class ContentPicture extends StatelessWidget {
             progreso == null ? child : _respaldo(scheme),
       );
     }
-    if (bytes != null) return Image.memory(bytes!, fit: BoxFit.cover);
     return _respaldo(scheme);
   }
 
-  /// Lo que se ve cuando no hay pictograma, todavía no ha llegado o no se ha
+  /// Lo que se ve cuando no hay dibujo, todavía no ha llegado o no se ha
   /// podido traer. Nunca una imagen rota.
   Widget _respaldo(ColorScheme scheme) => ColoredBox(
     color: scheme.primaryContainer,
     child: Icon(
-      icon,
-      size: (height ?? size) * .52,
+      widget.icon,
+      size: (widget.height ?? widget.size) * .52,
       color: scheme.onPrimaryContainer,
     ),
   );

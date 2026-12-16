@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../models/domain.dart';
 import '../services/api_client.dart';
 import '../services/arasaac.dart';
+import '../services/content_images.dart';
 import '../services/demo_repository.dart';
 import '../services/profile_photos.dart';
 import '../services/repository.dart';
@@ -31,6 +32,7 @@ class AppState extends ChangeNotifier {
   /// repositorio, porque no es el servidor de AUTOVIDA: es otra fuente.
   late ArasaacCatalog catalog;
   AppUser? user;
+
   /// Rol de la última sesión adulta cerrada; permite volver a su login.
   UserRole? _rolTrasSalir;
   UserRole? get roleAfterLogout => _rolTrasSalir;
@@ -219,6 +221,9 @@ class AppState extends ChangeNotifier {
       await repository.logout();
     } finally {
       if (repository.currentUser == null) {
+        // Las fotos de apoyo visual son de ese alumno: no se le quedan en la
+        // caché a quien entre después.
+        ContentImages.compartido.olvidar();
         user = null;
         _rolTrasSalir = switch (rolDeLaSesion) {
           UserRole.staff || UserRole.parent || UserRole.admin => rolDeLaSesion,

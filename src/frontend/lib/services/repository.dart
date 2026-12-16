@@ -128,6 +128,37 @@ abstract class AutovidaRepository {
 
   /// Detiene el temporizador guardando el tiempo que quedaba.
   Future<AgendaTask> pauseTask(String student, AgendaTask task);
+
+  /// Trae los bytes de una imagen de apoyo visual por la dirección que el
+  /// servidor ha dado en `image_url`. Devuelve `null` si ya no está.
+  Future<Uint8List?> contentImage(String url);
+
+  /// Pone o reemplaza la imagen de apoyo visual de una tarea y devuelve el
+  /// texto alternativo con el que ha quedado guardada: si no se manda
+  /// ninguno, el servidor genera uno a partir del título.
+  Future<String> setTaskImage(
+    AgendaTask task,
+    Uint8List image,
+    String filename, {
+    String? altText,
+  });
+
+  /// Retira la imagen de la tarea sin tocar nada más de ella.
+  Future<void> removeTaskImage(AgendaTask task);
+
+  /// Lo mismo para un paso, que devuelve el paso entero porque el servidor
+  /// sí lo manda completo: así se comprueba que conserva su posición.
+  Future<TaskStep> setTaskStepImage(
+    AgendaTask task,
+    int stepId,
+    Uint8List image,
+    String filename, {
+    String? altText,
+  });
+
+  /// Retira la imagen del paso conservando el paso y su posición.
+  Future<TaskStep> removeTaskStepImage(AgendaTask task, int stepId);
+
   Future<Uint8List?> avatar(AppUser user);
 
   /// Sube la foto de la propia sesión.
@@ -154,6 +185,12 @@ class TaskRun {
 
 extension AutovidaRepositoryActions on AutovidaRepository {
   /// Permisos de estructura y horario; las asociaciones las valida el servidor.
+  /// Quién puede poner o quitar la imagen de apoyo visual de una tarea o de
+  /// uno de sus pasos. Es la misma regla que para los pasos, y la decide
+  /// igualmente el servidor: esto solo evita ofrecer un botón que iba a
+  /// terminar en un 403.
+  bool mayChangeContentImage(AgendaTask task) => mayAddTaskStep(task);
+
   bool mayAddTaskStep(AgendaTask task) {
     final user = currentUser;
     if (user == null) return false;
@@ -948,9 +985,11 @@ class LiveRepository implements AutovidaRepository {
   Future<List<TaskStep>> taskSteps(AgendaTask task, {String? student}) async =>
       (await taskWithSteps(task, student: student)).steps;
 
-  String _stepPath(AgendaTask task) => task.className == null
-      ? '/student-tasks/${task.id}/steps'
-      : '/classes/${segment(task.className!)}/tasks/${task.id}/steps';
+  String _taskPath(AgendaTask task) => task.className == null
+      ? '/student-tasks/${task.id}'
+      : '/classes/${segment(task.className!)}/tasks/${task.id}';
+
+  String _stepPath(AgendaTask task) => '${_taskPath(task)}/steps';
 
   Future<void> _invalidateSteps(int taskId) async {
     for (final tasks in _agendaCache.values) {
@@ -1350,6 +1389,175 @@ class LiveRepository implements AutovidaRepository {
       await _persist();
     }
     _offline = false;
+  }
+
+  @override
+  Future<Uint8List?> contentImage(String url) async {
+    try {
+      return await api.image(url);
+    } on ApiException catch (e) {
+      // La imagen pudo retirarse entre el listado y esta petición: eso no es
+      // un fallo que haya que enseñar, simplemente ya no hay dibujo.
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> setTaskImage(
+    AgendaTask task,
+    Uint8List image,
+    String filename, {
+    String? altText,
+  }) async {
+    if (!mayChangeContentImage(task)) {
+      throw const ApiException(
+        'No puedes cambiar la imagen de esta tarea.',
+        status: 403,
+      );
+    }
+    requireFeature(
+      'put',
+      task.className == null
+          ? '/student-tasks/{task_id}/image'
+          : '/classes/{class_name}/tasks/{task_id}/image',
+      'La imagen de apoyo visual de las tareas',
+    );
+    final data = await api.uploadImage(
+      '${_taskPath(task)}/image',
+      image,
+      filename,
+      fields: {
+        if (altText != null && altText.trim().isNotEmpty)
+          'alt_text': altText.trim(),
+      },
+      subject: 'la imagen de la tarea',
+    );
+    final alt = data['task_image_alt_text'];
+    if (data['task_id'] != task.id ||
+        data['image_url'] is! String ||
+        alt is! String ||
+        alt.trim().isEmpty) {
+      throw const ApiException(
+        'El servidor no ha confirmado correctamente la imagen de la tarea.',
+      );
+    }
+    _agendaCache.clear();
+    await _persist();
+    return alt;
+  }
+
+  @override
+  Future<void> removeTaskImage(AgendaTask task) async {
+    if (!mayChangeContentImage(task)) {
+      throw const ApiException(
+        'No puedes cambiar la imagen de esta tarea.',
+        status: 403,
+      );
+    }
+    requireFeature(
+      'delete',
+      task.className == null
+          ? '/student-tasks/{task_id}/image'
+          : '/classes/{class_name}/tasks/{task_id}/image',
+      'La imagen de apoyo visual de las tareas',
+    );
+    final data = await api.request('DELETE', '${_taskPath(task)}/image');
+    if (data['task_id'] != task.id || data['image_url'] != null) {
+      throw const ApiException(
+        'El servidor no ha confirmado que la imagen se haya retirado.',
+      );
+    }
+    _agendaCache.clear();
+    await _persist();
+  }
+
+  @override
+  Future<TaskStep> setTaskStepImage(
+    AgendaTask task,
+    int stepId,
+    Uint8List image,
+    String filename, {
+    String? altText,
+  }) async {
+    if (!mayChangeContentImage(task)) {
+      throw const ApiException(
+        'No puedes cambiar la imagen de este paso.',
+        status: 403,
+      );
+    }
+    if (stepId <= 0) throw const ApiException('Paso no válido.', status: 422);
+    requireFeature(
+      'put',
+      task.className == null
+          ? '/student-tasks/{task_id}/steps/{step_id}/image'
+          : '/classes/{class_name}/tasks/{task_id}/steps/{step_id}/image',
+      'La imagen de apoyo visual de los pasos',
+    );
+    await _invalidateSteps(task.id);
+    final data = await api.uploadImage(
+      '${_stepPath(task)}/$stepId/image',
+      image,
+      filename,
+      fields: {
+        if (altText != null && altText.trim().isNotEmpty)
+          'alt_text': altText.trim(),
+      },
+      subject: 'la imagen del paso',
+    );
+    return _pasoConImagen(task, stepId, data, retirada: false);
+  }
+
+  @override
+  Future<TaskStep> removeTaskStepImage(AgendaTask task, int stepId) async {
+    if (!mayChangeContentImage(task)) {
+      throw const ApiException(
+        'No puedes cambiar la imagen de este paso.',
+        status: 403,
+      );
+    }
+    if (stepId <= 0) throw const ApiException('Paso no válido.', status: 422);
+    requireFeature(
+      'delete',
+      task.className == null
+          ? '/student-tasks/{task_id}/steps/{step_id}/image'
+          : '/classes/{class_name}/tasks/{task_id}/steps/{step_id}/image',
+      'La imagen de apoyo visual de los pasos',
+    );
+    await _invalidateSteps(task.id);
+    final data = await api.request(
+      'DELETE',
+      '${_stepPath(task)}/$stepId/image',
+    );
+    return _pasoConImagen(task, stepId, data, retirada: true);
+  }
+
+  /// Comprueba la respuesta de las imágenes de un paso. Al retirarla no debe
+  /// quedar dirección; al ponerla, ni dirección vacía ni texto alternativo
+  /// vacío. En los dos casos el paso conserva su descripción y su posición.
+  TaskStep _pasoConImagen(
+    AgendaTask task,
+    int stepId,
+    Json data, {
+    required bool retirada,
+  }) {
+    final alt = data['step_image_alt_text'];
+    final malLaImagen = retirada
+        ? data['image_url'] != null
+        : data['image_url'] is! String || alt is! String || alt.trim().isEmpty;
+    if (data['step_id'] != stepId ||
+        data['generic_task_id_fk'] != task.id ||
+        data['step_index'] is! int ||
+        (data['step_index'] as int) < 0 ||
+        data['step_description'] is! String ||
+        malLaImagen) {
+      throw ApiException(
+        retirada
+            ? 'El servidor no ha confirmado que la imagen del paso se haya retirado.'
+            : 'El servidor no ha confirmado correctamente la imagen del paso.',
+      );
+    }
+    return TaskStep.fromJson(data);
   }
 
   @override

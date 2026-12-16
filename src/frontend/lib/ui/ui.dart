@@ -13,6 +13,7 @@ export 'widgets/avatar_editor.dart';
 export 'widgets/brand.dart';
 export 'widgets/brand_logo.dart';
 export 'widgets/confetti.dart';
+export 'widgets/content_image_field.dart';
 export 'widgets/content_picture.dart';
 export 'widgets/pictogram_field.dart';
 export 'widgets/pictogram_icon.dart';

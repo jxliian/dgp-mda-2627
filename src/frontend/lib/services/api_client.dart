@@ -129,13 +129,29 @@ class ApiClient {
     String filename, {
     String path = '/users/me/avatar',
   }) async {
+    await uploadImage(path, bytes, filename, subject: 'la foto');
+  }
+
+  /// Sube un fichero por `multipart` y devuelve lo que contesta el servidor.
+  ///
+  /// Sirve para las fotos de perfil y para las imágenes de apoyo visual de
+  /// tareas y pasos: todas viajan en el campo `file`, y el texto alternativo
+  /// como un campo más del formulario.
+  Future<Json> uploadImage(
+    String path,
+    Uint8List bytes,
+    String filename, {
+    Map<String, String> fields = const {},
+    String subject = 'la imagen',
+  }) async {
     final request = http.MultipartRequest('PUT', uri(path));
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    request.fields.addAll(fields);
     request.files.add(
       http.MultipartFile.fromBytes('file', bytes, filename: filename),
     );
     try {
-      decode(
+      return decode(
         await http.Response.fromStream(
           await _client.send(request),
         ).timeout(timeout),
@@ -145,8 +161,8 @@ class ApiClient {
         'La subida tarda en responder. Vuelve a intentarlo.',
       );
     } on http.ClientException {
-      throw const ApiException(
-        'No se ha podido subir la foto. Comprueba la conexión.',
+      throw ApiException(
+        'No se ha podido subir $subject. Comprueba la conexión.',
       );
     }
   }

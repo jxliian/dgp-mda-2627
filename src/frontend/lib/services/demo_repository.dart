@@ -612,6 +612,15 @@ class DemoRepository implements AutovidaRepository {
     for (final target in targets) {
       _canAccess(target);
     }
+    // La imagen se consulta en la tarea guardada, no en la que llega: quien
+    // edita pudo cargar la tarea antes de que se le pusiera la foto, y el
+    // servidor no la pierde por eso ---su UPDATE no toca esas columnas---.
+    final guardadaAntes = previous == null
+        ? null
+        : _tasks.values
+              .expand((lista) => lista)
+              .where((t) => t.id == previous.id)
+              .firstOrNull;
     final task = AgendaTask(
       id: previous?.id ?? _nextTask++,
       title: draft.title,
@@ -626,6 +635,8 @@ class DemoRepository implements AutovidaRepository {
       alternativeId: draft.alternativeId,
       className: classroom,
       steps: previous?.steps ?? draft.steps,
+      imageUrl: guardadaAntes?.imageUrl ?? previous?.imageUrl,
+      imageAlt: guardadaAntes?.imageAlt ?? previous?.imageAlt,
       pictogramId: draft.pictogramId,
     );
     for (final username in targets) {
@@ -669,6 +680,19 @@ class DemoRepository implements AutovidaRepository {
         (t) => t.id == task.id && sameDay(t.date, task.date),
       );
     }
+    // Si la tarea ya no está en ninguna agenda, su imagen y las de sus pasos
+    // se van con ella: en el servidor desaparecen al borrarse la fila.
+    final sigue = _tasks.values.any(
+      (lista) => lista.any((t) => t.id == task.id),
+    );
+    if (!sigue) _olvidarImagenesDe(task.id);
+  }
+
+  /// Retira de la memoria la imagen de una tarea y las de todos sus pasos.
+  void _olvidarImagenesDe(int taskId) {
+    _contentImages.removeWhere(
+      (url, _) => url.startsWith('/student-tasks/$taskId/'),
+    );
   }
 
   /// Mezcla la estructura de los pasos, que es común a la tarea, con el
@@ -848,6 +872,8 @@ class DemoRepository implements AutovidaRepository {
       throw const ApiException('Paso no encontrado.', status: 404);
     }
     list.removeWhere((s) => s.id == stepId);
+    // La imagen del paso se va con él, como en el servidor.
+    _contentImages.remove(_urlDePaso(stored.id, stepId));
     _indexSteps(stored.id);
   }
 
@@ -999,6 +1025,135 @@ class DemoRepository implements AutovidaRepository {
       (t) => t.id == task.id && sameDay(t.date, task.date),
     );
     list[index] = task;
+  }
+
+  /// Imágenes de apoyo visual guardadas, por la dirección con la que se
+  /// sirven. El servidor guarda los bytes en la base de datos y los entrega
+  /// en un endpoint aparte; aquí se imita eso mismo.
+  final Map<String, Uint8List> _contentImages = {};
+
+  static String _urlDeTarea(int taskId) => '/student-tasks/$taskId/image';
+
+  static String _urlDePaso(int taskId, int stepId) =>
+      '/student-tasks/$taskId/steps/$stepId/image';
+
+  /// El mismo texto alternativo que generaría el servidor cuando no se
+  /// manda ninguno: nunca queda vacío.
+  static String _textoAlternativo(String? dado, String prefijo, String fuente) {
+    final limpio = dado?.trim() ?? '';
+    if (limpio.isNotEmpty) return limpio;
+    final base = fuente.trim();
+    return base.isEmpty
+        ? prefijo
+        : '$prefijo: ${base.length > 200 ? base.substring(0, 200) : base}';
+  }
+
+  void _reemplazarTarea(AgendaTask nueva) {
+    for (final lista in _tasks.values) {
+      for (var i = 0; i < lista.length; i++) {
+        if (lista[i].id == nueva.id && lista[i].className == nueva.className) {
+          lista[i] = nueva;
+        }
+      }
+    }
+  }
+
+  @override
+  Future<Uint8List?> contentImage(String url) async => _contentImages[url];
+
+  @override
+  Future<String> setTaskImage(
+    AgendaTask task,
+    Uint8List image,
+    String filename, {
+    String? altText,
+  }) async {
+    final stored = _stepTask(task, edit: true);
+    final url = _urlDeTarea(stored.id);
+    final alt = _textoAlternativo(altText, 'Imagen de la tarea', stored.title);
+    _contentImages[url] = image;
+    _reemplazarTarea(
+      AgendaTask.fromJson({
+        ...stored.toJson(),
+        'image_url': url,
+        'task_image_alt_text': alt,
+      }),
+    );
+    return alt;
+  }
+
+  @override
+  Future<void> removeTaskImage(AgendaTask task) async {
+    final stored = _stepTask(task, edit: true);
+    _contentImages.remove(_urlDeTarea(stored.id));
+    final datos = stored.toJson()
+      ..remove('image_url')
+      ..remove('task_image_alt_text')
+      ..remove('task_image');
+    _reemplazarTarea(AgendaTask.fromJson(datos));
+  }
+
+  @override
+  Future<TaskStep> setTaskStepImage(
+    AgendaTask task,
+    int stepId,
+    Uint8List image,
+    String filename, {
+    String? altText,
+  }) async {
+    final paso = _pasoGuardado(task, stepId);
+    final url = _urlDePaso(paso.$1.id, stepId);
+    final alt = _textoAlternativo(
+      altText,
+      'Imagen del paso',
+      paso.$2.description,
+    );
+    _contentImages[url] = image;
+    return _guardarPaso(paso.$1.id, stepId, {
+      'image_url': url,
+      'step_image_alt_text': alt,
+    });
+  }
+
+  @override
+  Future<TaskStep> removeTaskStepImage(AgendaTask task, int stepId) async {
+    final paso = _pasoGuardado(task, stepId);
+    _contentImages.remove(_urlDePaso(paso.$1.id, stepId));
+    return _guardarPaso(paso.$1.id, stepId, const {}, retirar: true);
+  }
+
+  /// La tarea guardada y su paso, comprobando permisos como el servidor.
+  (AgendaTask, TaskStep) _pasoGuardado(AgendaTask task, int stepId) {
+    if (stepId <= 0) throw const ApiException('Paso no válido.', status: 422);
+    final stored = _stepTask(task, edit: true);
+    final paso = (_stepRecords[stored.id] ?? <TaskStep>[]).where(
+      (s) => s.id == stepId,
+    );
+    if (paso.isEmpty) {
+      throw const ApiException('Paso no encontrado.', status: 404);
+    }
+    return (stored, paso.first);
+  }
+
+  /// Reescribe un paso sin tocar su posición: quitar la imagen no lo mueve.
+  TaskStep _guardarPaso(
+    int taskId,
+    int stepId,
+    Json cambios, {
+    bool retirar = false,
+  }) {
+    final lista = List<TaskStep>.of(_stepRecords[taskId] ?? []);
+    final donde = lista.indexWhere((s) => s.id == stepId);
+    final datos = lista[donde].toJson()..addAll(cambios);
+    if (retirar) {
+      datos
+        ..remove('image_url')
+        ..remove('step_image_alt_text')
+        ..remove('step_image');
+    }
+    lista[donde] = TaskStep.fromJson(datos);
+    _stepRecords[taskId] = lista;
+    return lista[donde];
   }
 
   @override

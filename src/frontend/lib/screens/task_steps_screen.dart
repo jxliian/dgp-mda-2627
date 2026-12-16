@@ -5,10 +5,13 @@
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
 // - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../models/validation.dart';
 import '../services/api_client.dart';
+import '../services/content_images.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'pictogram_picker_screen.dart';
@@ -205,9 +208,11 @@ class _TaskStepsScreenState extends State<TaskStepsScreen> {
           : Icons.radio_button_unchecked,
       // El dibujo del paso, cuando lo tiene: en una lista de pasos es lo
       // primero que se reconoce, antes que el texto.
-      leading: paso.pictogramId == null
+      leading: paso.pictogramId == null && paso.imageUrl == null
           ? null
           : ContentPicture(
+              imageUrl: paso.imageUrl,
+              alt: paso.imageAlt,
               pictogramId: paso.pictogramId,
               icon: Icons.image_outlined,
               size: 90,
@@ -248,13 +253,15 @@ class _TaskStepsScreenState extends State<TaskStepsScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            if (step.pictogramId == null)
+            if (step.pictogramId == null && step.imageUrl == null)
               Text(step.description)
             else
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ContentPicture(
+                    imageUrl: step.imageUrl,
+                    alt: step.imageAlt,
                     pictogramId: step.pictogramId,
                     icon: Icons.image_outlined,
                     size: 78,
@@ -335,6 +342,7 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
     description.text = widget.step?.description ?? '';
     position.text = '${(widget.step?.index ?? 0) + 1}';
     pictograma = widget.step?.pictogramId;
+    guardado = widget.step;
   }
 
   bool busy = false;
@@ -342,6 +350,47 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
 
   /// Pictograma de ARASAAC del paso, si se le pone uno.
   int? pictograma;
+
+  /// El paso tal y como está guardado: al principio el que se abrió, y
+  /// después el que devuelve el servidor, con su imagen al día.
+  TaskStep? guardado;
+
+  /// Imagen elegida cuando el paso todavía no existe. No hay a qué paso
+  /// subirla, así que espera a que el alta la confirme.
+  (Uint8List, String)? imagenPendiente;
+
+  /// Sube la imagen del paso, o la recuerda si el paso aún no existe.
+  Future<void> ponerImagen(Uint8List bytes, String filename) async {
+    final paso = guardado;
+    if (paso == null) {
+      setState(() => imagenPendiente = (bytes, filename));
+      return;
+    }
+    final nuevo = await AppScope.of(
+      context,
+    ).repository.setTaskStepImage(widget.task, paso.id, bytes, filename);
+    // La dirección no cambia al reemplazarla: hay que olvidar la copia
+    // guardada para que el resto de pantallas no enseñe la anterior.
+    _olvidarLaCache(paso.imageUrl);
+    if (mounted) setState(() => guardado = nuevo);
+  }
+
+  Future<void> quitarImagen() async {
+    final paso = guardado;
+    if (paso == null) {
+      setState(() => imagenPendiente = null);
+      return;
+    }
+    final nuevo = await AppScope.of(
+      context,
+    ).repository.removeTaskStepImage(widget.task, paso.id);
+    _olvidarLaCache(paso.imageUrl);
+    if (mounted) setState(() => guardado = nuevo);
+  }
+
+  void _olvidarLaCache(String? url) {
+    if (url != null) ContentImages.compartido.olvidarUna(url);
+  }
 
   @override
   void dispose() {
@@ -387,10 +436,21 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
           clearPictogram: cambiaElDibujo && pictograma == null,
         );
       }
+      // La imagen necesita un paso con número: la elegida durante el alta
+      // espera hasta aquí.
+      final pendiente = imagenPendiente;
+      final conImagen = pendiente == null
+          ? created
+          : await repo.setTaskStepImage(
+              widget.task,
+              created.id,
+              pendiente.$1,
+              pendiente.$2,
+            );
       if (!mounted) return;
       setState(() => busy = false);
       await WidgetsBinding.instance.endOfFrame;
-      if (mounted) Navigator.pop(context, created);
+      if (mounted) Navigator.pop(context, conImagen);
     } on Object catch (e) {
       if (mounted) {
         setState(() {
@@ -430,19 +490,43 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
         onPick: elegirPictograma,
         onClear: () => setState(() => pictograma = null),
       ),
+      const SizedBox(width: 12),
+      ContentImageField(
+        imageUrl: guardado?.imageUrl,
+        alt: guardado?.imageAlt,
+        icon: Icons.add_photo_alternate_outlined,
+        enabled: !busy,
+        size: 78,
+        onPick: ponerImagen,
+        onClear: quitarImagen,
+      ),
       const SizedBox(width: 16),
       Expanded(
         child: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Text(
-            pictograma == null
-                ? 'Puedes ponerle un dibujo de ARASAAC a este paso.'
-                : 'Este paso lleva un dibujo de ARASAAC.',
+            _apoyoDelPaso,
+            // El rótulo explica los dos apoyos; en pantallas estrechas se
+            // corta antes que empujar a los botones.
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ),
     ],
   );
+
+  /// Lo que acompaña a los dos botones de apoyo visual, según lo que ya
+  /// tenga el paso.
+  String get _apoyoDelPaso {
+    final conFoto = guardado?.imageUrl != null || imagenPendiente != null;
+    if (conFoto && pictograma != null) {
+      return 'Este paso lleva foto y dibujo de ARASAAC. Se le enseña la foto.';
+    }
+    if (conFoto) return 'Este paso lleva una foto.';
+    if (pictograma != null) return 'Este paso lleva un dibujo de ARASAAC.';
+    return 'Puedes ponerle un dibujo de ARASAAC o una foto a este paso.';
+  }
 
   @override
   Widget build(BuildContext context) => PopScope<TaskStep>(
