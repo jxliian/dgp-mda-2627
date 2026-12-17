@@ -37,6 +37,9 @@ LUNES = "2026-11-16"
 SABADO = "2026-11-14"
 
 PASSWORD_HASH = pwd_context.hash(PASSWORD)
+# Los usuarios de prueba pueden compartir este hash: recalcular bcrypt en cada
+# fixture costaba tiempo y no añade cobertura a las pruebas.
+STUDENT_PASSWORD_HASH = pwd_context.hash("1234")
 
 
 def stored_token(username: str) -> str:
@@ -73,7 +76,7 @@ def engine():
     test_engine.dispose()
 
 
-def _add_account(conn, username, full_name):
+def _add_account(conn, username, full_name, password_hash=PASSWORD_HASH):
     avatar_id = conn.execute(
         text(
             "INSERT INTO Avatar (alt_text, avatar_bin) "
@@ -89,7 +92,7 @@ def _add_account(conn, username, full_name):
         {
             "username": username,
             "full_name": full_name,
-            "password": PASSWORD_HASH,
+            "password": password_hash,
             "token": stored_token(username),
             "avatar_id": avatar_id,
         },
@@ -121,11 +124,7 @@ def _add_parent(conn, username):
 
 
 def _add_student(conn, username):
-    _add_account(conn, username, "Persona Alumna")
-    conn.execute(
-        text("UPDATE users SET password = :password WHERE username = :username"),
-        {"password": pwd_context.hash("1234"), "username": username},
-    )
+    _add_account(conn, username, "Persona Alumna", STUDENT_PASSWORD_HASH)
     conn.execute(
         text(
             "INSERT INTO Student (stud_usr, stud_access_main_col, stud_access_sec_col, "
