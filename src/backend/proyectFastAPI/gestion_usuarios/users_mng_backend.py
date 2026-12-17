@@ -35,6 +35,8 @@ DEFAULT_AVATAR_SVG = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12
 
 def _image_media_type(image: bytes) -> str | None:
     """Detecta PNG, JPEG o WebP por su firma y estructura básica."""
+    # PostgreSQL BYTEA puede llegar como memoryview (psycopg2), no solo bytes.
+    image = bytes(image)
     if image.startswith(b"\x89PNG\r\n\x1a\n") and len(image) >= 45:
         width = int.from_bytes(image[16:20], "big")
         height = int.from_bytes(image[20:24], "big")

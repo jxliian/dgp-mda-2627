@@ -1,6 +1,6 @@
 # AUTOVIDA: guía de ejecución y resolución de errores
 
-**Entorno:** Linux · **Rama:** `iteracion1` · **Revisión:** 11/11/2026
+**Entorno:** Linux · **Rama:** `iteracion1` · **Revisión:** 17/12/2026
 
 Esta guía explica cómo preparar el equipo, lanzar la aplicación con `scripts/levantar_backend.sh`, ejecutar Flutter durante el desarrollo y resolver los fallos habituales. Los comandos parten de la raíz del repositorio salvo que se indique otra ubicación.
 
@@ -16,6 +16,7 @@ La estructura y el funcionamiento del código Flutter se documentan en la [guía
    - [Demostración y cuentas de prueba](#15-demostración-y-cuentas-de-prueba)
    - [Web y Android](#16-destinos-web-y-android)
    - [Parada](#17-parada)
+   - [Tests del backend](#18-tests-del-backend)
 2. [Diagnóstico de errores](#2-diagnóstico-de-errores)
    - [Arranque y herramientas](#21-arranque-y-herramientas)
    - [Conexión HTTP](#22-conexión-http)
@@ -184,6 +185,23 @@ bash ./scripts/levantar_backend.sh --parar
 ```
 
 La opción no localiza procesos de Flutter o API abiertos en otras terminales. Si el acceso a Docker requiere privilegios, la parada puede necesitar el comando Compose correspondiente con `sudo`. El volumen se conserva; `down -v` no es una parada normal porque elimina datos.
+
+### 1.8. Tests del backend
+
+Los tests de API usan PostgreSQL y la base aislada `autovida_test`; su fixture la elimina y la vuelve a crear, sin tocar la base de la aplicación. No hace falta arrancar la API, pero PostgreSQL debe estar disponible y `DATABASE_URL` debe permitir crear y borrar esa base.
+
+Desde la raíz del repositorio:
+
+```bash
+cd src/backend/proyectFastAPI
+uv run --with pytest python -m pytest ../../../tests/integration -v
+```
+
+Para ejecutar solo los tests añadidos del banco predefinido y el ajuste de tareas visibles:
+
+```bash
+uv run --with pytest python -m pytest ../../../tests/integration/test_predefined_catalog.py ../../../tests/integration/test_student_visible_task_count.py -v
+```
 
 ## 2. Diagnóstico de errores
 

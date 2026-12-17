@@ -191,7 +191,7 @@ def get_predefined_task_image(task_id: Annotated[int, Path(gt=0)], db: Session =
     media_type = _image_media_type(row["task_image"])
     if media_type is None:
         raise_api_error(ErrorCode.AVATAR_INVALID_IMAGE)
-    return Response(content=row["task_image"], media_type=media_type,
+    return Response(content=bytes(row["task_image"]), media_type=media_type,
                     headers={"Cache-Control": "no-store", "X-Alt-Text": quote(row["task_image_alt_text"], safe="")})
 
 
@@ -284,7 +284,7 @@ def get_predefined_step_image(step_id: Annotated[int, Path(gt=0)], db: Session =
     media_type = _image_media_type(row["step_image"])
     if media_type is None:
         raise_api_error(ErrorCode.AVATAR_INVALID_IMAGE)
-    return Response(content=row["step_image"], media_type=media_type,
+    return Response(content=bytes(row["step_image"]), media_type=media_type,
                     headers={"Cache-Control": "no-store", "X-Alt-Text": quote(row["step_image_alt_text"], safe="")})
 
 
