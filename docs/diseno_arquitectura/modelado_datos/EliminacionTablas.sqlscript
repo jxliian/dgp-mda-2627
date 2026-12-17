@@ -9,6 +9,8 @@ DROP TABLE IF EXISTS class_stud CASCADE;
 DROP TABLE IF EXISTS class_staff CASCADE;
 DROP TABLE IF EXISTS Class CASCADE;
 
+-- El banco usa Tasks.task_is_predefined/task_category y Steps.step_is_predefined/
+-- step_category; las plantillas independientes se eliminan con Steps.
 DROP TABLE IF EXISTS Steps CASCADE;
 DROP TABLE IF EXISTS Canteen_Task CASCADE;
 DROP TABLE IF EXISTS Generic_Task CASCADE;
@@ -16,8 +18,8 @@ DROP TABLE IF EXISTS Tasks CASCADE;
 DROP TABLE IF EXISTS Alt_Tasks CASCADE;
 
 DROP TABLE IF EXISTS Parents CASCADE;
--- La tabla Student incluye sus campos de accesibilidad, también
--- stud_access_mainpage_tasks; se elimina junto con la especialización.
+-- Student incluye stud_access_predefined_tasks y el resto de ajustes de
+-- accesibilidad; todos se eliminan junto con la especialización.
 DROP TABLE IF EXISTS Student CASCADE;
 DROP TABLE IF EXISTS Staff CASCADE;
 DROP TABLE IF EXISTS Admn CASCADE;

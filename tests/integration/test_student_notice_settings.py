@@ -3,8 +3,8 @@
 - stud_access_notifications: aviso ON/OFF (por defecto true).
 - stud_access_notice_minutes: minutos de antelación (de 1 a 30, por defecto 5).
 
-Se guardan con la edición de usuario (PUT /users/student/{u}) y solo los cambia el
-administrador. El aviso lo calcula la app con la hora de inicio de la agenda.
+Se guardan con la edición de usuario (PUT /users/student/{u}). El aviso lo calcula
+la app con la hora de inicio de la agenda.
 """
 import pytest
 
@@ -67,6 +67,28 @@ def test_admin_cambia_el_aviso_junto_con_otros_ajustes(client):
     assert (ficha["stud_access_fontsize"], ficha["stud_access_notice_minutes"]) == (22, 2)
 
 
+@pytest.mark.parametrize("actor", ["madre", "lucia"])
+def test_tutor_y_personal_cambian_ajustes_de_un_alumno_asociado(client, actor):
+    response = cambiar(
+        client,
+        actor=actor,
+        stud_access_predefined_tasks=True,
+        stud_access_fontsize=22,
+    )
+    assert response.status_code == 200
+    ficha = client.get("/users/student/pablo", headers=as_user("admin")).json()
+    assert ficha["stud_access_predefined_tasks"] is True
+    assert ficha["stud_access_fontsize"] == 22
+
+
+@pytest.mark.parametrize("campo", ["full_name", "password"])
+def test_tutor_y_personal_no_cambian_datos_de_cuenta_del_alumno(client, campo):
+    for actor in ("madre", "lucia"):
+        value = "1234" if campo == "password" else "Otro valor"
+        response = cambiar(client, actor=actor, **{campo: value})
+        assert response.status_code == 403
+
+
 @pytest.mark.parametrize("campo,valor", [("stud_access_notifications", False), ("stud_access_notice_minutes", 2)])
 def test_el_alumno_no_puede_cambiar_sus_ajustes_de_aviso(client, campo, valor):
     response = cambiar(client, actor="pablo", **{campo: valor})
@@ -78,7 +100,7 @@ def test_el_alumno_sigue_pudiendo_cambiar_sus_ajustes_visuales(client):
     assert cambiar(client, actor="pablo", stud_access_fontsize=20).status_code == 200
 
 
-@pytest.mark.parametrize("actor", ["lucia", "madre", "ana"])
+@pytest.mark.parametrize("actor", ["pedro", "otra_madre", "ana"])
 def test_otros_usuarios_no_cambian_los_ajustes_de_aviso(client, actor):
     response = cambiar(client, actor=actor, stud_access_notice_minutes=10)
     assert response.status_code == 403

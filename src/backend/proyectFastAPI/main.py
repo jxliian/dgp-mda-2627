@@ -20,12 +20,16 @@ from .gestion_usuarios.users_mng_backend import router as users_router
 student_tasks_router = import_module(
     ".tareas alumnos.studs_tasks_backend", package=__package__
 ).router
+predefined_catalog_router = import_module(
+    ".tareas alumnos.predefined_catalog_backend", package=__package__
+).router
 
 app = FastAPI(title="AUTOVIDA API")
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(student_links_router)
 app.include_router(student_tasks_router)
+app.include_router(predefined_catalog_router)
 app.include_router(classes_router)
 
 

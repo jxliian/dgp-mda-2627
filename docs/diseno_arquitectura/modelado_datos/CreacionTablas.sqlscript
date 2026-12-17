@@ -36,7 +36,7 @@ CREATE TABLE Student (
         CHECK (stud_access_main_col ~ '^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$'),
     stud_access_sec_col VARCHAR(50) NOT NULL
         CHECK (stud_access_sec_col ~ '^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$'),
-    stud_access_ntasks_visible INT NOT NULL CHECK (stud_access_ntasks_visible >= 0),
+    stud_access_ntasks_visible INT NOT NULL CHECK (stud_access_ntasks_visible BETWEEN 1 AND 5),
     stud_access_pictograms BOOLEAN NOT NULL,
     stud_access_contrast BOOLEAN NOT NULL,
     stud_access_fontsize INT NOT NULL CHECK (stud_access_fontsize > 0),
@@ -47,6 +47,8 @@ CREATE TABLE Student (
     stud_access_talkback BOOLEAN NOT NULL,
     stud_access_profile_mod BOOLEAN NOT NULL,
     stud_access_task_mod BOOLEAN NOT NULL,
+    -- TRUE: el alumno solo incorpora tareas y pasos desde los bancos predefinidos.
+    stud_access_predefined_tasks BOOLEAN NOT NULL DEFAULT FALSE,
     stud_access_img_pwd BOOLEAN NOT NULL DEFAULT FALSE,
     stud_access_mainpage_tasks BOOLEAN NOT NULL DEFAULT TRUE,
     stud_access_npwd_imgs_visible SMALLINT NOT NULL DEFAULT 10
@@ -96,6 +98,8 @@ CREATE TABLE Tasks (
     task_start_hour TIME,
     task_duration INT NOT NULL CHECK (task_duration > 0),
     task_creator VARCHAR(50),
+    task_is_predefined BOOLEAN DEFAULT FALSE,
+    task_category VARCHAR(100),
     alt_task_id_fk INT UNIQUE,
     CONSTRAINT ck_tasks_pictogram_alt_text CHECK (
         (task_pictogram_id IS NOT NULL OR task_pictogram_alt_text IS NULL)
@@ -105,6 +109,7 @@ CREATE TABLE Tasks (
         (task_image IS NOT NULL AND task_image_alt_text IS NOT NULL AND length(trim(task_image_alt_text)) > 0)
         OR (task_image IS NULL AND task_image_alt_text IS NULL)
     ),
+    CONSTRAINT ck_tasks_category CHECK (COALESCE(task_is_predefined, FALSE) OR task_category IS NULL),
     CONSTRAINT fk_tasks_alt_tasks FOREIGN KEY (alt_task_id_fk) REFERENCES Alt_Tasks(alt_task_id) ON DELETE SET NULL
 );
 
@@ -130,7 +135,9 @@ CREATE TABLE Steps (
     step_image_alt_text VARCHAR(255),
     step_finished BOOLEAN,
     step_index INT,
-    generic_task_id_fk INT NOT NULL,
+    step_is_predefined BOOLEAN DEFAULT FALSE,
+    step_category VARCHAR(100),
+    generic_task_id_fk INT,
     CONSTRAINT ck_steps_pictogram_alt_text CHECK (
         (step_pictogram_id IS NOT NULL OR step_pictogram_alt_text IS NULL)
         AND (step_pictogram_alt_text IS NULL OR length(trim(step_pictogram_alt_text)) > 0)
@@ -139,6 +146,8 @@ CREATE TABLE Steps (
         (step_image IS NOT NULL AND step_image_alt_text IS NOT NULL AND length(trim(step_image_alt_text)) > 0)
         OR (step_image IS NULL AND step_image_alt_text IS NULL)
     ),
+    CONSTRAINT ck_steps_category CHECK (COALESCE(step_is_predefined, FALSE) OR step_category IS NULL),
+    CONSTRAINT ck_steps_task_or_predefined CHECK (generic_task_id_fk IS NOT NULL OR COALESCE(step_is_predefined, FALSE)),
     CONSTRAINT fk_steps_generic_task FOREIGN KEY (generic_task_id_fk) REFERENCES Generic_Task(task_id_fk) ON DELETE CASCADE
 );
 

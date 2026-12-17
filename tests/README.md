@@ -69,6 +69,19 @@ uv run --with pytest python -m pytest ../../../tests/integration -v   
    
 ```  
 La última ejecución de la suite completa fue `392 passed, 0 failed`. Incluyó los tests ARASAAC y la comprobación de que el aviso por conflicto al reanudar una tarea se dirige al personal creador o a los tutores según corresponda.
+
+Para mostrar la salida separada por bloques y obtener un resumen al final, desde
+`src/backend/proyectFastAPI` ejecuta:
+
+```bash
+bash ../../../tests/run_tests.sh
+```
+
+El script imprime primero la suite general de integridad y funcionalidad y luego
+la suite específica de seguridad. También muestra las 20 pruebas más lentas de
+cada bloque para ayudar a localizar regresiones de rendimiento. Son dos
+ejecuciones de pytest; cada una recrea `autovida_test`, por lo que hay que
+mantener `.env` apuntando a una base local exclusiva para pruebas.
    
     
    

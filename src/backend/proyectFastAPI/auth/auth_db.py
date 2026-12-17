@@ -40,7 +40,7 @@ class AuthDB:
             image_mode = role.lower() == "student"
             selected_fields = (
                 "account.password, profile.stud_access_img_pwd, "
-                "profile.stud_access_mainpage_tasks"
+                "profile.stud_access_mainpage_tasks, profile.stud_access_predefined_tasks"
                 if image_mode
                 else "account.password, FALSE AS stud_access_img_pwd"
             )
@@ -83,6 +83,9 @@ class AuthDB:
             if image_mode:
                 user["stud_access_mainpage_tasks"] = bool(
                     row["stud_access_mainpage_tasks"]
+                )
+                user["stud_access_predefined_tasks"] = bool(
+                    row["stud_access_predefined_tasks"]
                 )
             return success_response(
                 access_token=token,

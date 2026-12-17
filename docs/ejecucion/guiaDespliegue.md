@@ -53,6 +53,8 @@ sudo ufw allow from 192.168.1.0/24 to any port 8000 proto tcp
 
 No abras el puerto `5432` de PostgreSQL ni configures redirección de puertos del router para este despliegue local.
 
+El backend obtiene su esquema y datos de prueba de los SQL al usar `--borrar`; el banco de tareas/pasos y el ajuste de accesibilidad se incluyen en esos scripts.
+
 ## 3. Compilar el APK de depuración
 
 Desde la raíz del repositorio:

@@ -50,6 +50,7 @@ class ErrorCode(IntEnum):
     STAFF_EDIT_OTHER_TASK_DENIED = 1043
     STUDENT_EDIT_OTHER_TASK_DENIED = 1044
     TASK_STEPS_INCOMPLETE = 1045
+    STUDENT_PREDEFINED_ONLY = 1046
     USER_LOOKUP_FAILED = 1501
     USER_LIST_FAILED = 1502
     PASSWORD_UPDATE_FAILED = 1503
@@ -104,6 +105,7 @@ ERRORS: dict[ErrorCode, tuple[int, str]] = {
     ErrorCode.STAFF_EDIT_OTHER_TASK_DENIED: (403, "El personal solo puede modificar las tareas que él mismo ha asignado"),
     ErrorCode.STUDENT_EDIT_OTHER_TASK_DENIED: (403, "El alumno solo puede modificar las tareas creadas por él"),
     ErrorCode.TASK_STEPS_INCOMPLETE: (400, "No se puede completar la tarea hasta haber completado todos sus pasos"),
+    ErrorCode.STUDENT_PREDEFINED_ONLY: (403, "El alumno solo puede añadir tareas y pasos desde los bancos predefinidos"),
     ErrorCode.USER_LOOKUP_FAILED: (500, "No se pudo consultar el usuario"),
     ErrorCode.USER_LIST_FAILED: (500, "No se pudo consultar la lista de usuarios"),
     ErrorCode.PASSWORD_UPDATE_FAILED: (500, "No se pudo actualizar la contraseña"),

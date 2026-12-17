@@ -62,6 +62,7 @@ Las respuestas correctas usan `errorCode: 0` y `details: "successful"`. Los cód
 | 1043 |  El personal solo puede modificar las tareas que él mismo ha asignado |  403 |  El miembro del personal intenta modificar una tarea individual creada por otra cuenta, incluida una tarea de clase mediante la ruta de edición individual. |
 | 1044 |  El alumno solo puede modificar las tareas creadas por él |  403 |  El alumno intenta modificar una tarea de su agenda que fue creada por otra cuenta. |
 | 1045 |  No se puede completar la tarea hasta haber completado todos sus pasos |  400 |  El alumno intentó marcar como completada una tarea que todavía tiene algún paso pendiente. |
+| 1046 |  El alumno solo puede añadir tareas y pasos desde los bancos predefinidos |  403 |  El ajuste `stud_access_predefined_tasks` está activo y se intentó crear una tarea o paso directamente, fuera del banco. |
   
    
 **Errores internos**  
