@@ -1,0 +1,11 @@
+# Artefactos de compilación de LaTeX
+*.aux
+*.fdb_latexmk
+*.fls
+*.listing
+*.log
+*.out
+*.synctex.gz
+*.toc
+# PDF regenerado: el entregado está en la carpeta superior
+*-CLENCH.pdf

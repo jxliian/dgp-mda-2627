@@ -1,0 +1,802 @@
+% ==============================================================================
+% SECCIÓN 4.2 Y 4.3: HISTORIAS DE USUARIO Y DESCOMPOSICIÓN EN TAREAS
+% Generado a partir del contenido del PDF de la iteración 2.
+% ==============================================================================
+\subsection{Listado inicial de HU a desarrollar}
+
+Las historias de usuario se separan entre las previstas inicialmente y las añadidas posteriormente.
+Las estimaciones se expresan en puntos de historia, y los identificadores Scrum se muestran por
+separado y en orden numérico.
+
+\noindent\textbf{Historias previstas inicialmente}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.2cm}|}
+\hline
+\rowcolor{tableHeader}
+Ident. & Título de la historia de usuario & Estimación \\
+\hline
+SCRUM-28 & Como tutor, quiero modificar una tarea de la agenda del alumnos & 5 \\
+\hline
+SCRUM-38 & Como personal, quiero modificar una tarea de la agenda del alumno & 5 \\
+\hline
+SCRUM-48 & Como alumno, quiero modificar una tarea que yo mismo he creado & 5 \\
+\hline
+SCRUM-49 & Como alumno, quiero eliminar una tarea que yo mismo he creado & 3 \\
+\hline
+SCRUM-50 & Como alumno, quiero marcar como completada o no completada una tarea en mi lista de tareas & 5 \\
+\hline
+SCRUM-51 & Como alumno, quiero pausar una tarea que estoy realizando y reanudarla después & 13 \\
+\hline
+SCRUM-52 & Como alumno, quiero modificar mis ajustes de accesibilidad & 2 \\
+\hline
+SCRUM-53 & Como usuario, quiero poder visualizar la aplicación con pictogramas ARASAAC para que sea mas legible para mi & 5 \\
+\hline
+SCRUM-54 & Como alumno quiero crear los pasos a seguir para completar una tarea & 3 \\
+\hline
+SCRUM-55 & Como alumno quiero consultar los pasos que debo seguir para completar una tarea & 1 \\
+\hline
+SCRUM-56 & Como alumno quiero modificar los pasos a seguir para completar una tarea & 1 \\
+\hline
+SCRUM-57 & Como alumno quiero eliminar los pasos de las tareas que he creado & 2 \\
+\hline
+SCRUM-58 & Como tutor, quiero añadir pasos ordenados a una tarea & 3 \\
+\hline
+SCRUM-61 & Como tutor, quiero consultar los pasos de una tarea en su orden establecido & 1 \\
+\hline
+SCRUM-63 & Como tutor, quiero modificar los pasos de una tarea y su orden & 1 \\
+\hline
+SCRUM-65 & Como tutor, quiero eliminar pasos de una tarea & 2 \\
+\hline
+SCRUM-69 & Como personal, quiero añadir pasos ordenados a una tarea & 3 \\
+\hline
+SCRUM-73 & Como personal, quiero consultar los pasos de una tarea en su orden establecido & 1 \\
+\hline
+SCRUM-76 & Como personal, quiero modificar los pasos de una tarea y su orden & 1 \\
+\hline
+SCRUM-78 & Como personal, quiero eliminar pasos de una tarea & 2 \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{Historias añadidas posteriormente}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.2cm}|}
+\hline
+\rowcolor{tableHeader}
+Ident. & Título de la historia de usuario & Estimación \\
+\hline
+SCRUM-330 & Como alumno, quiero usar una secuencia de imágenes como contraseña & 3 \\
+\hline
+SCRUM-684 & Como usuario, quiero que mi aplicación se adapte correctamente a mi dispositivo tablet. & 5 \\
+\hline
+SCRUM-688 & Como usuario, quiero no tener que introducir mi email para usar la aplicación & 1 \\
+\hline
+SCRUM-689 & Como usuario, quiero tener mi propia foto de perfil, para que los demás usuarios puedan reconocerme & 3 \\
+\hline
+SCRUM-690 & Como usuario, quiero que al modificar el perfil de los alumnos, las opciones de accesibilidad estén en una pantalla distinta a los datos personales & 5 \\
+\hline
+SCRUM-691 & Como usuario, quiero que la aplicación se mantenga coherente en todas las pantallas (los botones de una misma tarea siempre en el mismo sitio) & 8 \\
+\hline
+SCRUM-692 & Como personal o tutor, quiero filtrar las tareas de mi alumno asignado por clases, estado y rol del creador & 2 \\
+\hline
+SCRUM-693 & Como alumno, quiero que al iniciar una tarea, se muestre el primer paso y el tiempo restante. & 2 \\
+\hline
+SCRUM-694 & Como alumno, quiero que al completar una tarea, se muestre una pantalla indicándolo. DGP \& MDA — Grado en Ingeniería Informática (UGR) & 2 \\
+\hline
+\end{tabularx}
+\end{center}
+
+\newpage
+\subsection{Descomposición en Tareas de Desarrollo}
+
+Cada historia de usuario cuenta con una tabla de subtareas y responsables. La estimación de cada
+subtarea reproduce la puntuación en puntos de historia de su SCRUM principal; no es una estimación
+independiente en horas. A continuación se encuentra la descomposición de cada HUs en tareas:
+
+\noindent\textbf{SCRUM-28 – Como tutor, quiero modificar una tarea de la agenda del alumno:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-151 & Recuperar los datos de la tarea seleccionada y mostrarlos en un formulario de edición. & 5 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-152 & Permitir modificar los campos habilitados y validar los valores antes de guardar. & 5 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-153 & Restringir la edición a tareas gestionables por el tutor y a las programadas fuera del horario escolar. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-154 & Guardar los cambios y actualizar la tarea en la agenda del alumno. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-155 & Probar la modificación, la validación, la cancelación, los permisos y el bloqueo de tareas del horario escolar. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-156 & Pasar de forma exitosa las pruebas de aceptación. & 5 & Pablo Hernández Ibáñez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-38 – Como personal, quiero modificar una tarea de la agenda del alumno:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-180 & Recuperar las tareas de los alumnos autorizados y mostrar los datos actuales de la tarea seleccionada. & 5 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-181 & Implementar un formulario para modificar los campos permitidos y validar los datos antes de guardar. & 5 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-182 & Restringir la edición al personal autorizado y a las tareas programadas dentro del horario escolar. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-183 & Guardar los cambios y reflejarlos en la agenda del alumno. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-184 & Probar la edición, la validación, la cancelación, los permisos y el bloqueo de tareas fuera del horario escolar. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-185 & Pasar de forma exitosa las pruebas de aceptación. & 5 & Pablo Hernández Ibáñez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-48 – Como alumno, quiero modificar una tarea que yo mismo he creado:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-214 & Mostrar al alumno las tareas que ha creado y permitir abrir una tarea para editarla. & 5 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-219 & Implementar la modificación de los campos permitidos y validar los datos obligatorios antes de guardar. & 5 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-221 & Comprobar que el alumno solo puede modificar sus propias tareas y no las asignadas por un tutor o personal. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-222 & Guardar los cambios y actualizar la tarea en la agenda del alumno. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-230 & Probar la edición correcta, los errores de validación, la cancelación y el control de permisos. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-232 & Pasar de forma exitosa las pruebas de aceptación. & 5 & Pablo Hernández Ibáñez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-49 – Como alumno, quiero eliminar una tarea que yo mismo he creado:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-233 & Mostrar al alumno las tareas que ha creado y permitir seleccionar una para eliminarla. & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-235 & Comprobar en la base de datos que la tarea pertenece al alumno y denegar la eliminación de tareas creadas por tutores o personal. & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-237 & Solicitar confirmación antes de eliminar y conservar la tarea si el alumno cancela la acción. & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-239 & Eliminar o desactivar la tarea y reflejar el cambio en la agenda. & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-241 & Probar la eliminación propia, la cancelación y el rechazo de intentos de eliminar tareas de otros usuarios. & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-243 & Pasar de forma exitosa las pruebas de aceptación. & 3 & Pablo de la Torre Roldán \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-50 – Como alumno, quiero marcar como completada o no completada una tarea en mi lista de tareas:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-244 & Implementar el cambio del estado de una tarea entre completada y no completada, mostrando visualmente el estado actual. & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-245 & Guardar el estado y notificar el cambio al tutor o profesor responsable del alumno. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-246 & Programar el tratamiento diario de las tareas completadas y trasladar las no completadas al día siguiente según los criterios de la historia. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-247 & Probar ambos cambios de estado, la actualización visual, la notificación y el tratamiento de las tareas al día siguiente. & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-248 & Pasar de forma exitosa las pruebas de aceptación. & 5 & Miguel Ángel Luque Gómez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-51 – Como alumno, quiero pausar una tarea que estoy realizando y reanudarla después:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-252 & Implementar los estados en curso y pausada y conservar el tiempo restante de la tarea al pausarla. & 13 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-253 & Detener el temporizador mientras la tarea esté pausada y permitir reanudarla desde el tiempo guardado. & 13 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-255 & Al reanudar, recalcular la programación de las tareas restantes y detectar conflictos con horarios establecidos. & 13 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-257 & Marcar la tarea como no completada si tanto la tarea no completada como la siguiente tienen hora de inicio y se solapan. & 13 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-258 & Probar la pausa y reanudación, la conservación del tiempo, la reprogramación y los avisos al tutor. & 13 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-260 & Pasar de forma exitosa las pruebas de aceptación. & 13 & Yeray Rodríguez Navas \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-52 – Como alumno, quiero modificar mis ajustes de accesibilidad:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-262 & Diseñar una pantalla de preferencias accesible desde la cuenta del alumno, con controles comprensibles y fáciles de usar. & 2 & Pablo de la Torre Roldán y Julián Carrión Tovar (equipo) \\
+\hline
+SCRUM-263 & Mostrar los valores actuales y permitir cambiar únicamente las opciones habilitadas para el alumno. & 2 & Pablo de la Torre Roldán y Julián Carrión Tovar (equipo) \\
+\hline
+SCRUM-266 & Guardar las preferencias en la cuenta del alumno y aplicarlas a su propia interfaz. & 2 & Pablo de la Torre Roldán y Julián Carrión Tovar (equipo) \\
+\hline
+SCRUM-267 & Ofrecer mensajes claros cuando los cambios se guarden o cuando haya que corregir un valor. & 2 & Pablo de la Torre Roldán y Julián Carrión Tovar (equipo) \\
+\hline
+SCRUM-268 & Probar la accesibilidad de la pantalla, la persistencia de los cambios y que el alumno no pueda editar la configuración de otros usuarios. & 2 & Pablo de la Torre Roldán y Julián Carrión Tovar (equipo) \\
+\hline
+SCRUM-269 & Confirmar que la selección de opciones del alumno se le asocia en la BD. & 2 & Pablo de la Torre Roldán y Julián Carrión Tovar (equipo) \\
+\hline
+SCRUM-270 & Pasar de forma exitosa las pruebas de aceptación. & 2 & Pablo de la Torre Roldán y Julián Carrión Tovar (equipo) \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-53 – Como usuario, quiero poder visualizar la aplicación con pictogramas ARASAAC para que sea mas legible para mi:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-271 & Definir cómo se almacena la referencia al pictograma y cómo se relaciona con la tarea o actividad correspondiente. & 5 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-272 & Integrar un catálogo consultable de pictogramas ARASAAC para que los perfiles autorizados puedan localizar y seleccionar el pictograma adecuado. & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-273 & Añadir la selección y asociación del pictograma a los flujos autorizados de creación y edición de tareas o actividades, y guardar la relación en la base de datos. & 5 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-275 & Mostrar el pictograma asociado en la agenda y en el detalle de la tarea o actividad, manteniendo también su nombre o descripción textual. & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-278 & Gestionar pictogramas inexistentes o no disponibles mediante una alternativa visual segura, sin impedir la consulta de la tarea. & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-279 & Validar los criterios de aceptación. & 5 & Pablo de la Torre Roldán \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-54 – Como alumno quiero crear los pasos a seguir para completar una tarea:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-289 & Diseñar la vista que permita al alumno añadir pasos a una tarea propia. & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-290 & Implementar la creación de pasos y su asociación con la tarea seleccionada. & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-291 & Guardar la posición de cada paso y permitir establecer o cambiar el orden de la secuencia. & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-292 & Validar que la tarea pertenece al alumno autenticado y persistir los pasos en la base de datos. & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-293 & Probar la creación de uno o varios pasos, su orden y la restricción a tareas propias. & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-294 & Pasar de forma exitosa las pruebas de aceptación. & 3 & Yeray Rodríguez Navas \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-55 – Como alumno quiero consultar los pasos que debo seguir para completar una tarea:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-284 & Implementar la interfaz que muestra los pasos asociados a la tarea seleccionada por el alumno & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-285 & Ordenar los pasos según su posición y mostrarlos en los detalles de la tarea & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-286 & Indicar claramente cuando la tarea no tenga pasos asociados & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-287 & Restringir la consulta a tareas visibles para el alumno autenticado & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-288 & Pasar de forma exitosa las pruebas de aceptación & 1 & Yeray Rodríguez Navas \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-56 – Como alumno quiero modificar los pasos a seguir para completar una tarea:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-274 & Mostrar los pasos de una tarea propia & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-276 & Implementar la interfaz que permite editar el contenido y el orden de cada paso & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-277 & Validar que el alumno es propietario de la tarea antes de aceptar cambios & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-280 & Guardar las modificaciones en la BD & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-281 & Actualizar las posiciones para conservar una secuencia ordenada & 1 & José Rodríguez Fernández \\
+\hline
+SCRUM-282 & Reflejar los cambios en la vista de detalles de la tarea & 1 & José Rodríguez Fernández \\
+\hline
+SCRUM-283 & Pasar de forma exitosa las pruebas de aceptación & 1 & Yeray Rodríguez Navas \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-57 – Como alumno quiero eliminar los pasos de las tareas que he creado:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-254 & Implementar la selección del paso a eliminar en la interfaz & 2 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-256 & Implementar el aviso de confirmación personalizable & 2 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-259 & Validar que el alumno es propietario de la tarea y solicitar confirmación antes de eliminar el paso & 2 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-261 & Eliminar el paso seleccionado en la BD & 2 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-264 & Actualizar el orden de los pasos restantes en la interfaz & 2 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-265 & Pasar de forma exitosa las pruebas de aceptación & 2 & Yeray Rodríguez Navas \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-58 – Como tutor, quiero añadir pasos ordenados a una tarea:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-242 & Crear interfaz para añadir pasos a una actividad & 3 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-249 & Añadir el paso a la actividad en la BD, con su posición ordenada en la actividad & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-250 & Mostrar los pasos en el orden establecido & 3 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-251 & Pasar de forma exitosa las pruebas de aceptación & 3 & Pablo de la Torre Roldán \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-61 – Como tutor, quiero consultar los pasos de una tarea en su orden establecido:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-231 & Diseñar la vista de consulta de los pasos de una actividad. & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-234 & Obtener los pasos asocuados a la actividad & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-236 & Ordenar los pasos según su posición en la actividad & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-238 & Mostrar el contenido de cada paso & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-240 & Pasar de forma exitosa las pruebas de aceptación & 1 & Pablo Hernández Ibáñez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-63 – Como tutor, quiero modificar los pasos de una tarea y su orden:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-223 & Diseñar la interfaz de selección de los pasos a modificar & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-224 & Diseñar la interfaz para modificar el contenido de un paso & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-225 & Implementar la verificación de la BD al cambiar la posición de un paso. & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-226 & Guardar los cambios realizados en los pasos en la BD & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-227 & Mostrar la actividad con los pasos actualizados & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-228 & Comprobar que el nuevo orden se mantiene correctamente & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-229 & Pasar de forma exitosa las pruebas de aceptación & 1 & Pablo Hernández Ibáñez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-65 – Como tutor, quiero eliminar pasos de una tarea:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-212 & Diseñar la opción de eliminación de un paso en la interfaz & 2 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-213 & Implementar la selección del paso que se quiere eliminar & 2 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-215 & Implementar el aviso de confirmación antes de eliminar el paso & 2 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-216 & Eliminar el paso de la actividad en la BD & 2 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-217 & Recalcular el orden de los pasos restantes & 2 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-218 & Actualizar la actividad mostrando los pasos restantes & 2 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-220 & Pasar de forma exitosa las pruebas de aceptación & 2 & Pablo de la Torre Roldán \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-69 – Como personal, quiero añadir pasos ordenados a una tarea:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-192 & Crear interfaz para añadir pasos a una actividad & 3 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-199 & Implementar la creación de un nuevo paso & 3 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-200 & Implementar la asignación de una posición a cada paso & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-201 & Validar el orden secuencial de los pasos & 3 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-202 & Permitir guardar los pasos asociados a la actividad & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-203 & Validar que los pasos asociados a una actividad se guardan correctamente en la BD & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-204 & Pasar de forma exitosa las pruebas de aceptación & 3 & Pablo de la Torre Roldán \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-73 – Como personal, quiero consultar los pasos de una tarea en su orden establecido:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-140 & Diseñar la vista de consulta de los pasos de una actividad & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-141 & Obtener los pasos asocuados a la actividad desde la BD & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-148 & Ordenar los pasos según su posición & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-150 & Pasar de forma exitosa las pruebas de aceptación & 1 & Pablo Hernández Ibáñez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-76 – Como personal, quiero modificar los pasos de una tarea y su orden:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-175 & Diseñar la interfaz de modificación de los pasos & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-176 & Actualizar el orden del resto de pasos cuando se modifica una posición & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-177 & Guardar los cambios realizados en la tabla de pasos de la BD & 1 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-178 & Mostrar la actividad con los pasos actualizados & 1 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-179 & Pasar de forma exitosa las pruebas de aceptación & 1 & Pablo de la Torre Roldán \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-78 – Como personal, quiero eliminar pasos de una tarea:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-118 & Diseñar la opción de eliminación de un paso & 2 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-119 & Implementar la selección del paso que se quiere eliminar & 2 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-120 & Implementar el aviso de confirmación antes de eliminar el paso & 2 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-121 & Eliminar el paso de la actividad en la BD & 2 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-122 & Recalcular el orden de los pasos restantes & 2 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-124 & Actualizar la actividad mostrando los pasos restantes & 2 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-127 & Pasar de forma exitosa las pruebas de aceptación & 2 & Pablo de la Torre Roldán \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-330 – Como alumno, quiero usar una secuencia de imágenes como contraseña:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-718 & Diseñar la interfaz de selección de imágenes & 3 & Pablo Hernández Ibáñez \\
+\hline
+SCRUM-719 & Implementar la lógica de validación y almacenamiento & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-720 & Asegurar la responsividad y accesibilidad & 3 & Pablo de la Torre Roldán \\
+\hline
+SCRUM-721 & Ejecutar y aprobar las pruebas de aceptación & 3 & Pablo Hernández Ibáñez \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-684 – Como usuario, quiero que mi aplicación se adapte correctamente a mi dispositivo tablet.:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-695 & Definir los puntos de corte en un solo sitio, con nombre y con el dispositivo real al que corresponde cada uno & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-696 & Sustituir los siete valores sueltos por esos puntos de corte & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-697 & Revisar las pantallas del alumno en tablet vertical (800×1280). & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-698 & Revisar el ancho máximo de línea: anchoMaximo son 1120 px y en apaisado deja renglones de más de 100 caracteres, incómodos de leer & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-699 & Añadir al banco de pruebas los dos tamaños reales del dispositivo del centro —1280×800 y 800×1280— y comprobar que no hay desbordamiento ni scroll en las pantallas del alumno & 5 & Julián Carrión Tovar \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-688 – Como usuario, quiero no tener que introducir mi email para usar la aplicación:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-722 & Modificar Base de Datos eliminando campo email & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-723 & Modificar comprobaciones en tareas relacionadas con correo & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-726 & Revisar dependencias del perfil y permisos & 1 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-727 & Ajustar pantalla de inicio de sesión & 1 & José Rodríguez Fernández \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-689 – Como usuario, quiero tener mi propia foto de perfil, para que los demás usuarios puedan reconocerme:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-724 & Añadir campo de foto de perfil a la Base de Datos & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-725 & Modificar herencia para que todos los usuarios tengan foto & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-728 & Crear endpoint de subida y actualización de foto & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-729 & Crear endpoint de eliminación de foto & 3 & Yeray Rodríguez Navas \\
+\hline
+SCRUM-730 & Validar subida y actualización & 3 & José Rodríguez Fernández \\
+\hline
+SCRUM-731 & Validar eliminación y estado por defecto & 3 & José Rodríguez Fernández \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-690 – Como usuario, quiero que al modificar el perfil de los alumnos, las opciones de accesibilidad estén en una pantalla distinta a los datos personales:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-700 & Crear la pantalla de accesibilidad del alumno, que recibe la cuenta y sus ajustes & 5 & Julián Carrión Tovar \\
+\hline
+SCRUM-701 & Sacar AccessEditor del editor de usuario y dejar en su lugar un botón en el bloque «Gestión de la cuenta» & 5 & Julián Carrión Tovar \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-691 – Como usuario, quiero que la aplicación se mantenga coherente en todas las pantallas (los botones de una misma tarea siempre en el mismo sitio):}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-702 & listar dónde aparece hoy cada acción (guardar, cancelar, eliminar, crear) en las 18 pantallas, contrastado con los bocetos de docs/Pantallas/ & 8 & Julián Carrión Tovar \\
+\hline
+SCRUM-703 & Unificar las acciones destructivas. Hoy «Eliminar tarea» aparece debajo de guardar/cancelar en el editor y al lado de «He terminado» en el detalle: son sitios distintos para el mismo botón & 8 & Julián Carrión Tovar \\
+\hline
+SCRUM-704 & Unificar las acciones de creación: «Crear usuario» está al final del contenido y «Tareas de toda el aula» en mitad de la pantalla & 8 & Julián Carrión Tovar \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-692 – Como personal/tutor, quiero filtrar las tareas de mi alumno asignado por clases, estado y rol del creador.:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+-- & Implementar el filtrado de tareas por clase, estado y rol del creador (sin subtarea desglosada en el CSV). & 2 & Amine Azzammouri y José Rodríguez Fernández (equipo) \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-693 – Como alumno, quiero que al iniciar una tarea, se muestre el primer paso y el tiempo restante.:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-711 & Recuperar el primer paso de la lista de pasos de la tarea actual & 2 & Miguel Ángel Luque Gómez \\
+\hline
+SCRUM-712 & Iniciar y mostrar el temporizador de la tarea & 2 & Julián Carrión Tovar \\
+\hline
+SCRUM-713 & Crear la interfaz que muestra el paso actual & 2 & Julián Carrión Tovar \\
+\hline
+SCRUM-714 & Mostrar por pantalla el paso actual & 2 & Julián Carrión Tovar \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\noindent\textbf{SCRUM-694 – Como alumno, quiero que al completar una tarea, se muestre una pantalla indicándolo.:}\par\nopagebreak
+\nopagebreak
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\centering\arraybackslash}p{2.3cm}|>{\raggedright\arraybackslash}X|>{\centering\arraybackslash}p{2.3cm}|>{\centering\arraybackslash}p{3.1cm}|}
+\hline
+\rowcolor{tableHeader}
+ID Tarea & Título de la tarea de desarrollo & Estimación \newline (puntos de historia) & Desarrollador responsable \\
+\hline
+SCRUM-715 & Crear la interfaz que muestra el mensaje final por pantalla & 2 & Julián Carrión Tovar \\
+\hline
+SCRUM-716 & Mostrar por pantalla el mensaje de compleción de la tarea & 2 & Julián Carrión Tovar \\
+\hline
+\multicolumn{4}{|l|}{\textbf{Observaciones:}} \\
+\hline
+\end{tabularx}
+\end{center}

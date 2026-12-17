@@ -1,0 +1,32 @@
+% ==============================================================================
+% ITERACIÓN 2 — DOCUMENTACIÓN PARA EL CLIENTE
+% Proyecto AUTOVIDA · CLENCH Software Development · 02/12/2026
+% Compilar con: latexmk -pdf IT2-CLIENTE-CLENCH.tex
+% ==============================================================================
+\documentclass[a4paper,11pt]{article}
+
+\input{estilo_clench.tex}
+
+\begin{document}
+\sloppy
+
+\input{secciones/00_portada.tex}
+
+% ==============================================================================
+% ÍNDICE GENERAL
+% ==============================================================================
+\newpage
+\pagenumbering{arabic}
+{
+  \hypersetup{linkcolor=textDark}
+  \tableofcontents
+}
+
+\newpage
+
+\input{secciones/01_documentacion_y_actas.tex}
+\input{secciones/02_documentos_desarrollo.tex}
+\input{secciones/03_guia_ejecucion.tex}
+\input{secciones/04_informe_pruebas.tex}
+
+\end{document}

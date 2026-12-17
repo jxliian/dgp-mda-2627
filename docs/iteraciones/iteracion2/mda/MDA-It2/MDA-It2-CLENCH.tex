@@ -1,0 +1,37 @@
+% ==============================================================================
+% DOCUMENTO MDA — ITERACIÓN 2
+% Proyecto AUTOVIDA · CLENCH Software Development · 06/12/2026
+% Compilar con: latexmk -pdf MDA-It2-CLENCH.tex
+% ==============================================================================
+\documentclass[a4paper,11pt]{article}
+
+\input{estilo_clench.tex}
+
+\begin{document}
+\sloppy
+
+\input{secciones/00_portada.tex}
+
+% ==============================================================================
+% ÍNDICE GENERAL
+% ==============================================================================
+\newpage
+\pagenumbering{arabic}
+{
+  \hypersetup{linkcolor=textDark}
+  \tableofcontents
+}
+
+\newpage
+
+\input{secciones/01_introduccion.tex}
+\input{secciones/02_cambios_revision.tex}
+\input{secciones/03_reparto_roles.tex}
+\input{secciones/04_plan_iteracion.tex}
+\input{secciones/05_evolucion_tablero.tex}
+\input{secciones/06_enlaces.tex}
+\input{secciones/07_bocetos.tex}
+\input{secciones/08_informes_reuniones.tex}
+\input{secciones/09_anexo.tex}
+
+\end{document}

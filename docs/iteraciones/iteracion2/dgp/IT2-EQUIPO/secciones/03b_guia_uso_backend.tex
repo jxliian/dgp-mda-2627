@@ -1,0 +1,890 @@
+\guiatitulo{Guía del backend AUTOVIDA}
+
+Esta guía describe las rutas HTTP que registra actualmente \texttt{proyectFastAPI/\allowbreak{}main.py}, qué usuarios pueden usarlas, qué validan y cómo afectan a los datos. Está escrita a partir del código del backend; no describe pantallas del frontend.
+
+\guiaapartado{Índice}
+\begin{indiceguia}
+  \item \hyperref[guia:usobackend:2]{Convenciones comunes}\dotfill\pageref{guia:usobackend:2}
+  \item \hyperref[guia:usobackend:3]{Salud de la API}\dotfill\pageref{guia:usobackend:3}
+  \item \hyperref[guia:usobackend:5]{Autenticación}\dotfill\pageref{guia:usobackend:5}
+  \item \hyperref[guia:usobackend:12]{Gestión de usuarios}\dotfill\pageref{guia:usobackend:12}
+  \item \hyperref[guia:usobackend:23]{Asociaciones alumno–tutor/personal}\dotfill\pageref{guia:usobackend:23}
+  \item \hyperref[guia:usobackend:29]{Tareas individuales de alumnos}\dotfill\pageref{guia:usobackend:29}
+  \item \hyperref[guia:usobackend:50]{Clases}\dotfill\pageref{guia:usobackend:50}
+  \item \hyperref[guia:usobackend:68]{Errores y lectura del estado}\dotfill\pageref{guia:usobackend:68}
+  \item \hyperref[guia:usobackend:69]{Interacciones entre módulos}\dotfill\pageref{guia:usobackend:69}
+  \item \hyperref[guia:usobackend:70]{Archivos de implementación}\dotfill\pageref{guia:usobackend:70}
+\end{indiceguia}
+
+\guiaapartado{Convenciones comunes}\label{guia:usobackend:2}
+
+\begin{itemize}
+  \item La API se conecta a PostgreSQL mediante una sesión SQLAlchemy por petición. La sesión se cierra al terminar la petición.
+  \item Las rutas protegidas esperan \texttt{Authorization: Bearer <token>}. El servidor calcula SHA-256 del token recibido y busca ese hash en \texttt{users.token}. El token sin hash solo se devuelve al iniciar sesión.
+  \item Cada usuario tiene un solo token activo. Un login correcto reemplaza el token guardado anteriormente; logout lo pone a \texttt{NULL}.
+  \item Los roles reconocidos son \texttt{admin}, \texttt{staff}, \texttt{student} y \texttt{parent}.
+  \item Las respuestas correctas usan el sobre \texttt{\{"errorCode": 0, "details": "successful", ...\}}. Los errores usan \texttt{\{"errorCode": <código>, "details": "<mensaje>"\}} y un estado HTTP asociado. Los errores de validación de FastAPI se presentan como código \texttt{1005} y HTTP 422. Los errores internos se presentan como código \texttt{1500} y HTTP 500, sin exponer detalles SQL.
+  \item Salvo donde se indica otro estado, las rutas correctas responden HTTP 200. Las rutas de creación que lo especifican responden HTTP 201.
+  \item La API ejecuta las mutaciones en transacciones y confirma los cambios con \texttt{COMMIT}; cuando detecta un error en una operación transaccional revierte con \texttt{ROLLBACK}.
+\end{itemize}
+
+\guiaapartado{Salud de la API}\label{guia:usobackend:3}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}} — Comprobar conexión con la base de datos}\label{guia:usobackend:4}
+
+No requiere autenticación. Ejecuta \texttt{SELECT 1} en PostgreSQL y devuelve \texttt{estado: "ok"} y \texttt{mensaje: "API conectada a PostgreSQL"} dentro del sobre de éxito. Si no se puede ejecutar la consulta, la respuesta pasa por el manejador de error interno.
+
+\textbf{Entrada:} sin cuerpo ni parámetros.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode": 0, "details": "successful", "estado": "ok", "mensaje": "API conectada a PostgreSQL"}
+\end{codigo}
+
+\guiaapartado{Autenticación}\label{guia:usobackend:5}
+
+\guiasubapartado{\texttt{POST /\allowbreak{}auth/\allowbreak{}login} — Iniciar sesión}\label{guia:usobackend:6}
+
+Recibe JSON con \texttt{username}, \texttt{password} y \texttt{role}. Usuario y contraseña deben ser cadenas no vacías; el username no puede contener espacios y no puede superar 50 caracteres. La contraseña no puede superar 72 bytes UTF-8. Además, para cualquier alumno debe tener exactamente cuatro dígitos ASCII (\texttt{0}–\texttt{9}), tanto en modo texto como con imágenes. El rol debe ser uno de los cuatro roles admitidos y no se admiten propiedades JSON adicionales.
+
+El servidor busca la cuenta en \texttt{users} junto a la tabla hija correspondiente al rol y compara la contraseña recibida con el hash bcrypt almacenado. Para cualquier alumno, la contraseña debe tener exactamente cuatro dígitos ASCII. En modo imágenes (\texttt{Student.stud\_access\_img\_pwd = true}), cada dígito es un ID y se permite repetir un ID; los dígitos se envían concatenados, sin comas ni separadores. El catálogo limita los IDs a \texttt{0}–\texttt{9}: los IDs \texttt{1}, \texttt{2}, \texttt{3} y \texttt{4} se envían como \texttt{1234}; cuatro selecciones del ID \texttt{0} se envían como \texttt{0000}. El backend comprueba la secuencia y compara su hash en \texttt{users.password}; los binarios e IDs no se guardan como credencial del usuario. En modo texto también se exigen cuatro dígitos, pero se pueden repetir. Si coincide, genera un token aleatorio, guarda su hash SHA-256 en \texttt{users.token} y confirma el cambio. El token anterior de ese usuario deja de servir. La respuesta incluye \texttt{access\_token}, \texttt{token\_type: "bearer"} y la identidad \texttt{\{username, role\}}.
+
+Una contraseña incorrecta o una combinación de usuario/rol que no corresponde devuelve \texttt{INVALID\_CREDENTIALS} (HTTP 401). El endpoint limita \texttt{role} a los cuatro valores admitidos; un valor distinto falla la validación de FastAPI y devuelve \texttt{INVALID\_REQUEST} (HTTP 422). Un fallo de infraestructura de autenticación devuelve \texttt{LOGIN\_FAILED} (HTTP 500).
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"username": "ana", "password": "contraseña", "role": "parent"}
+\end{codigo}
+
+\guiasubapartado{Respuesta correcta (el token real es aleatorio):}
+
+\begin{codigo}
+{"errorCode": 0, "details": "successful", "access_token": "<token>", "token_type": "bearer", "user": {"username": "ana", "role": "parent"}}
+\end{codigo}
+
+\guiasubapartado{Ejemplo de error:}
+
+\begin{codigo}
+{"errorCode": 1001, "details": "Usuario o contraseña incorrectos"}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}auth/\allowbreak{}password-images} — Consultar el catálogo de imágenes de contraseña}\label{guia:usobackend:7}
+
+No requiere sesión. Devuelve todas las imágenes, activas e inactivas, ordenadas por \texttt{pwd\_id}, incluyendo \texttt{pwd\_active}. \texttt{pwd\_bin} se entrega en Base64; el cliente debe decodificarlo como bytes de imagen. \textbf{En la pantalla de inicio de sesión deben aparecer todas las imágenes, también las inactivas}, para que un alumno pueda seguir seleccionando una imagen que ya forme parte de su contraseña. Al asignar o cambiar la contraseña gráfica de un alumno, \textbf{la interfaz de administración debe mostrar únicamente las imágenes activas}. El backend también valida que los cuatro IDs enviados al crear o cambiar esa contraseña correspondan a imágenes activas; se permite repetir un ID. Cada ID es un dígito entre \texttt{0} y \texttt{9}; el cliente concatena exactamente cuatro IDs, sin separadores.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","images":[{"pwd_id":1,"pwd_bin":"iVBORw0KGgo...","pwd_active":true},{"pwd_id":9,"pwd_bin":"/9j/4AA...","pwd_active":false}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}auth/\allowbreak{}login-mode?username=<usuario>\&role=<rol>} — Consultar el método de acceso}\label{guia:usobackend:8}
+
+No requiere sesión. Permite que el formulario sepa qué control de acceso mostrar antes de autenticar. Para \texttt{role=student} responde con el valor de \texttt{stud\_access\_img\_pwd}; si el usuario no existe, o el rol es distinto de \texttt{student}, devuelve \texttt{false}. No devuelve nombres ni otros datos de la cuenta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","stud_access_img_pwd":true}
+\end{codigo}
+
+\guiasubapartado{\texttt{POST}, \texttt{PUT} y \texttt{DELETE /\allowbreak{}auth/\allowbreak{}password-images} — Gestionar catálogo de imágenes}\label{guia:usobackend:9}
+
+Solo administrador. \texttt{POST /\allowbreak{}auth/\allowbreak{}password-images} añade una imagen con \texttt{multipart/\allowbreak{}form-data} en \texttt{file} y devuelve el \texttt{pwd\_id} generado. Los IDs posibles son \texttt{0}–\texttt{9}; se admiten diez imágenes en total. Si ya se han creado diez filas, otro \texttt{POST} responde HTTP 409 (\texttt{PASSWORD\_IMAGE\_LIMIT}). Desactivar una imagen no libera su ID ni el espacio del catálogo. \texttt{PUT /\allowbreak{}auth/\allowbreak{}password-images/\allowbreak{}\{pwd\_id\}} reemplaza el binario de una imagen activa. Se admiten PNG, JPEG y WebP hasta 5 MB.
+
+\texttt{DELETE /\allowbreak{}auth/\allowbreak{}password-images/\allowbreak{}\{pwd\_id\}} \textbf{no elimina la fila ni el archivo binario}: realiza una baja lógica y establece \texttt{pwd\_active = false}. Esto impide usar ese ID al crear o cambiar contraseñas gráficas. No se comprueba si algún alumno ya lo tiene en su contraseña. La contraseña existente sigue siendo verificable en el login porque se compara el hash de la secuencia y el login no consulta \texttt{pwd\_active}; para que el alumno pueda introducirla mediante imágenes, el cliente debe seguir permitiendo seleccionar/mostrar esa imagen inactiva. Por eso esta operación no revoca la contraseña ni permite borrar físicamente una imagen de forma segura. Si se necesita eliminarla por completo, primero habrá que cambiar las contraseñas gráficas que pudieran contener ese ID; el backend actual no puede identificar cuáles son a partir de sus hashes. El catálogo admite diez IDs (\texttt{0}–\texttt{9}) en total: desactivar una imagen no libera su ID ni permite reemplazarlo por otro.
+
+El endpoint de consulta devuelve siempre el catálogo completo; no hay una ruta separada que filtre imágenes activas. Por tanto, el cliente filtra por \texttt{pwd\_active} solo al preparar una contraseña para un alumno, y no filtra las inactivas en la pantalla de inicio de sesión. El lanzador carga diez PNG desde \texttt{scripts/\allowbreak{}assets/\allowbreak{}password\_animals} mediante \texttt{scripts/\allowbreak{}cargar\_imagenes\_contrasena.py}, en el orden abeja, caballo, conejo, elefante, gato, león, mariposa, pájaro, perro y pez; sus IDs son \texttt{0}–\texttt{9}, respectivamente. El cargador valida formato y tamaño, y solo inserta las imágenes si el catálogo está vacío; si ya contiene filas, las conserva. \texttt{RellenarTablas.sqlscript} contiene las cuentas, aulas y tareas de prueba, pero no incluye los binarios. Así, las imágenes permanecen como archivos y el SQL no depende de rutas locales ni contiene bloques Base64.
+
+\guiasubapartado{Respuesta de creación:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","pwd_id":5}
+\end{codigo}
+
+\guiasubapartado{\texttt{POST /\allowbreak{}auth/\allowbreak{}logout} — Cerrar sesión}\label{guia:usobackend:10}
+
+Requiere un Bearer válido. La dependencia primero verifica que el token corresponde a una sesión activa. Después, el endpoint guarda \texttt{NULL} en \texttt{users.token} para ese token y confirma la transacción. La respuesta identifica el usuario y rol cuya sesión se cerró. Si falta el token, no es válido o ya fue revocado, devuelve \texttt{INVALID\_TOKEN} (HTTP 401).
+
+\textbf{Entrada:} sin cuerpo. Cabecera: \texttt{Authorization: Bearer <token>}.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode": 0, "details": "successful", "username": "ana", "role": "parent"}
+\end{codigo}
+
+\guiasubapartado{Dependencias de autenticación utilizadas por otras rutas}\label{guia:usobackend:11}
+
+\begin{itemize}
+  \item \texttt{get\_current\_user} valida el Bearer y aporta \texttt{username} y \texttt{role} a la operación. Un token ausente o inválido impide acceder con HTTP 401.
+  \item \texttt{require\_admin} además exige el rol \texttt{admin}; el resto recibe \texttt{ADMIN\_REQUIRED} (HTTP 403).
+  \item Un token nuevo invalida el anterior para ese usuario. Cambiar contraseña o username también revoca la sesión al actualizar \texttt{users.token}.
+\end{itemize}
+
+\guiaapartado{Gestión de usuarios}\label{guia:usobackend:12}
+
+Todas las rutas de este grupo tienen prefijo \texttt{/\allowbreak{}users}.
+
+En este módulo, cada cuenta tiene una foto de perfil. La tabla común \texttt{users} referencia \texttt{Avatar} mediante \texttt{avatar\_id\_fk}; las especializaciones \texttt{Admn}, \texttt{Staff}, \texttt{Student} y \texttt{Parents} heredan esa foto a través de su relación con \texttt{users}. La referencia es obligatoria y las cuentas nuevas reciben una silueta SVG predeterminada.
+
+\guiasubapartado{\texttt{POST /\allowbreak{}users} — Crear usuario}\label{guia:usobackend:13}
+
+Solo administrador. Recibe un objeto JSON discriminado por \texttt{role}.
+
+Campos comunes obligatorios: \texttt{username}, \texttt{full\_name} y \texttt{password}. El username se recorta y no puede contener espacios; el nombre completo se recorta, debe contener alguna letra y no puede contener números. La contraseña no puede superar 72 bytes UTF-8 (límite de bcrypt). No se aceptan campos no definidos.
+
+Para \texttt{role: "student"} también son obligatorios todos los campos de accesibilidad: \texttt{stud\_access\_main\_col}, \texttt{stud\_access\_sec\_col}, \texttt{stud\_access\_ntasks\_visible}, \texttt{stud\_access\_pictograms}, \texttt{stud\_access\_contrast}, \texttt{stud\_access\_fontsize}, \texttt{stud\_access\_filters}, \texttt{stud\_access\_ndays\_visible}, \texttt{stud\_access\_prof\_mod}, \texttt{stud\_access\_timebar}, \texttt{stud\_access\_talkback}, \texttt{stud\_access\_profile\_mod}, \texttt{stud\_access\_task\_mod} y \texttt{stud\_access\_img\_pwd}. Los colores deben ser hexadecimales de 3 o 6 dígitos (por ejemplo, \texttt{\#abc} o \texttt{\#aabbcc}). Las cantidades visibles deben ser enteros JSON no negativos y el tamaño de fuente un entero JSON positivo. Los campos booleanos requieren \texttt{true} o \texttt{false} de JSON. La contraseña de cualquier alumno debe ser exactamente cuatro dígitos ASCII. Si \texttt{stud\_access\_img\_pwd} es \texttt{true}, esos dígitos son IDs del \texttt{0} al \texttt{9} que pueden repetirse; el backend comprueba que la imagen de cada ID esté activa y almacena el hash bcrypt en \texttt{users.password}. Por ejemplo, los IDs \texttt{1}, \texttt{2}, \texttt{3}, \texttt{4} se envían como \texttt{"1234"}; cuatro selecciones del ID \texttt{0} se envían como \texttt{"0000"}. Si el campo es \texttt{false}, se aceptan cuatro dígitos y pueden repetirse.
+
+La operación crea una imagen SVG predeterminada en \texttt{Avatar} y la asigna a \texttt{users.avatar\_id\_fk}; después inserta la especialización correspondiente en \texttt{Admn}, \texttt{Staff}, \texttt{Student} o \texttt{Parents}. La cuenta común nunca queda sin foto. Todas las inserciones se confirman conjuntamente. El username es único en la tabla común, por lo que no puede repetirse entre roles. Si ya existe, se devuelve \texttt{USERNAME\_TAKEN} (HTTP 409); otros errores de creación usan \texttt{USER\_CREATE\_FAILED} (HTTP 500).
+
+El rol se fija al crear la cuenta y es inmutable. Ni el propio usuario ni un administrador pueden cambiarlo después; para cambiar el rol hay que crear una cuenta nueva con el rol correcto.
+
+\guiasubapartado{JSON de entrada para estudiante:}
+
+\begin{codigo}
+{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false}
+\end{codigo}
+
+Con contraseña gráfica, el campo \texttt{password} recibe los IDs en el orden elegido. El ejemplo usa los IDs 1, 2, 3 y 4; deben existir y estar activos en el catálogo:
+
+\begin{codigo}
+{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":true}
+\end{codigo}
+
+\guiasubapartado{JSON de entrada para admin, staff o parent:}
+
+\begin{codigo}
+{"username":"ana","full_name":"Ana López","password":"clave","role":"parent"}
+\end{codigo}
+
+\begin{codigo}
+{"username":"ana","full_name":"Ana López","password":"clave","role":"parent"}
+\end{codigo}
+
+\guiasubapartado{Respuesta correcta:}
+
+\begin{codigo}
+{"errorCode": 0, "details": "successful"}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}users} y \texttt{GET /\allowbreak{}users?role=<rol>} — Listar usuarios}\label{guia:usobackend:14}
+
+Solo administrador. Sin \texttt{role}, reúne usuarios de las cuatro tablas hijas; con \texttt{role}, filtra a un solo rol. Cada resultado contiene username, full name, rol y \texttt{avatar\_url}. Para estudiantes también incluye sus atributos de accesibilidad. La lista se ordena por username. No devuelve contraseñas ni tokens.
+
+El parámetro \texttt{role} se valida contra los cuatro roles admitidos; un valor distinto devuelve \texttt{INVALID\_REQUEST} (HTTP 422). Los fallos de consulta devuelven \texttt{USER\_LIST\_FAILED} (HTTP 500).
+
+\textbf{Entrada:} sin cuerpo. Filtro opcional en query, por ejemplo \texttt{?role=student}.
+
+\guiasubapartado{Respuesta JSON (ejemplo abreviado):}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","users":[{"username":"ana","full_name":"Ana López","role":"parent","avatar_url":"/users/parent/ana/avatar-image"},{"username":"luis","full_name":"Luis Pérez","role":"student","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}} — Consultar una cuenta concreta}\label{guia:usobackend:15}
+
+Solo administrador. Busca una cuenta por username dentro del rol indicado y devuelve sus datos de perfil: \texttt{username}, \texttt{full\_name}, \texttt{role}, \texttt{avatar\_url} y preferencias de accesibilidad para estudiantes. No devuelve contraseña ni token. Si la cuenta no existe en ese rol, responde \texttt{USER\_NOT\_FOUND} (HTTP 404); si falla la consulta, \texttt{USER\_LOOKUP\_FAILED} (HTTP 500).
+
+\textbf{Entrada:} sin cuerpo. Ejemplo: \texttt{GET /\allowbreak{}users/\allowbreak{}parent/\allowbreak{}ana} con Bearer de administrador.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","username":"ana","full_name":"Ana López","avatar_url":"/users/parent/ana/avatar-image","role":"parent"}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}users/\allowbreak{}me} — Consultar mi propia ficha}\label{guia:usobackend:16}
+
+Requiere autenticación y devuelve únicamente la ficha del usuario asociado al token. El endpoint obtiene el rol y el username de la sesión; el cliente no puede indicar otra cuenta. Para el alumnado incluye los ajustes de accesibilidad (\texttt{stud\_access\_*}), de modo que pueda cargar su configuración al iniciar sesión. Para los demás roles devuelve los campos propios de su perfil. No devuelve contraseña ni token. Una sesión ausente o inválida recibe \texttt{INVALID\_TOKEN} (HTTP 401); si no se encuentra la ficha asociada a la sesión, responde \texttt{USER\_NOT\_FOUND} (HTTP 404).
+
+\textbf{Entrada:} sin cuerpo ni parámetros. Ejemplo: \texttt{GET /\allowbreak{}users/\allowbreak{}me} con el Bearer del alumno autenticado.
+
+\guiasubapartado{Respuesta JSON (ejemplo de alumno):}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"role":"student"}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}} — Editar perfil o datos de usuario}\label{guia:usobackend:17}
+
+Requiere autenticación. Un administrador puede editar cualquier cuenta. Un \texttt{parent} o \texttt{staff} solo puede editar su contraseña y no puede enviar \texttt{username}, \texttt{full\_name} ni \texttt{role}. Un \texttt{student} solo puede editar sus propios ajustes de accesibilidad, y únicamente si \texttt{stud\_access\_profile\_mod} está activado; si está desactivado, se rechaza la edición con \texttt{PROFILE\_UPDATE\_DENIED} (HTTP 403). El alumno no puede cambiar \texttt{username}, \texttt{full\_name}, contraseña ni \texttt{role}, ni modificar los indicadores reservados al administrador \texttt{stud\_access\_prof\_mod}, \texttt{stud\_access\_profile\_mod}, \texttt{stud\_access\_task\_mod} y \texttt{stud\_access\_img\_pwd}. Ningún usuario puede cambiar el rol de una cuenta: un administrador que envíe un \texttt{role} distinto del actual recibe \texttt{ROLE\_CHANGE\_DENIED} (HTTP 403); un usuario no administrador que envíe \texttt{role} recibe \texttt{PROFILE\_UPDATE\_DENIED} (HTTP 403).
+
+El JSON acepta campos opcionales: \texttt{username}, \texttt{role}, \texttt{full\_name}, \texttt{password} y campos \texttt{stud\_access\_*}. No se aceptan propiedades extra. Debe haber al menos un campo que modificar. El username y el nombre completo aplican validaciones iguales a las de creación; la contraseña está limitada a 72 bytes para cuentas no estudiantiles. Al crear o cambiar la contraseña de un alumno, debe tener exactamente cuatro dígitos ASCII, tanto en modo texto como en modo imágenes. Los valores numéricos y booleanos de accesibilidad deben usar sus tipos JSON correspondientes, y los colores deben seguir el formato hexadecimal indicado en creación.
+
+Cambiar username actualiza la clave común y las referencias en cascada; también actualiza \texttt{Tasks.task\_creator} y \texttt{Alt\_Tasks.alt\_task\_creator}. Cambiar username o contraseña invalida el token activo. Cambiar solo \texttt{full\_name} o accesibilidad no invalida el token. Si el administrador activa o desactiva \texttt{stud\_access\_img\_pwd}, debe enviar una contraseña nueva en la misma operación para que el usuario no pierda acceso. En ambos modos la contraseña debe tener cuatro dígitos; en modo imágenes, los IDs deben estar activos, aunque se repitan. El rol y su fila de especialización no se modifican mediante esta ruta.
+
+La respuesta de éxito devuelve el \texttt{username} y el rol resultante.
+
+Errores relevantes: \texttt{PROFILE\_UPDATE\_DENIED} (403), \texttt{ROLE\_CHANGE\_DENIED} (403), \texttt{USER\_NOT\_FOUND} (404), \texttt{USERNAME\_TAKEN} (409), \texttt{NO\_UPDATE\_FIELDS}, \texttt{INVALID\_REQUEST} y \texttt{LAST\_ADMIN} (400 según catálogo).
+
+\guiasubapartado{JSON de entrada (ejemplo de cambios parciales; solo se envían los campos que se desean modificar):}
+
+\begin{codigo}
+{"full_name":"Nombre actualizado","password":"1234"}
+\end{codigo}
+
+\guiasubapartado{Respuesta correcta:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","username":"ana","role":"parent"}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}} — Eliminar usuario}\label{guia:usobackend:18}
+
+Solo administrador. Borra la cuenta de \texttt{users} únicamente si existe la especialización indicada en la tabla hija del rol. Las claves foráneas determinan la eliminación de los datos dependientes. Para administradores, bloquea la tabla de administradores y comprueba que no sea el último antes de borrar. Si la cuenta no existe devuelve \texttt{USER\_NOT\_FOUND}; si se intenta borrar el último admin, \texttt{LAST\_ADMIN}. El token de la cuenta borrada deja de poder validarse al desaparecer el usuario.
+
+\textbf{Entrada:} sin cuerpo. Ejemplo: \texttt{DELETE /\allowbreak{}users/\allowbreak{}parent/\allowbreak{}ana}.
+
+\guiasubapartado{Respuesta correcta:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful"}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}/\allowbreak{}avatar} — Actualizar la foto de cualquier cuenta}\label{guia:usobackend:19}
+
+Solo administrador. Recibe \texttt{multipart/\allowbreak{}form-data} con el archivo en \texttt{file}, en PNG, JPEG o WebP y hasta 5 MB. El backend valida firma y estructura básica; devuelve \texttt{AVATAR\_INVALID\_IMAGE} (HTTP 422) o \texttt{AVATAR\_TOO\_LARGE} (HTTP 413) si no cumple los límites, y \texttt{USER\_NOT\_FOUND} si no existe el usuario en ese rol.
+
+La imagen se guarda en \texttt{Avatar.avatar\_bin} y \texttt{users.avatar\_id\_fk} se actualiza en la misma transacción. La foto anterior se elimina cuando ya no está referenciada. La cuenta conserva siempre una imagen asignada. La respuesta incluye \texttt{avatar\_id}, \texttt{media\_type} y un \texttt{avatar\_url} con la forma \texttt{/\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}/\allowbreak{}avatar-image}.
+
+\textbf{Entrada:} \texttt{PUT /\allowbreak{}users/\allowbreak{}parent/\allowbreak{}ana/\allowbreak{}avatar}, token Bearer de administrador y \texttt{multipart/\allowbreak{}form-data}; no es JSON.
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}users/\allowbreak{}me/\allowbreak{}avatar} — Actualizar mi propia foto}\label{guia:usobackend:20}
+
+Requiere token. \texttt{admin}, \texttt{staff} y \texttt{parent} pueden cambiar su propia imagen. \texttt{student} puede hacerlo solo si \texttt{stud\_access\_profile\_mod} está activado. Recibe el mismo archivo y aplica las mismas validaciones que la ruta de administración.
+
+\guiasubapartado{\texttt{GET /\allowbreak{}users/\allowbreak{}me/\allowbreak{}avatar} — Obtener mi foto}\label{guia:usobackend:21}
+
+Requiere token de cualquier rol y devuelve directamente la imagen con su tipo MIME. Si el archivo guardado no es un PNG, JPEG o WebP reconocido, devuelve la silueta SVG predeterminada. La respuesta usa \texttt{Cache-Control: no-store}.
+
+\guiasubapartado{\texttt{GET /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}/\allowbreak{}avatar-image} — Obtener la foto de una cuenta}\label{guia:usobackend:22}
+
+El administrador puede consultar cualquier cuenta y cada usuario autenticado puede consultar su propia foto. Un alumno puede consultar fotos de compañeros de sus clases, de sus tutores asociados y del personal asignado a esas clases. Un tutor puede consultar las fotos de sus alumnos asociados y del personal que enseña en las clases de esos alumnos. El personal puede consultar fotos del alumnado de las clases que imparte. Sin token, solo se sirven fotos del alumnado matriculado, para el acceso visual previo al login; no se exponen fotos de otros roles ni de alumnos sin clase. Las denegaciones autenticadas devuelven \texttt{ASSOCIATION\_ACCESS\_DENIED} (HTTP 403); las solicitudes anónimas tampoco reciben fotos fuera del directorio permitido. La respuesta usa \texttt{Cache-Control: no-store}.
+
+Las rutas anteriores \texttt{/\allowbreak{}users/\allowbreak{}students/\allowbreak{}me/\allowbreak{}avatar}, \texttt{/\allowbreak{}users/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}avatar} y \texttt{/\allowbreak{}users/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}avatar-image} se conservan como compatibilidad para clientes existentes.
+
+\guiaapartado{Asociaciones alumno–tutor/personal}\label{guia:usobackend:23}
+
+Todas las rutas usan el prefijo \texttt{/\allowbreak{}student-links}. La relación alumno-tutor se almacena directamente en \texttt{par\_stud}. La relación de un alumno con el personal se deriva de \texttt{class\_stud} y \texttt{class\_staff}: el alumno y los miembros del personal que imparten su clase quedan relacionados sin una tabla de enlace directa. No se crean ni borran cuentas desde este módulo.
+
+\guiasubapartado{\texttt{POST /\allowbreak{}student-links/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}parents/\allowbreak{}\{parent\_username\}} — Asociar tutor a alumno}\label{guia:usobackend:24}
+
+Solo administrador. Comprueba que existen el alumno y el tutor en \texttt{users} y sus tablas de rol. Inserta la relación alumno–tutor. Si ya existe, \texttt{ON CONFLICT DO NOTHING} evita duplicarla; la respuesta sigue siendo exitosa e indica \texttt{association\_created: false}. Si se creó, indica \texttt{true}.
+
+\textbf{Entrada:} sin cuerpo; usernames en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","association_created":true,"student_username":"luis","parent_username":"ana","relation":"tutor"}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}student-links/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}parents/\allowbreak{}\{parent\_username\}} — Desasociar tutor de alumno}\label{guia:usobackend:25}
+
+Solo administrador. Elimina únicamente esa relación de \texttt{par\_stud}. Si no existía, devuelve \texttt{ASSOCIATION\_NOT\_FOUND} (HTTP 404). No borra el alumno, el tutor ni otras relaciones.
+
+\textbf{Entrada:} sin cuerpo; usernames en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","student_username":"luis","parent_username":"ana"}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}student-links/\allowbreak{}students/\allowbreak{}\{student\_username\}} — Consultar tutores y personal de un alumno}\label{guia:usobackend:26}
+
+Solo administrador. Devuelve dos listas actuales: \texttt{parents} y \texttt{staff}. Cada entrada incluye username, full name y \texttt{avatar\_url}. Los padres salen de \texttt{par\_stud}; el personal se obtiene de la clase a la que pertenece el alumno y sus filas en \texttt{class\_staff}. Si el alumno aún no tiene clase, \texttt{staff} será una lista vacía. Si no existe el alumno, devuelve \texttt{ASSOCIATED\_ENTITY\_NOT\_FOUND} (HTTP 404).
+
+\textbf{Entrada:} sin cuerpo; username en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","student_username":"luis","parents":[{"username":"ana","full_name":"Ana López","avatar_url":"/users/parent/ana/avatar-image"}],"staff":[{"username":"marta","full_name":"Marta Ruiz","avatar_url":"/users/staff/marta/avatar-image"}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}student-links/\allowbreak{}parents/\allowbreak{}\{parent\_username\}/\allowbreak{}students} — Consultar alumnos de un tutor}\label{guia:usobackend:27}
+
+Requiere token. Un tutor consulta su propio listado; un administrador puede consultar cualquier tutor. Otros roles, o un tutor que intente consultar otro username, reciben \texttt{ASSOCIATION\_ACCESS\_DENIED} (HTTP 403). Devuelve \texttt{username} y \texttt{full\_name} de cada alumno asociado, ordenados por username. Sin asociaciones, devuelve \texttt{students: []}.
+
+\textbf{Entrada:} sin cuerpo; cabecera Bearer y username del tutor en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","parent_username":"ana","students":[{"username":"luis","full_name":"Luis Pérez"}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}student-links/\allowbreak{}staff/\allowbreak{}\{staff\_username\}/\allowbreak{}students} — Consultar alumnos de un miembro del personal}\label{guia:usobackend:28}
+
+Staff consulta su propio listado; admin puede consultar cualquier miembro del personal. Devuelve los alumnos inscritos en cualquiera de las clases que imparte ese miembro del personal, con \texttt{username} y \texttt{full\_name}, sin duplicados. Un resultado vacío es \texttt{students: []}.
+
+\textbf{Entrada:} sin cuerpo; cabecera Bearer y username del miembro del personal en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","staff_username":"marta","students":[{"username":"luis","full_name":"Luis Pérez"}]}
+\end{codigo}
+
+Las relaciones vigentes también controlan las tareas individuales. El tutor debe seguir asociado al alumno mediante \texttt{par\_stud}; el personal debe compartir con el alumno una clase vigente, comprobada mediante \texttt{class\_staff} y \texttt{class\_stud}. Al retirar al alumno de la clase o al personal de ella, desaparece ese acceso derivado. El cambio no afecta a relaciones con padres ni a otras clases.
+
+\guiaapartado{Tareas individuales de alumnos}\label{guia:usobackend:29}
+
+Prefijo \texttt{/\allowbreak{}student-tasks}. El personal (\texttt{staff}) puede crear tareas para alumnos inscritos en alguna clase que imparte; los tutores (\texttt{parent}) pueden hacerlo para alumnos enlazados mediante \texttt{par\_stud}. El alumno puede crear y eliminar solo sus propias tareas mediante las rutas \texttt{/\allowbreak{}me}, si \texttt{stud\_access\_task\_mod} está activado. El administrador no está autorizado por este router. Las rutas de edición de tareas alternativas siguen reservadas a \texttt{staff} y \texttt{parent}; también validan la relación actual con al menos un alumno asignado a la tarea.
+
+El estado de finalización se llama \texttt{task\_finished} en la base de datos y en las respuestas (no \texttt{task\_completed}). Se almacena por alumno y día en \texttt{stud\_task}, junto con \texttt{task\_status} (\texttt{pending}, \texttt{in\_progress}, \texttt{paused}, \texttt{completed} o \texttt{not\_completed}), \texttt{task\_remaining\_seconds}, \texttt{task\_started\_at}, la hora reprogramada, \texttt{completed\_date} y \texttt{carried\_from\_date}. El temporizador se calcula desde \texttt{task\_started\_at} y se detiene al pausar; el progreso individual de cada paso por alumno y día se almacena en \texttt{stud\_step}. El alumno registra el progreso de pasos y marca tareas como completadas o no completadas mediante \texttt{PATCH /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}/\allowbreak{}progress?task\_date=AAAA-MM-DD}.
+
+\guiasubapartado{\texttt{PATCH /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}/\allowbreak{}progress?task\_date=AAAA-MM-DD} — Registrar progreso de pasos y marcar tarea como completada o no completada}\label{guia:usobackend:30}
+
+Requiere token de alumno (\texttt{student}). No requiere \texttt{stud\_access\_task\_mod}, porque cualquier alumno puede completar o marcar como no completadas las tareas asignadas a su agenda (propias, de familia, de personal o de clase). Admite en el cuerpo JSON:
+
+\begin{itemize}
+  \item \texttt{step\_id} y \texttt{step\_finished} (ambos juntos): actualiza el progreso individual del paso para ese alumno y fecha.
+  \item \texttt{complete} (\texttt{true}/\texttt{false}) y/o \texttt{task\_status} (\texttt{"completed"}/\texttt{"not\_completed"}): marca la tarea como completada o no completada. Cuando se envía \texttt{step\_id} junto a \texttt{complete: false} (compatibilidad con el cliente de progreso paso a paso), solo se actualiza el paso sin trasladar la tarea.
+\end{itemize}
+
+Reglas funcionales:
+
+\begin{itemize}
+  \item Solo puede marcarse como completada cuando todos sus pasos asociados están completados por el alumno (\texttt{all\_steps\_completed: true}, \texttt{last\_step\_completed: true}, \texttt{can\_complete: true}); en caso contrario responde \texttt{TASK\_STEPS\_INCOMPLETE} (\texttt{1045}, HTTP 400).
+  \item Al marcarse como completada, \texttt{task\_finished} pasa a \texttt{true} y \texttt{task\_status} a \texttt{"completed"}, quedando reflejado en las vistas del tutor (\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}}), del personal y de la clase (\texttt{GET /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks}). En la vista del alumno (\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}me}) permanece visible el día en que se completó y desaparece de su lista al día siguiente (mientras tutores y personal siguen viendo el histórico completado). Si existía un traslado automático pendiente al día siguiente desde esa misma fecha, se elimina.
+  \item Al marcarse como no completada (\texttt{complete: false} sin \texttt{step\_id}, o \texttt{task\_status: "not\_completed"}), \texttt{task\_finished} pasa a \texttt{false}, \texttt{task\_status} a \texttt{"not\_completed"} y \texttt{moved\_to\_date} indica el día siguiente, creándose automáticamente la asignación pendiente en la agenda del alumno para \texttt{task\_date + 1 día} (sin duplicarla si ya existe).
+  \item Si se desmarca un paso de una tarea que ya estaba completada, la tarea vuelve automáticamente a estado \texttt{pending} (\texttt{task\_finished: false}).
+\end{itemize}
+
+\guiasubapartado{JSON de entrada (marcar un paso):}
+
+\begin{codigo}
+{"step_id": 7, "step_finished": true}
+\end{codigo}
+
+\guiasubapartado{JSON de entrada (marcar tarea como completada o no completada):}
+
+\begin{codigo}
+{"complete": true}
+\end{codigo}
+
+\begin{codigo}
+{"complete": false}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON (ejemplo):}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","stud_usr_fk":"luis","task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","creator_role":"staff","task_finished":true,"task_status":"completed","task_remaining_seconds":null,"task_started_at":null,"carried_from_date":null,"moved_to_date":null,"alt_task_id_fk":null,"task_date":"2026-11-10","task_index":0,"class_name_fk":"Primero A","steps":[{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":true,"step_index":0}],"all_steps_completed":true,"last_step_completed":true,"can_complete":true}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}?task\_date=AAAA-MM-DD} — Consultar tareas y pasos de un alumno por día}\label{guia:usobackend:31}
+
+Requiere personal asignado a una clase compartida con el alumno o tutor asociado mediante \texttt{par\_stud}. Devuelve las tareas de la agenda de ese alumno para la fecha indicada, ordenadas según \texttt{task\_index}; incluye también \texttt{class\_name\_fk} para identificar las asignaciones que proceden de una clase. Cada tarea incluye \texttt{steps}, ordenados por \texttt{step\_index} y \texttt{step\_id}, con descripción, estado e índice. Una tarea sin pasos devuelve \texttt{steps: []}. Si el alumno no existe, devuelve \texttt{TASK\_STUDENT\_NOT\_FOUND}; si el usuario autenticado no está asociado a él, devuelve \texttt{TASK\_STUDENT\_NOT\_ASSOCIATED}.
+
+\textbf{Entrada:} sin cuerpo. Ejemplo: \texttt{GET /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}luis?task\_date=2026-11-10}.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","stud_usr_fk":"luis","task_date":"2026-11-10","tasks":[{"task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":null,"task_date":"2026-11-10","task_index":0,"class_name_fk":"Primero A","steps":[{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0}] }]}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}me?task\_date=AAAA-MM-DD} — Consultar tareas y pasos propios por día}\label{guia:usobackend:32}
+
+Requiere token de alumno. Todos los alumnos pueden consultar su agenda, independientemente del permiso \texttt{stud\_access\_task\_mod}, que solo controla la creación o modificación de sus propias tareas. Devuelve las tareas de la agenda propia para esa fecha, en orden de \texttt{task\_index}. Si no hay tareas para ese día, \texttt{tasks} es una lista vacía.
+
+\textbf{Entrada:} sin cuerpo. Ejemplo: \texttt{GET /\allowbreak{}student-tasks/\allowbreak{}me?task\_date=2026-11-10}.
+
+\textbf{Respuesta JSON:} usa el mismo formato de la consulta de tareas de un alumno.
+
+\guiasubapartado{\texttt{POST /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}/\allowbreak{}resume?task\_date=AAAA-MM-DD} — Iniciar o reanudar una tarea}\label{guia:usobackend:33}
+
+Requiere token de alumno y una asignación de su agenda para esa fecha (no requiere \texttt{stud\_access\_task\_mod}). Inicia una tarea pendiente o reanuda una pausada desde \texttt{task\_remaining\_seconds}; rechaza tareas ya completadas, ya en curso o marcadas como no completadas. Si la tarea activa tiene hora y su tiempo restante se solapa con la siguiente, queda pendiente y no completada; el alumno continúa con la siguiente. Si el reajuste desplazara una tarea del personal fuera de 09:00–15:00, la tarea que se intentaba reanudar también queda pendiente y sin cambios de horario. En otro caso, se inicia el temporizador y las horas posteriores se desplazan para evitar solapamientos.
+
+Todas las tareas tienen duración positiva obligatoria (\texttt{task\_duration > 0}), por lo que el temporizador se activa siempre que se inicia una tarea (\texttt{has\_timer: true}). Además de \texttt{task\_status}, \texttt{task\_finished}, \texttt{skipped}, \texttt{task\_duration}, \texttt{has\_timer}, \texttt{remaining\_seconds} y \texttt{task\_started\_at}, la respuesta devuelve los pasos ordenados con el progreso individual del alumno (\texttt{steps}), el primer paso de la lista (\texttt{first\_step}, o \texttt{null} si la tarea no tiene pasos) y el paso actual pendiente (\texttt{current\_step}, que coincide con \texttt{first\_step} al iniciar la tarea).
+
+\guiasubapartado{\texttt{POST /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}/\allowbreak{}pause?task\_date=AAAA-MM-DD} — Pausar una tarea}\label{guia:usobackend:34}
+
+Requiere token de alumno y que la tarea de su agenda esté en curso. Detiene el temporizador, calcula el tiempo restante en segundos y guarda el estado \texttt{paused}. No altera tareas compartidas de otros alumnos. Reanudar una tarea no requiere \texttt{stud\_access\_task\_mod}, que solo controla la creación y eliminación de tareas propias.
+
+\guiasubapartado{\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}parents/\allowbreak{}me/\allowbreak{}task-notifications} — Consultar avisos del tutor}\label{guia:usobackend:35}
+
+Requiere token de tutor. Devuelve avisos pendientes de tareas creadas por la familia o por el alumno asociado cuando no se pueden reanudar por un conflicto de horario. Para tareas creadas por personal, el aviso se dirige al miembro del personal creador; el tutor sigue viendo el estado pendiente en la agenda del alumno. Los avisos se conservan en \texttt{task\_notifications}.
+
+\guiasubapartado{\texttt{PATCH /\allowbreak{}student-tasks/\allowbreak{}parents/\allowbreak{}me/\allowbreak{}task-notifications/\allowbreak{}\{notification\_id\}/\allowbreak{}read} — Marcar aviso como leído}\label{guia:usobackend:36}
+
+Requiere token de tutor. Solo permite marcar avisos destinados a ese tutor. Un aviso inexistente o de otro tutor devuelve \texttt{TASK\_NOT\_FOUND}.
+
+\guiasubapartado{\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}staff/\allowbreak{}me/\allowbreak{}task-notifications} — Consultar avisos del personal}\label{guia:usobackend:37}
+
+Requiere token de personal. Devuelve los avisos pendientes de tareas creadas por ese miembro del personal que no se pudieron reanudar sin romper el horario escolar.
+
+\guiasubapartado{\texttt{PATCH /\allowbreak{}student-tasks/\allowbreak{}staff/\allowbreak{}me/\allowbreak{}task-notifications/\allowbreak{}\{notification\_id\}/\allowbreak{}read} — Marcar aviso como leído}\label{guia:usobackend:38}
+
+Requiere token de personal. Solo permite marcar avisos destinados a ese miembro del personal. Un aviso inexistente o destinado a otra persona devuelve \texttt{TASK\_NOT\_FOUND}.
+
+\guiasubapartado{\texttt{POST /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}} — Crear tarea en la agenda de un alumno}\label{guia:usobackend:39}
+
+El frontend puede buscar pictogramas directamente en ARASAAC con \texttt{https:/\allowbreak{}/\allowbreak{}api.arasaac.org/\allowbreak{}v1/\allowbreak{}pictograms/\allowbreak{}es/\allowbreak{}search/\allowbreak{}\{keyword\}}. El backend no consulta esa API ni descarga imágenes: recibe y guarda el identificador numérico seleccionado. Para una tarea, el campo opcional es \texttt{task\_pictogram\_id}; para un paso, \texttt{step\_pictogram\_id}. Ambos aceptan un entero positivo o \texttt{null} y se devuelven en las respuestas y consultas. Si el ID no es entero positivo, la validación devuelve \texttt{INVALID\_REQUEST} (1005, HTTP 422); no existe un código específico para pictogramas. Al crear, omitir el campo equivale a dejarlo en \texttt{null}. En los \texttt{PUT} de modificación de tareas, el cuerpo reemplaza los datos de la tarea, por lo que omitirlo o enviarlo como \texttt{null} quita el pictograma; en los \texttt{PUT} de modificación de pasos, omitirlo conserva el valor y solo \texttt{null} lo quita. El cliente usa el ID con ARASAAC para presentar el pictograma.
+
+Responde HTTP 201. El JSON requiere \texttt{task\_title}, \texttt{task\_date} y \texttt{task\_duration}. La fecha es obligatoria, puede ser futura y no se limita al día actual. El título se recorta y debe contener entre 1 y 100 caracteres; la duración es un entero positivo expresado en minutos. Son opcionales \texttt{task\_start\_hour} (hora local sin zona), \texttt{alt\_task\_id\_fk} (entero positivo) y \texttt{task\_pictogram\_id} (identificador positivo de ARASAAC). \texttt{task\_index} no se envía: el backend lo calcula para la agenda del alumno. Si falta la duración, es \texttt{null} o no es positiva, FastAPI rechaza la petición con error de validación \texttt{1005} (HTTP 422). No admite propiedades adicionales.
+
+El alumno debe existir y el usuario autenticado debe estar asociado a él según su rol. El personal debe indicar \texttt{task\_start\_hour}; el intervalo completo \texttt{[hora de inicio, hora de inicio + duración)} debe quedar entre las 09:00 y las 15:00. \texttt{parent} puede indicar una hora, pero su intervalo completo no puede solaparse con \texttt{[09:00, 15:00)}. La franja escolar se aplica todos los días; por ahora tampoco se admiten tareas de tutor entre las 09:00 y las 15:00 en fin de semana. Los festivos no se distinguen hasta disponer de un calendario del centro. Las tareas de \texttt{parent} sin hora se permiten y se colocan después de todas las tareas con hora de esa fecha. En los límites, terminar exactamente a las 09:00 o empezar exactamente a las 15:00 no se considera solapamiento para tutores; el personal sí puede terminar exactamente a las 15:00. Si se indica alternativa, esta debe existir y no estar ya enlazada a otra tarea.
+
+La operación inserta los datos comunes en \texttt{Tasks} (sin estado de finalización), añade el subtipo \texttt{Generic\_Task} y crea la asignación \texttt{stud\_task} con alumno, tarea, índice calculado y fecha. \texttt{stud\_task.task\_finished} es el estado individual de esa asignación y nace en \texttt{false}. Completar una tarea en la agenda de un alumno no altera el estado de sus compañeros. Las tareas con hora se insertan según su hora respecto a las tareas de esa fecha; las tareas sin hora de \texttt{parent} se colocan al final, por lo que su índice queda después de la última tarea de \texttt{staff}. Las tareas de \texttt{parent} con hora anterior a las 09:00 quedan antes de las de \texttt{staff}, y las posteriores a las 15:00 quedan después. Si se inserta una tarea antes de otras, sus índices se desplazan para abrirle sitio. La agenda del alumno se bloquea durante el cálculo para serializar inserciones concurrentes. Todo se confirma en una transacción. La respuesta incluye el índice asignado. El esquema también impone \texttt{NOT NULL} y \texttt{CHECK (> 0)} en \texttt{Tasks.task\_duration} y \texttt{Alt\_Tasks.alt\_task\_duration}; las alternativas ya almacenadas deben cumplirlo aunque esta API solo las asocie.
+
+\texttt{CreacionTablas.sqlscript} contiene las instrucciones para crear las tablas y no las elimina. Para reiniciar el esquema se ejecuta primero \texttt{EliminacionTablas.sqlscript} y después \texttt{CreacionTablas.sqlscript}.
+
+\texttt{scripts/\allowbreak{}levantar\_backend.sh} prepara PostgreSQL y ejecuta los scripts SQL de \texttt{docs/\allowbreak{}diseno\_arquitectura/\allowbreak{}modelado\_datos}. Si el esquema aún no existe, crea las tablas desde \texttt{CreacionTablas.sqlscript} y carga las cuentas, clases y tareas de prueba desde \texttt{RellenarTablas.sqlscript}. Con \texttt{--borrar}, ejecuta en orden \texttt{EliminacionTablas.sqlscript}, \texttt{CreacionTablas.sqlscript} y \texttt{RellenarTablas.sqlscript}; después inicia el frontend y la API. Esta opción elimina los datos existentes. Las contraseñas de prueba son \texttt{1234} y se almacenan con hashes bcrypt incluidos en el script de datos. \texttt{scripts/\allowbreak{}datos\_de\_prueba.py} ya no forma parte del flujo de inicialización.
+
+Para usar los estados de pausa/reanudación, crear de nuevo la base desde los scripts SQL; no se actualizan esquemas anteriores.
+
+La hora de inicio es opcional para \texttt{parent} y \texttt{student}; si se omite, la tarea se coloca al final de la agenda. \texttt{staff} debe indicar la hora de inicio y su tarea debe quedar dentro del horario escolar. Tanto \texttt{parent} como \texttt{student} pueden indicar una hora fuera del horario escolar, validándose el intervalo completo.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"task_title":"Leer un cuento","task_date":"2026-11-10","task_duration":20,"task_start_hour":"16:30:00","alt_task_id_fk":3,"task_pictogram_id":1345}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON (valores de ejemplo):}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_start_hour":"16:30:00","task_duration":20,"task_creator":"ana","task_finished":false,"alt_task_id_fk":3,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}\{task\_id\}?task\_date=AAAA-MM-DD} — Modificar una tarea individual asignada}\label{guia:usobackend:40}
+
+Requiere sesión de tutor o personal asociado al alumno. \texttt{task\_date} identifica la fecha original. El personal solo puede modificar una tarea creada por su propia cuenta; si intenta modificar una tarea creada por otra cuenta devuelve \texttt{STAFF\_EDIT\_OTHER\_TASK\_DENIED} (HTTP 403). El tutor no puede modificar tareas creadas por personal (\texttt{PARENT\_EDIT\_STAFF\_TASK\_DENIED}, HTTP 403). Las tareas de clase deben editarse mediante \texttt{PUT /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}}; si se intenta usar esta ruta individual, el backend responde \texttt{TASK\_NOT\_FOUND}.
+
+El cuerpo reutiliza los campos de creación de tarea y reemplaza sus datos: \texttt{task\_title}, \texttt{task\_date} y \texttt{task\_duration} son obligatorios; \texttt{task\_start\_hour}, \texttt{alt\_task\_id\_fk} y \texttt{task\_pictogram\_id} son opcionales. Se aplican las reglas de asociación y horario correspondientes al rol. El backend recalcula el índice de agenda. Si la fecha no cambia, conserva la finalización y el progreso de pausa/reanudación; al moverla a otra fecha, la asignación empieza pendiente y sin progreso anterior. Omitir o enviar como \texttt{null} el pictograma lo quita.
+
+\guiasubapartado{\texttt{POST /\allowbreak{}student-tasks/\allowbreak{}me} — Crear una tarea propia}\label{guia:usobackend:41}
+
+Requiere token de alumno. El JSON acepta título, fecha, duración positiva en minutos y, opcionalmente, hora de inicio, alternativa y \texttt{task\_pictogram\_id}. Si se indica hora, el intervalo completo no puede solaparse con \texttt{[09:00, 15:00)}; si no se indica, la tarea se trata como tarea solo de duración y se coloca al final de la agenda, después de las tareas de \texttt{staff}. Una tarea con hora antes de las 09:00 queda antes de las tareas de \texttt{staff}; una tarea posterior a las 15:00 queda después. El alumno debe tener \texttt{stud\_access\_task\_mod = true}; si no, responde \texttt{STUDENT\_TASK\_MODIFICATION\_DENIED} (HTTP 403). Se crea una tarea \texttt{Generic\_Task} con \texttt{task\_creator} igual al username del alumno y una asignación \texttt{stud\_task} para ese mismo alumno. Devuelve HTTP 201.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"task_title":"Dibujar","task_date":"2026-11-10","task_start_hour":"16:30:00","task_duration":20,"task_pictogram_id":1345}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON (valores de ejemplo):}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":42,"task_title":"Dibujar","task_pictogram_id":1345,"task_start_hour":"16:30:00","task_duration":20,"task_creator":"luis","task_finished":false,"alt_task_id_fk":null,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}?task\_date=AAAA-MM-DD} — Modificar una tarea propia}\label{guia:usobackend:42}
+
+Requiere token de alumno y \texttt{stud\_access\_task\_mod = true}. \texttt{task\_date} identifica la fecha original de la asignación. Solo modifica una tarea individual que figure en la agenda del alumno autenticado y cuyo \texttt{Tasks.task\_creator} sea su propio username; no permite editar tareas de tutores, personal ni de clase. Si la tarea no está en su agenda devuelve \texttt{TASK\_NOT\_FOUND}; si está asignada pero la creó otra cuenta devuelve \texttt{STUDENT\_EDIT\_OTHER\_TASK\_DENIED} (HTTP 403). Sin permiso de modificación devuelve \texttt{STUDENT\_TASK\_MODIFICATION\_DENIED} (HTTP 403).
+
+El cuerpo reutiliza el de \texttt{POST /\allowbreak{}student-tasks/\allowbreak{}me}: requiere título, nueva fecha y duración positiva; hora, alternativa y \texttt{task\_pictogram\_id} son opcionales. Se aplican las mismas reglas de horario del alumno y se puede quitar la hora enviando \texttt{null} u omitiéndola. La edición recalcula el índice de la tarea en la agenda. Si conserva la misma fecha, mantiene el estado completado y el progreso de pausa/reanudación; si cambia de fecha, pasa a pendiente y reinicia el progreso. El pictograma se reemplaza con el valor recibido, por lo que omitirlo o enviar \texttt{null} lo quita. La respuesta contiene la tarea actualizada y su nueva fecha e índice.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"task_title":"Dibujar un paisaje","task_date":"2026-11-10","task_start_hour":"18:30:00","task_duration":35,"alt_task_id_fk":null,"task_pictogram_id":1345}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":42,"task_title":"Dibujar un paisaje","task_pictogram_id":1345,"task_start_hour":"18:30:00","task_duration":35,"task_creator":"luis","alt_task_id_fk":null,"task_finished":false,"stud_usr_fk":"luis","task_index":0,"task_date":"2026-11-10"}
+\end{codigo}
+
+\guiasubapartado{\texttt{POST /\allowbreak{}student-tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps} — Añadir un paso a una tarea individual}\label{guia:usobackend:43}
+
+Requiere sesión de \texttt{parent}, \texttt{staff} o \texttt{student}. Recibe \texttt{step\_description} como texto no vacío y acepta opcionalmente \texttt{step\_pictogram\_id} como identificador positivo de ARASAAC o \texttt{null}; \texttt{""} y texto compuesto solo de espacios se rechazan con \texttt{INVALID\_REQUEST} (HTTP 422). El tutor solo puede añadir pasos a una tarea propia que siga asignada a un alumno enlazado a su cuenta y la tarea debe estar completamente fuera del horario escolar (09:00–15:00). El personal puede añadir pasos a una tarea individual propia que siga asignada directamente a un alumno con quien comparte clase; debe estar completamente dentro del horario escolar. Las tareas de clase usan la ruta de pasos de clase. El alumno solo puede añadir pasos a tareas propias y necesita \texttt{stud\_access\_task\_mod = true}. La tarea debe ser de tipo \texttt{Generic\_Task}; las tareas inexistentes o no accesibles devuelven \texttt{TASK\_NOT\_FOUND} (HTTP 404). El paso se crea pendiente (\texttt{step\_finished: false}) y se añade al final de la secuencia.
+
+Antes de añadirlo, el backend bloquea la fila de la tarea y normaliza los índices existentes en orden ascendente de \texttt{step\_index} (los índices nulos van al final; los empates se resuelven por \texttt{step\_id}), dejándolos consecutivos desde cero. El nuevo paso recibe el siguiente índice. El bloqueo serializa creaciones y eliminaciones concurrentes para esa tarea. Responde HTTP 201.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"step_description":"Leer el enunciado","step_pictogram_id":5678}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0,"generic_task_id_fk":42}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}student-tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps/\allowbreak{}order} — Reordenar pasos de una tarea individual}\label{guia:usobackend:44}
+
+Solo personal (\texttt{staff}) puede cambiar el orden. La tarea debe ser individual, haber sido creada por el miembro del personal autenticado, seguir asignada directamente a un alumno con quien comparte clase y quedar dentro del horario escolar. El cuerpo contiene \texttt{step\_ids} en el orden nuevo. Debe incluir exactamente una vez cada paso de la tarea; no se permiten IDs repetidos, ajenos ni omitidos. Una lista vacía es válida solo cuando la tarea no tiene pasos. Las entradas inválidas devuelven \texttt{INVALID\_REQUEST} (HTTP 422); una tarea no accesible o no creada por el usuario devuelve \texttt{TASK\_NOT\_FOUND} (HTTP 404). El cambio de índices se guarda en una transacción y se hace visible en la siguiente consulta de agenda del alumno. Responde con la lista de pasos ya ordenada.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"step_ids":[9,7,8]}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":42,"steps":[{"step_id":9,"step_description":"Preparar el material","step_pictogram_id":null,"step_finished":false,"step_index":0},{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":1},{"step_id":8,"step_description":"Resolverlo","step_pictogram_id":null,"step_finished":false,"step_index":2}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}student-tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps/\allowbreak{}\{step\_id\}} — Modificar un paso individual}\label{guia:usobackend:45}
+
+Admite \texttt{step\_description} (texto no vacío), \texttt{step\_index} (entero desde cero) y/o \texttt{step\_pictogram\_id} (ID positivo de ARASAAC o \texttt{null} para quitarlo); no acepta campos extra y debe indicarse al menos uno. Omitir \texttt{step\_pictogram\_id} conserva el pictograma actual; enviarlo como \texttt{null} lo elimina. Si se omiten todos los campos, devuelve \texttt{NO\_UPDATE\_FIELDS} (HTTP 400); una descripción vacía o un índice negativo se rechazan con \texttt{INVALID\_REQUEST} (HTTP 422). El tutor puede editar pasos de una tarea propia solo mientras siga asociado al alumno destinatario y si la actividad queda fuera del horario escolar. El personal puede editar una tarea individual propia, asignada a un alumno con quien comparte clase, si queda dentro del horario escolar. El alumno puede editar pasos de tareas propias si \texttt{stud\_access\_task\_mod = true}. Estos permisos siguen las reglas de propiedad, asociación y horario aplicadas a las tareas individuales. No permite cambiar \texttt{step\_finished}. Si la tarea o el paso no existen o no son accesibles, devuelve \texttt{TASK\_NOT\_FOUND}; los rechazos por horario usan \texttt{PARENT\_TASK\_DURING\_SCHOOL\_HOURS} o \texttt{STAFF\_TASK\_OUTSIDE\_SCHOOL\_HOURS}.
+
+La actualización se realiza dentro de una transacción y conserva el estado del paso. Al indicar \texttt{step\_index}, los índices son desde cero y se mantienen consecutivos: si el destino está ocupado, los pasos intermedios se desplazan para hacerle sitio; si el valor solicitado supera el índice máximo actual, el paso se coloca en ese índice máximo. Por ejemplo, con índices \texttt{0, 1, 2}, solicitar \texttt{7} coloca el paso en \texttt{2}; no deja huecos. El paso se mueve dentro del mismo listado y los demás conservan su orden relativo. El backend bloquea la tarea mientras actualiza, de modo que la descripción y el orden se guardan juntos sin colisiones con otras operaciones de pasos. Los cambios aparecen en la siguiente consulta de agenda del alumno. Responde con el paso actualizado.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"step_description":"Leer el enunciado y subrayar las ideas clave"}
+\end{codigo}
+
+Para mover el paso \texttt{7} al índice \texttt{2}:
+
+\begin{codigo}
+{"step_index":2}
+\end{codigo}
+
+Se pueden cambiar contenido e índice en la misma petición:
+
+\begin{codigo}
+{"step_description":"Resolver y revisar el ejercicio","step_index":1}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","step_id":7,"step_description":"Leer el enunciado y subrayar las ideas clave","step_pictogram_id":5678,"step_finished":false,"step_index":1,"generic_task_id_fk":42}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps/\allowbreak{}\{step\_id\}} — Eliminar un paso de una tarea individual}\label{guia:usobackend:46}
+
+Requiere sesión de \texttt{parent}, \texttt{staff} o \texttt{student} y aplica los mismos permisos de tarea individual que la creación del paso: el tutor debe ser autor y mantener enlazado al alumno destinatario; el alumno debe ser autor y tener \texttt{stud\_access\_task\_mod = true}; el personal debe ser autor y seguir compartiendo clase con algún alumno al que la tarea esté asignada directamente. El tutor solo puede borrar pasos de tareas fuera del horario escolar y el personal solo de tareas dentro del horario escolar. El \texttt{step\_id} debe pertenecer al \texttt{task\_id} indicado. Una tarea o paso inexistente, ajeno o no accesible devuelve \texttt{TASK\_NOT\_FOUND} (HTTP 404); los rechazos por horario devuelven \texttt{PARENT\_DELETE\_DURING\_SCHOOL\_HOURS} o \texttt{STAFF\_DELETE\_OUTSIDE\_SCHOOL\_HOURS} (HTTP 400). No requiere cuerpo. La interfaz cliente debe pedir confirmación antes de enviar esta operación DELETE.
+
+La operación bloquea la tarea, elimina solo el paso indicado y reindexa los pasos restantes por el orden previo (\texttt{step\_index}, con \texttt{step\_id} como desempate) a \texttt{0..N-1}. Así no quedan huecos ni índices duplicados. La eliminación y la reordenación se confirman en la misma transacción. Devuelve \texttt{task\_id}, \texttt{deleted\_step\_id}, el índice que tenía el paso eliminado y el total de pasos restantes.
+
+\textbf{Ejemplo:} \texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}42/\allowbreak{}steps/\allowbreak{}7}.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":42,"deleted_step_id":7,"deleted_step_index":0,"remaining_steps":2}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}student-tasks/\allowbreak{}\{task\_id\}/\allowbreak{}alternative} — Cambiar tarea alternativa}\label{guia:usobackend:47}
+
+Requiere JSON con \texttt{alt\_task\_id\_fk}: un entero positivo para asociar una alternativa o \texttt{null} para quitarla. Solo permite modificar una tarea que haya creado el usuario autenticado y que esté asignada al menos a un alumno que siga asociado a él. La alternativa debe existir y no estar asignada a otra tarea. Devuelve los datos actualizados de la tarea. Si la alternativa está ocupada, devuelve \texttt{ALTERNATIVE\_TASK\_ALREADY\_ASSIGNED} (HTTP 409); si la tarea principal no es accesible o no existe, devuelve \texttt{TASK\_NOT\_FOUND}.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"alt_task_id_fk":3}
+\end{codigo}
+
+Para quitar la alternativa: \texttt{\{"alt\_task\_id\_fk": null\}}.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":41,"task_title":"Leer un cuento","task_start_hour":"16:30:00","task_duration":20,"task_creator":"ana","task_finished":false,"alt_task_id_fk":3}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}\{task\_id\}?task\_date=AAAA-MM-DD} — Quitar tarea de la agenda del alumno}\label{guia:usobackend:48}
+
+El \texttt{task\_date} de la query identifica la fecha de la asignación. El índice ya no se envía, porque puede cambiar al insertar tareas anteriores en la agenda. El backend localiza el índice vigente por alumno, tarea y fecha. Comprueba que el alumno exista, que siga asociado al usuario y que exista una fila \texttt{stud\_task} correspondiente.
+
+Si se conoce la hora de inicio, un tutor no puede quitar una tarea dentro del horario escolar y el personal no puede quitarla fuera del horario escolar (09:00 inclusive, 15:00 exclusive). Si la hora es \texttt{NULL}, se omite esa regla. La operación elimina únicamente la fila \texttt{stud\_task}, por lo que deja de estar asignada a ese alumno, pero no borra la tarea de \texttt{Tasks} ni el registro genérico. Devuelve los identificadores de la asignación quitada.
+
+\textbf{Entrada:} sin cuerpo. Ejemplo de ruta y query: \texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}luis/\allowbreak{}41?task\_date=2026-11-10}.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":41,"stud_usr_fk":"luis","task_date":"2026-11-10","task_index":0}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}?task\_date=AAAA-MM-DD} — Eliminar una tarea propia}\label{guia:usobackend:49}
+
+Requiere token de alumno y \texttt{stud\_access\_task\_mod = true}. Comprueba que la asignación corresponda al alumno autenticado y que \texttt{Tasks.task\_creator} también sea su username, para impedir que borre tareas de personal o tutores. Si la tarea tiene hora, su intervalo completo debe quedar fuera de \texttt{[09:00, 15:00)}; una tarea solo de duración sin hora también se puede eliminar. Si el intervalo se solapa con el horario escolar, responde \texttt{STUDENT\_TASK\_OUTSIDE\_SCHOOL\_HOURS} (HTTP 400). Sin permiso de modificación responde \texttt{STUDENT\_TASK\_MODIFICATION\_DENIED} (HTTP 403). Elimina la asignación indicada y, si la tarea propia ya no tiene ninguna otra asignación, elimina también su fila de \texttt{Tasks} y el \texttt{Generic\_Task} asociado; la cascada elimina sus pasos. Devuelve los identificadores de la asignación eliminada.
+
+\textbf{Entrada:} sin cuerpo. Ejemplo: \texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}42?task\_date=2026-11-10}.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":42,"stud_usr_fk":"luis","task_date":"2026-11-10","task_index":0}
+\end{codigo}
+
+\guiaapartado{Clases}\label{guia:usobackend:50}
+
+Prefijo \texttt{/\allowbreak{}classes}. Las clases se guardan en \texttt{Class}; \texttt{class\_staff} asocia personal a clases, \texttt{class\_stud} inscribe alumnos y \texttt{class\_task} vincula tareas grupales a una clase. \texttt{stud\_task.class\_name\_fk} marca las asignaciones a alumnos que proceden de una clase; las tareas individuales dejan ese campo nulo. El personal solo puede consultar o administrar una clase si está asignado a ella. El administrador puede consultar todas las clases y sus detalles, gestionar el catálogo y las asignaciones de personal, e inscribir o retirar alumnos de cualquier clase.
+
+\guiasubapartado{\texttt{POST /\allowbreak{}classes} — Crear clase}\label{guia:usobackend:51}
+
+Solo administrador. JSON \texttt{\{ "class\_name": "..." \}}. El nombre se recorta, debe quedar no vacío y no superar 50 caracteres. Crea la clase; si ya existe, devuelve \texttt{CLASS\_NAME\_TAKEN} (HTTP 409). Responde HTTP 201.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"class_name":"Primero A"}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A"}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}classes} — Listar clases}\label{guia:usobackend:52}
+
+La consulta es pública para permitir la selección de clase antes del login. Sin token, devuelve únicamente el campo \texttt{class\_name} para cada clase, sin otros datos. Con token, el administrador recibe todas las clases y el personal únicamente las clases que tiene asignadas; otros roles reciben \texttt{CLASS\_ACCESS\_DENIED} (HTTP 403). Cada clase autenticada incluye \texttt{class\_name}, \texttt{student\_count} y \texttt{students}; cada alumno incluye \texttt{username}, \texttt{full\_name} y \texttt{avatar\_url} con la ruta común de perfiles. El endpoint permite acceso anónimo solo a fotos de alumnos matriculados en alguna clase. Si el usuario autenticado no tiene clases visibles, \texttt{classes} es una lista vacía; si una clase no tiene alumnos, \texttt{students} es una lista vacía y \texttt{student\_count} vale 0.
+
+\textbf{Entrada:} sin cuerpo; cabecera Bearer opcional.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","classes":[{"class_name":"Primero A"},{"class_name":"Segundo B"}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}classes/\allowbreak{}\{class\_name\}} — Consultar detalle de clase}\label{guia:usobackend:53}
+
+Puede consultarse sin token para mostrar los alumnos de la clase elegida antes del login. El administrador y las solicitudes anónimas pueden consultar cualquier clase; el personal autenticado solo puede consultar una clase a la que esté asignado. Devuelve el nombre y los alumnos inscritos (\texttt{username}, \texttt{full\_name}, \texttt{avatar\_url}); no devuelve el personal asignado. Una clase inexistente da \texttt{CLASS\_NOT\_FOUND}; una clase existente a la que ese staff no está asignado da \texttt{CLASS\_ACCESS\_DENIED}. \texttt{students} puede estar vacía.
+
+\textbf{Entrada:} sin cuerpo; cabecera Bearer opcional y nombre de clase en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A","students":[{"username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image"}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}classes/\allowbreak{}\{current\_class\_name\}} — Renombrar clase}\label{guia:usobackend:54}
+
+Solo administrador. Recibe el nuevo nombre en \texttt{\{ "class\_name": "..." \}}. Renombra la clase; las relaciones conservan el vínculo mediante la clave foránea. Si la clase original no existe, devuelve \texttt{CLASS\_NOT\_FOUND}; si el nombre nuevo ya existe, \texttt{CLASS\_NAME\_TAKEN}.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"class_name":"Primero B"}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero B"}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}} — Eliminar clase}\label{guia:usobackend:55}
+
+Solo administrador. Elimina la clase, sus matrículas y asignaciones de tareas grupales. Las tareas vinculadas únicamente a esa clase se eliminan; si una tarea también conserva asignaciones directas a alumnos, esas asignaciones y la tarea se mantienen. No elimina las cuentas de alumnos ni de personal. Si no existe, devuelve \texttt{CLASS\_NOT\_FOUND}.
+
+\textbf{Entrada:} sin cuerpo; nombre de clase en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A"}
+\end{codigo}
+
+\guiasubapartado{\texttt{POST /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}staff/\allowbreak{}\{staff\_username\}} — Asignar personal a clase}\label{guia:usobackend:56}
+
+Solo administrador. Comprueba la clase y que la cuenta exista como miembro de \texttt{Staff}, y la añade a \texttt{class\_staff}. La inserción repetida no crea duplicado y responde correctamente. Errores: \texttt{CLASS\_NOT\_FOUND} o \texttt{CLASS\_STAFF\_NOT\_FOUND}.
+
+\textbf{Entrada:} sin cuerpo; clase y username en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A","staff_username":"marta"}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}staff/\allowbreak{}\{staff\_username\}} — Retirar personal de clase}\label{guia:usobackend:57}
+
+Solo administrador. Elimina la asignación correspondiente en \texttt{class\_staff}; no elimina la cuenta del personal, la clase, sus alumnos ni sus tareas. Al retirar la asignación, esa persona deja de acceder a la clase y a los alumnos que se le asociaban por compartirla. Si la clase no existe, devuelve \texttt{CLASS\_NOT\_FOUND}; si el personal no está asignado a ella, devuelve \texttt{CLASS\_STAFF\_NOT\_FOUND} (HTTP 404).
+
+\textbf{Entrada:} sin cuerpo; clase y username en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A","staff_username":"marta"}
+\end{codigo}
+
+\guiasubapartado{\texttt{POST /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}students/\allowbreak{}\{student\_username\}} — Inscribir alumno en clase}\label{guia:usobackend:58}
+
+Requiere token de administrador o de personal. El administrador puede inscribir en cualquier clase; el personal solo en una clase a la que esté asignado. Inscribe al alumno en \texttt{class\_stud}. Comprueba que sea un alumno existente y que no esté inscrito en otra clase. Al matricularlo, también le asigna las tareas que ya estén vinculadas a esa clase en \texttt{class\_task}, calculando el índice de cada una en su agenda. Repetir la asignación a la misma clase no duplica la matrícula ni las tareas. Responde HTTP 201. Otros roles reciben \texttt{CLASS\_ACCESS\_DENIED} (HTTP 403). Si ya está en otra clase, \texttt{STUDENT\_ALREADY\_IN\_CLASS} (HTTP 409); si no existe como alumno, \texttt{TASK\_STUDENT\_NOT\_FOUND}.
+
+\textbf{Entrada:} sin cuerpo; clase y username en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A","student_username":"luis","class_tasks_assigned":2}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}students/\allowbreak{}\{student\_username\}} — Retirar alumno de clase}\label{guia:usobackend:59}
+
+Requiere token de administrador o de personal. El administrador puede retirar alumnos de cualquier clase; el personal solo de una clase a la que esté asignado. En una transacción, elimina las asignaciones \texttt{stud\_task} marcadas como procedentes de esa clase y luego la inscripción \texttt{class\_stud}. Las tareas individuales del alumno, incluidas las creadas por el mismo profesor, se conservan. La tarea grupal sigue vinculada a la clase y seguirá disponible para los demás alumnos matriculados. Otros roles reciben \texttt{CLASS\_ACCESS\_DENIED} (HTTP 403). Si la relación no existe, devuelve \texttt{ASSOCIATION\_NOT\_FOUND}.
+
+\textbf{Entrada:} sin cuerpo; clase y username en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A","student_username":"luis","class_task_assignments_removed":2}
+\end{codigo}
+
+\guiasubapartado{\texttt{POST /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks} — Crear tarea para toda la clase}\label{guia:usobackend:60}
+
+Requiere staff asignado a la clase. Recibe título, fecha, hora de inicio y duración positiva en minutos; la alternativa y \texttt{task\_pictogram\_id} son opcionales. El ID debe ser un entero positivo de ARASAAC o \texttt{null}. La fecha es obligatoria y puede ser futura. Si falta la duración o la hora, o la tarea no queda íntegramente entre las 09:00 y las 15:00, se rechaza; también valida el título y que la alternativa exista y no esté ya asignada. \texttt{task\_index} no se envía: se calcula por separado para cada alumno según sus tareas de esa fecha. La respuesta incluye \texttt{task\_indexes}, un mapa de username a índice asignado.
+
+La clase debe tener al menos un alumno inscrito; de lo contrario devuelve \texttt{CLASS\_HAS\_NO\_STUDENTS}. Crea los datos comunes de la tarea, un registro \texttt{Generic\_Task}, una fila \texttt{class\_task} que la vincula a la clase y una fila \texttt{stud\_task} por cada alumno inscrito. Cada fila \texttt{stud\_task} guarda también el origen en \texttt{class\_name\_fk} y su \texttt{task\_finished} individual, inicialmente \texttt{false}. Calcula un índice individual para cada agenda y fecha. La operación es transaccional y responde HTTP 201 con la lista de alumnos incluidos y sus índices. La tarea existe como tarea de clase aunque más adelante se retire a todos los alumnos.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"task_title":"Lectura","task_date":"2026-11-10","task_duration":20,"task_start_hour":"10:00:00","alt_task_id_fk":3,"task_pictogram_id":1345}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON (alumnos y valores de ejemplo):}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":41,"task_title":"Lectura","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"class_name":"Primero A","students":["luis","sofia"],"task_indexes":{"luis":2,"sofia":0},"task_date":"2026-11-10"}
+\end{codigo}
+
+\guiasubapartado{\texttt{GET /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks} — Consultar tareas y pasos de una clase}\label{guia:usobackend:61}
+
+Requiere staff autenticado y asignado a la clase. Devuelve las tareas enlazadas mediante \texttt{class\_task}, su fecha, los alumnos que aún tienen una asignación de esa tarea originada en la clase y la lista \texttt{steps}, ordenada por \texttt{step\_index} y \texttt{step\_id}. \texttt{task\_finished} vale \texttt{true} solo cuando todas las asignaciones vigentes de alumnos de esa clase tienen \texttt{stud\_task.task\_finished = true}; si queda al menos una pendiente, vale \texttt{false}. \texttt{students\_finished} enumera a los alumnos que ya han completado la tarea (si ninguno lo ha hecho, es una lista vacía). \texttt{students} contiene todos los alumnos con asignación vigente. No incluye tareas individuales creadas por el personal para alumnos concretos.
+
+\textbf{Entrada:} sin cuerpo; nombre de clase en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A","tasks":[{"task_id":41,"task_title":"Lectura","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"task_date":"2026-11-10","students":["luis","sofia"],"students_finished":["luis"],"steps":[{"step_id":8,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0}]}]}
+\end{codigo}
+
+\guiasubapartado{\texttt{POST /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps} — Añadir un paso a una tarea de clase}\label{guia:usobackend:62}
+
+Requiere token de personal asignado a \texttt{\{class\_name\}}. La tarea debe estar vinculada a esa clase, ser de tipo \texttt{Generic\_Task} y tener un intervalo completamente incluido entre las 09:00 y las 15:00. No exige que el miembro del personal que añade el paso sea quien creó la tarea: cualquier miembro asignado a la clase puede añadir pasos. Si no está asignado a la clase, devuelve \texttt{CLASS\_ACCESS\_DENIED} (HTTP 403); si la tarea no pertenece a la clase, devuelve \texttt{TASK\_NOT\_FOUND} (HTTP 404); si queda fuera del horario, devuelve \texttt{STAFF\_TASK\_OUTSIDE\_SCHOOL\_HOURS} (HTTP 400). Recibe una descripción no vacía y, opcionalmente, \texttt{step\_pictogram\_id} como ID positivo de ARASAAC o \texttt{null}; crea el paso pendiente y lo coloca al final de la secuencia. Antes de insertar, bloquea la tarea y normaliza los índices existentes a una secuencia consecutiva desde cero; el nuevo paso recibe el siguiente índice. Las operaciones concurrentes de pasos para la misma tarea se serializan con el mismo bloqueo. Responde HTTP 201.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"step_description":"Leer el enunciado","step_pictogram_id":5678}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","step_id":8,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":1,"generic_task_id_fk":41,"class_name":"Primero A"}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps/\allowbreak{}order} — Reordenar pasos de una tarea de clase}\label{guia:usobackend:63}
+
+Solo puede reordenar el miembro del personal asignado a la clase que también creó la tarea. Debe tratarse de una tarea vinculada a \texttt{\{class\_name\}} y dentro del horario escolar. El cuerpo \texttt{step\_ids} debe incluir exactamente una vez todos los pasos de la tarea, en el orden deseado; si la tarea no tiene pasos, se puede enviar una lista vacía. No se puede reordenar la tarea de otro miembro del personal aunque se tenga acceso de consulta a la clase. Las listas incompletas, repetidas o con IDs ajenos devuelven \texttt{INVALID\_REQUEST} (HTTP 422); si la tarea no pertenece a la clase o no la creó el usuario, \texttt{TASK\_NOT\_FOUND} (HTTP 404). El backend bloquea la tarea, actualiza los índices en una transacción y responde con la lista ordenada. El alumno verá el contenido y el orden nuevos en su siguiente consulta de agenda.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"step_ids":[8,7]}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":41,"steps":[{"step_id":8,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_finished":false,"step_index":0},{"step_id":7,"step_description":"Preparar el material","step_pictogram_id":null,"step_finished":false,"step_index":1}],"class_name":"Primero A"}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps/\allowbreak{}\{step\_id\}} — Modificar un paso de una tarea de clase}\label{guia:usobackend:64}
+
+Solo el miembro del personal que creó la tarea y que sigue asignado a \texttt{\{class\_name\}} puede modificar el paso. La tarea debe pertenecer a esa clase y estar dentro del horario escolar. Admite \texttt{step\_description} no vacía, \texttt{step\_index} entero desde cero y/o \texttt{step\_pictogram\_id} (ID positivo de ARASAAC o \texttt{null} para quitarlo); debe enviarse al menos uno. Omitir el campo del pictograma conserva el valor actual; enviarlo como \texttt{null} lo elimina. No permite editar el estado del paso. Al cambiar el índice, desplaza los pasos ocupantes conservando su orden relativo y limita cualquier valor superior al índice máximo actual a ese máximo, sin dejar huecos. Si el personal no creó la tarea, no está asignado a la clase, el paso no pertenece a la tarea o la tarea queda fuera del horario, se devuelve el error catalogado correspondiente (\texttt{TASK\_NOT\_FOUND}, \texttt{CLASS\_ACCESS\_DENIED} o \texttt{STAFF\_TASK\_OUTSIDE\_SCHOOL\_HOURS}). La descripción, el pictograma y el nuevo orden se guardan en una transacción y quedan disponibles para el alumno en la siguiente consulta de agenda.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"step_description":"Leer el enunciado y subrayar las ideas clave"}
+\end{codigo}
+
+Para colocar el paso en el último índice existente, se puede enviar un índice superior al máximo, por ejemplo \texttt{\{"step\_index": 999\}}; el servidor lo limita al índice máximo actual.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","step_id":8,"step_description":"Leer el enunciado y subrayar las ideas clave","step_pictogram_id":5678,"step_finished":false,"step_index":0,"generic_task_id_fk":41,"class_name":"Primero A"}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}/\allowbreak{}steps/\allowbreak{}\{step\_id\}} — Eliminar un paso de una tarea de clase}\label{guia:usobackend:65}
+
+Requiere personal asignado a \texttt{\{class\_name\}}; no necesita que ese miembro haya creado la tarea ni el paso. La tarea debe estar vinculada a la clase indicada, el paso al \texttt{task\_id} y el intervalo de la tarea debe quedar dentro de 09:00–15:00. Si no está asignado a la clase, devuelve \texttt{CLASS\_ACCESS\_DENIED} (HTTP 403); si la tarea o el paso no corresponden a esa clase y tarea, devuelve \texttt{TASK\_NOT\_FOUND} (HTTP 404); si la tarea está fuera del horario, devuelve \texttt{STAFF\_DELETE\_OUTSIDE\_SCHOOL\_HOURS} (HTTP 400). No requiere cuerpo. La interfaz cliente debe pedir confirmación antes de enviar esta operación DELETE.
+
+Elimina únicamente el paso indicado. En la misma transacción reordena los pasos restantes según su orden previo y los renumera consecutivamente desde cero. El bloqueo de la tarea evita que una creación o eliminación concurrente deje huecos o índices repetidos.
+
+\textbf{Ejemplo:} \texttt{DELETE /\allowbreak{}classes/\allowbreak{}Primero\%20A/\allowbreak{}tasks/\allowbreak{}41/\allowbreak{}steps/\allowbreak{}8}.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":41,"deleted_step_id":8,"deleted_step_index":1,"remaining_steps":1,"class_name":"Primero A"}
+\end{codigo}
+
+\guiasubapartado{\texttt{PUT /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}} — Editar tarea de clase}\label{guia:usobackend:66}
+
+Requiere staff asignado a la clase y que la tarea esté vinculada a ella. Recibe el mismo JSON que la creación de tarea grupal, incluido \texttt{task\_pictogram\_id}; si se omite o envía \texttt{null}, se quita el pictograma asociado. Actualiza los datos comunes de \texttt{Tasks} y la fecha de \texttt{class\_task}, retira las asignaciones originadas por esa clase y las vuelve a crear para los alumnos actualmente matriculados, con índices calculados para sus agendas. Si la misma tarea conserva asignaciones individuales, estas no se borran, aunque sus datos comunes sí reflejan la edición. Usa los errores \texttt{TASK\_NOT\_FOUND}, \texttt{ALTERNATIVE\_TASK\_NOT\_FOUND}, \texttt{ALTERNATIVE\_TASK\_ALREADY\_ASSIGNED} y \texttt{STAFF\_TASK\_OUTSIDE\_SCHOOL\_HOURS} cuando corresponda.
+
+\guiasubapartado{JSON de entrada:}
+
+\begin{codigo}
+{"task_title":"Lectura comprensiva","task_date":"2026-11-11","task_duration":25,"task_start_hour":"10:00:00","alt_task_id_fk":3,"task_pictogram_id":1345}
+\end{codigo}
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","task_id":41,"task_title":"Lectura comprensiva","task_pictogram_id":1345,"task_start_hour":"10:00:00","task_duration":25,"task_creator":"marta","task_finished":false,"alt_task_id_fk":3,"class_name":"Primero A","task_date":"2026-11-11","task_indexes":{"luis":2,"sofia":0}}
+\end{codigo}
+
+\guiasubapartado{\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}} — Desasignar tarea de una clase}\label{guia:usobackend:67}
+
+Requiere staff asignado a la clase. Elimina la relación \texttt{class\_task} y las asignaciones \texttt{stud\_task} cuyo origen sea esa clase. Si la tarea no tiene ya asignaciones directas ni otros vínculos de clase, también elimina la tarea común y su subtipo; la cascada elimina entonces sus pasos. Una asignación directa del mismo \texttt{task\_id} a un alumno se conserva junto con la tarea y sus pasos. Si la relación clase-tarea no existe, devuelve \texttt{TASK\_NOT\_FOUND}.
+
+\textbf{Entrada:} sin cuerpo; clase y \texttt{task\_id} en la ruta.
+
+\guiasubapartado{Respuesta JSON:}
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","class_name":"Primero A","task_id":41,"student_assignments_removed":2}
+\end{codigo}
+
+\guiaapartado{Errores y lectura del estado}\label{guia:usobackend:68}
+
+Los códigos y textos públicos se mantienen en \texttt{proyectFastAPI/\allowbreak{}errors.py}. En general, un código 4xx representa credenciales/permisos/entidades/datos no válidos; un 5xx representa fallo interno. No se deben interpretar errores de PostgreSQL directamente desde el frontend: la API traduce errores conocidos al catálogo y oculta los detalles internos.
+
+Las listas y consultas de asociaciones, clases y tareas se generan desde las relaciones actuales de la base de datos. Las rutas de asociación y de clase no incluyen confirmaciones de interfaz; cualquier diálogo de confirmación antes de una operación destructiva debe implementarse en el cliente antes de enviar la petición.
+
+\guiaapartado{Interacciones entre módulos}\label{guia:usobackend:69}
+
+\begin{enumerate}
+  \item \textbf{Identidad y especialización:} \texttt{users} contiene los campos comunes (\texttt{username}, \texttt{full\_name}, contraseña y token); \texttt{Admn}, \texttt{Staff}, \texttt{Student} y \texttt{Parents} determinan el rol y mantienen campos propios. Login y autorización unen la cuenta común con la especialización del rol. \texttt{Student.stud\_access\_img\_pwd} selecciona el método de acceso solo para alumnos. \texttt{passwords} es un catálogo global sin FK a usuarios; el ID y binario se envían al cliente y el hash de la secuencia elegida se conserva en \texttt{users.password}.
+  \item \textbf{Sesiones y cambios de usuario:} las rutas protegidas consultan el token guardado en \texttt{users}. Editar contraseña o username revoca ese token. Los roles son inmutables después de crear la cuenta; el login siguiente genera un token nuevo.
+  \item \textbf{Permisos y asociaciones:} \texttt{par\_stud} es la fuente de la relación directa tutor-alumno. El acceso del personal a los alumnos se deriva por la cadena \texttt{class\_staff} $\rightarrow$ \texttt{class\_stud}. Las consultas de asociaciones y las autorizaciones de tareas usan esas relaciones vigentes.
+  \item \textbf{Agenda:} \texttt{Tasks} contiene los datos comunes, \texttt{Generic\_Task} su especialización y \texttt{class\_task} vincula la tarea a una clase y fecha. \texttt{stud\_task} enlaza tareas con alumnos, fecha e índice; \texttt{class\_name\_fk} identifica las filas que proceden de una clase y queda nulo para asignaciones individuales. Retirar a un alumno de una clase elimina solo sus filas de agenda originadas en esa clase. Si se borra una tarea grupal, se conservan sus filas de asignación individual; las tareas sin ningún vínculo se eliminan junto a su subtipo.
+  \item \textbf{Clases y asociaciones alumno-persona:} cada alumno puede estar en una clase como máximo; un profesor puede impartir varias clases y cada clase puede tener varios profesores. Por eso todo el personal de una clase comparte acceso derivado a sus alumnos. La relación tutor-alumno permanece separada en \texttt{par\_stud}. Cambiar las asignaciones de clase modifica el acceso derivado del personal, pero no las cuentas ni las relaciones con padres.
+  \item \textbf{Tareas alternativas:} \texttt{alt\_task\_id\_fk} referencia \texttt{Alt\_Tasks}; el backend impide usar la misma alternativa en más de una tarea. Cambiar username de un usuario actualiza la autoría guardada en \texttt{Tasks} y \texttt{Alt\_Tasks}.
+\end{enumerate}
+
+\guiaapartado{Archivos de implementación}\label{guia:usobackend:70}
+
+\begin{itemize}
+  \item Registro de rutas y manejadores globales: \texttt{src/\allowbreak{}backend/\allowbreak{}proyectFastAPI/\allowbreak{}main.py}.
+  \item Sesiones: \texttt{auth/\allowbreak{}auth\_backend.py}, \texttt{auth/\allowbreak{}auth\_db.py}.
+  \item Usuarios: \texttt{gestion\_usuarios/\allowbreak{}users\_mng\_backend.py}, \texttt{gestion\_usuarios/\allowbreak{}users\_mng\_db.py}.
+  \item Asociaciones de alumnos: \texttt{asociaciones\_alumnos/\allowbreak{}studs\_links\_backend.py}, \texttt{asociaciones\_alumnos/\allowbreak{}studs\_links\_db.py}.
+  \item Tareas individuales: \texttt{tareas alumnos/\allowbreak{}studs\_tasks\_backend.py}, \texttt{tareas alumnos/\allowbreak{}studs\_tasks\_db.py}.
+  \item Clases y tareas de clase: \texttt{clases/\allowbreak{}clases\_backend.py}, \texttt{clases/\allowbreak{}clases\_db.py}.
+  \item Errores públicos: \texttt{errors.py}.
+\end{itemize}
+
+

@@ -1,0 +1,542 @@
+% ==============================================================================
+% GUÍA PARA LANZAR EL SISTEMA (BACKEND + FRONTEND)
+% Transcripción de la guía incrustada en el PDF de la iteración 2.
+% ==============================================================================
+\guiatitulo{AUTOVIDA: guía de ejecución y resolución de errores}
+
+\textbf{Entorno:} Linux (alternativa manual en Windows) · \textbf{Rama:} \texttt{main} ·
+\textbf{Revisión:} 02/12/2026
+
+Esta guía explica cómo preparar el equipo, lanzar la aplicación con
+\texttt{scripts/levantar\_backend.sh}, ejecutar Flutter durante el desarrollo y resolver los fallos
+habituales. Los comandos parten de la raíz del repositorio salvo que se indique otra ubicación.
+
+La estructura y el funcionamiento del código Flutter se documentan en la guía técnica del frontend.
+
+\guiaapartado{Índice}
+
+\begin{indiceguia}
+  \item \hyperref[guia:lanzar:1]{1. Preparación y ejecución}\dotfill\pageref{guia:lanzar:1}
+  \begin{indiceguia}
+    \item \hyperref[guia:lanzar:2]{1.1. Requisitos y dependencias}\dotfill\pageref{guia:lanzar:2}
+    \item \hyperref[guia:lanzar:3]{1.2. Configuración necesaria para el lanzador}\dotfill\pageref{guia:lanzar:3}
+    \item \hyperref[guia:lanzar:4]{1.3. Lanzar el entorno completo}\dotfill\pageref{guia:lanzar:4}
+    \item \hyperref[guia:lanzar:5]{1.4. Ejecución recomendada para desarrollar Flutter}\dotfill\pageref{guia:lanzar:5}
+    \item \hyperref[guia:lanzar:6]{1.5. Demostración y cuentas de prueba}\dotfill\pageref{guia:lanzar:6}
+    \item \hyperref[guia:lanzar:7]{1.6. Destinos web y Android}\dotfill\pageref{guia:lanzar:7}
+    \item \hyperref[guia:lanzar:8]{1.7. Parada}\dotfill\pageref{guia:lanzar:8}
+  \end{indiceguia}
+  \item \hyperref[guia:lanzar:9]{2. Diagnóstico de errores}\dotfill\pageref{guia:lanzar:9}
+  \begin{indiceguia}
+    \item \hyperref[guia:lanzar:10]{2.1. Arranque y herramientas}\dotfill\pageref{guia:lanzar:10}
+    \item \hyperref[guia:lanzar:11]{2.2. Conexión HTTP}\dotfill\pageref{guia:lanzar:11}
+    \item \hyperref[guia:lanzar:12]{2.3. Respuestas rechazadas}\dotfill\pageref{guia:lanzar:12}
+    \item \hyperref[guia:lanzar:13]{2.4. Información antigua o acciones ausentes}\dotfill\pageref{guia:lanzar:13}
+  \end{indiceguia}
+\end{indiceguia}
+
+\guiaapartado{1. Preparación y ejecución}\label{guia:lanzar:1}
+
+\guiaapartado{1.1. Requisitos y dependencias}\label{guia:lanzar:2}
+
+El lanzador está preparado para Bash en Linux. En Windows, los mismos pasos se realizan manualmente
+según el apartado 1.3. Para trabajar sobre este \emph{checkout} se necesita:
+
+\begin{tablaguia}{@{}L{4.6cm}L{10.5cm}@{}}
+\toprule
+\textbf{Requisito} & \textbf{Comprobación} \\
+\midrule
+\endhead
+Git y rama \texttt{main} & \texttt{git status -{}-short -{}-branch} \\
+Flutter compatible con el lock & \texttt{flutter -{}-version} \\
+Python 3.12 o superior y venv & \texttt{python3 -{}-version} \\
+Docker y plugin Compose & \texttt{docker info} y \texttt{docker compose version} \\
+Entorno Linux gráfico y dependencias nativas & \texttt{flutter doctor -v} \\
+Chrome para el destino web & \texttt{flutter devices} \\
+uv (solo Windows) & \texttt{uv -{}-version} \\
+\bottomrule
+\end{tablaguia}
+
+El lock actual requiere Dart >=3.13.0 y Flutter >=3.47.0, aunque el YAML declare un mínimo de Dart
+inferior. El entorno de referencia utiliza Flutter 3.47.1 y Dart 3.13.1.
+
+En un Ubuntu/Debian compatible, las dependencias de escritorio habituales son:
+
+\begin{codigo}
+sudo apt install python3-venv python3-pip clang cmake ninja-build pkg-config libgtk-3-dev
+\end{codigo}
+
+Docker, Compose y Flutter deben estar instalados y accesibles para el usuario de desarrollo. El
+proyecto se ejecuta sin \texttt{sudo}; los permisos que pueda pedir Docker se resuelven por
+separado. En Windows, Docker Desktop debe estar abierto.
+
+Desde la raíz:
+
+\begin{codigo}
+git switch main
+git pull
+git status --short --branch
+cd src/frontend
+flutter pub get
+flutter doctor -v
+flutter devices
+cd ../..
+\end{codigo}
+
+Antes de cambiar de rama o actualizarla deben revisarse los cambios locales.
+
+\guiaapartado{1.2. Configuración necesaria para el lanzador}\label{guia:lanzar:3}
+
+La configuración local del servicio se guarda en \texttt{src/backend/proyectFastAPI/.env} y no se
+versiona. Para una instalación nueva:
+
+\begin{codigo}
+DB_USER=autovida_admin
+DB_PASSWORD='SUSTITUIR_POR_LA_CLAVE_ACORDADA'
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=autovida_db
+\end{codigo}
+
+Si existe una configuración y datos previos, deben mantenerse valores compatibles con ese entorno.
+El script lee el archivo también como \emph{shell}: sin espacios alrededor de \texttt{=} y con
+valores entrecomillados cuando corresponda.
+
+El lanzador carga y exporta automáticamente las variables del \texttt{.env} antes de iniciar los
+servicios. La API y su proceso de recarga heredan esa configuración; no es necesario ejecutar
+\texttt{source} ni exportar variables manualmente en la terminal.
+
+El lanzador crea el archivo si falta, pero se detiene si no contiene contraseña. Cuando el archivo
+ya existe con la clave vacía, hay que editarlo; el script no lo completa a partir de una variable
+antepuesta al comando.
+
+Sin el lanzador, la API lee el \texttt{.env} de la carpeta desde la que se ejecuta, por lo que debe
+arrancarse desde \texttt{src/backend/proyectFastAPI}. El script de imágenes de contraseña no lee el
+archivo y necesita las variables en la terminal (apartado 1.3).
+
+\guiaapartado{1.3. Lanzar el entorno completo}\label{guia:lanzar:4}
+
+El archivo real es \texttt{scripts/levantar\_backend.sh}. Desde la raíz:
+
+\begin{codigo}
+bash ./scripts/levantar_backend.sh --con-web
+\end{codigo}
+
+\begin{tablaguia}{@{}L{4.6cm}L{10.5cm}@{}}
+\toprule
+\textbf{Opción} & \textbf{Resultado} \\
+\midrule
+\endhead
+Sin argumentos & Prepara el servicio y deja la API en primer plano. \\
+\texttt{-{}-con-web} & Añade Flutter en segundo plano; prefiere escritorio Linux y usa Chrome como alternativa. \\
+\texttt{-{}-borrar} & Elimina las tablas, las crea de nuevo, carga los datos de prueba y añade Flutter. Borra los datos existentes. \\
+\texttt{-{}-parar} & Detiene el contenedor de PostgreSQL conservando su volumen. \\
+\bottomrule
+\end{tablaguia}
+
+El nombre informal \texttt{./levantar\_backend} corresponde a ese archivo. El script admite varias
+opciones a la vez y \texttt{-{}-parar} se atiende en cuanto aparece; no implementa selector de
+dispositivo ni de puerto.
+
+Sus fases son comprobación de herramientas, configuración local, preparación de
+\texttt{src/backend/.venv}, arranque del contenedor, preparación del esquema y de los datos de
+prueba, carga del catálogo de imágenes de contraseña y ejecución de la API. Con
+\texttt{-{}-con-web} o \texttt{-{}-borrar} lanza Flutter antes de dejar la API en primer plano.
+
+El esquema se crea con \texttt{CreacionTablas.sqlscript} y los datos con
+\texttt{RellenarTablas.sqlscript}, ambos en \texttt{docs/diseno\_arquitectura/modelado\_datos}. Las
+diez imágenes de animales de la contraseña gráfica se cargan con
+\texttt{scripts/cargar\_imagenes\_contrasena.py} solo si el catálogo está vacío.
+
+Puertos utilizados: servicio HTTP 8000, frontend web 5174 y contenedor de datos 5432. La
+comprobación inicial de escritorio es parcial; \texttt{flutter doctor} y la compilación pueden
+detectar requisitos adicionales.
+
+El script no instala Flutter. Si no lo encuentra, avisa y continúa levantando el servicio. La
+creación de datos de prueba se omite cuando ya existen cuentas, por lo que volver a ejecutar el
+script no restablece contraseñas ni genera de nuevo tareas para hoy; para ello se utiliza
+\texttt{-{}-borrar}. Tampoco aplica migraciones a tablas ya existentes (apartado 2.1).
+
+El arranque está completo cuando la terminal confirma que la API ha terminado de inicializarse y
+Flutter muestra la portada. Como ambos procesos arrancan por separado, la ventana puede abrirse
+antes de que la API esté lista. Si la primera consulta falla, esperar a la confirmación del servicio
+y utilizar «Volver a intentar».
+
+Desde otra terminal se puede comprobar la conexión:
+
+\begin{codigo}
+curl --fail http://127.0.0.1:8000/
+\end{codigo}
+
+La respuesta debe ser JSON con \texttt{errorCode: 0}. Esta comprobación valida el acceso HTTP; el
+login con una cuenta de prueba permite comprobar además la sesión y la carga de su pantalla inicial.
+El modo real no muestra la banda de demostración.
+
+\guiasubapartado{Ejecución manual en Windows}
+
+El lanzador es un script de Bash. En Windows se realizan sus mismas fases desde PowerShell, con el
+\texttt{.env} del apartado 1.2 ya creado. Desde la raíz, se arranca el contenedor y, solo en una
+base vacía, se crean el esquema y los datos de prueba. Los scripts se copian al contenedor para que
+\texttt{psql} los lea con su codificación original:
+
+\begin{codigo}
+cd src\backend\proyectFastAPI
+docker compose up -d
+cd ..\..\..
+docker cp docs\diseno_arquitectura\modelado_datos\CreacionTablas.sqlscript autovida_postgres:/tmp/
+docker cp docs\diseno_arquitectura\modelado_datos\RellenarTablas.sqlscript autovida_postgres:/tmp/
+docker exec autovida_postgres psql -v ON_ERROR_STOP=1 -U autovida_admin -d autovida_db -f /tmp/CreacionTablas.sqlscript
+docker exec autovida_postgres psql -v ON_ERROR_STOP=1 -U autovida_admin -d autovida_db -f /tmp/RellenarTablas.sqlscript
+\end{codigo}
+
+El aviso \texttt{there is no transaction in progress} al final de
+\texttt{CreacionTablas.sqlscript} es normal. A continuación se carga el catálogo de imágenes, con
+las variables de la base definidas en la terminal:
+
+\begin{codigo}
+$env:DB_USER = "autovida_admin"
+$env:DB_NAME = "autovida_db"
+$env:DB_PASSWORD = "SUSTITUIR_POR_LA_CLAVE_ACORDADA"
+uv run --project src\backend\proyectFastAPI python scripts\cargar_imagenes_contrasena.py
+\end{codigo}
+
+Por último, la API se deja en primer plano desde su carpeta; la primera vez, \texttt{uv} prepara el
+entorno con las dependencias de \texttt{pyproject.toml}:
+
+\begin{codigo}
+cd src\backend\proyectFastAPI
+uv run fastapi dev main.py
+\end{codigo}
+
+Flutter se lanza desde otra terminal con el comando de Chrome del apartado 1.6. En PowerShell, la
+comprobación de conexión se hace con \texttt{curl.exe}, ya que \texttt{curl} es allí un alias con
+otro comportamiento.
+
+\guiaapartado{1.4. Ejecución recomendada para desarrollar Flutter}\label{guia:lanzar:5}
+
+Terminal 1, desde la raíz:
+
+\begin{codigo}
+bash ./scripts/levantar_backend.sh
+\end{codigo}
+
+Terminal 2, desde la raíz:
+
+\begin{codigo}
+cd src/frontend
+flutter run -d linux --dart-define=API_BASE_URL=http://127.0.0.1:8000
+\end{codigo}
+
+En Windows, la terminal 1 corresponde a la API de la ejecución manual del apartado 1.3 y la
+terminal 2 utiliza el destino Chrome del apartado 1.6.
+
+En la terminal de Flutter, \texttt{r} ejecuta \emph{hot reload}, \texttt{R} reinicia el estado Dart
+y \texttt{q} termina la ejecución. Los cambios de dependencias, configuración nativa o
+\texttt{-{}-dart-define} requieren volver a ejecutar el comando.
+
+La URL procede de \texttt{AppState.serverUrl}. Los métodos \texttt{setServer()} y
+\texttt{setDemo()} permiten reemplazar el repositorio desde código, pero la portada actual no
+contiene una pantalla de configuración de conexión.
+
+\guiaapartado{1.5. Demostración y cuentas de prueba}\label{guia:lanzar:6}
+
+\begin{codigo}
+cd src/frontend
+flutter run -d linux --dart-define=DEMO=true
+\end{codigo}
+
+La portada actual no ofrece un botón para activar demo. La activación se hace con ese parámetro o
+inyectando el repositorio en una prueba.
+
+\begin{tablaguia}{@{}L{5.6cm}L{4.6cm}L{4.6cm}@{}}
+\toprule
+\textbf{Cuenta de prueba} & \textbf{Rol} & \textbf{Contraseña} \\
+\midrule
+\endhead
+\texttt{admin} & Administrador & 1234 \\
+\texttt{lucia} & Personal & 1234 \\
+\texttt{familia} & Tutor familiar & 1234 \\
+\texttt{pablo}, \texttt{ana} & Alumno & 1234 \\
+\bottomrule
+\end{tablaguia}
+
+Estas credenciales corresponden a la demostración y a las cuentas creadas por
+\texttt{RellenarTablas.sqlscript}, mientras no se hayan cambiado. La contraseña del alumnado tiene
+siempre cuatro cifras, que pueden repetirse. \texttt{pablo} la introduce con el teclado numérico.
+\texttt{ana} tiene activado el acceso con imágenes, en el que cada cifra corresponde a un animal del
+catálogo (0 abeja, 1 caballo, 2 conejo, 3 elefante, 4 gato, 5 león, 6 mariposa, 7 pájaro, 8 perro y
+9 pez); su acceso con 1234 es Caballo → Conejo → Elefante → Gato. Las tareas sembradas corresponden
+a la fecha de su creación.
+
+\guiaapartado{1.6. Destinos web y Android}\label{guia:lanzar:7}
+
+El script utiliza un Chrome de pruebas con perfil separado cuando no puede ejecutar escritorio. La
+API de referencia no declara CORS, por lo que un navegador normal puede bloquear sus peticiones
+aunque dibuje correctamente la interfaz.
+
+La alternativa local del script equivale a:
+
+\begin{codigo}
+cd src/frontend
+flutter run -d chrome --web-port=5174 \
+  --dart-define=API_BASE_URL=http://127.0.0.1:8000 \
+  --web-browser-flag=--disable-web-security \
+  --web-browser-flag=--user-data-dir="$TMPDIR/autovida-chrome"
+\end{codigo}
+
+En PowerShell, el mismo comando se escribe en una línea y el perfil se guarda en la carpeta temporal
+del usuario:
+
+\begin{codigo}
+cd src\frontend
+flutter run -d chrome --web-port=5174 --dart-define=API_BASE_URL=http://127.0.0.1:8000 --web-browser-flag=--disable-web-security "--web-browser-flag=--user-data-dir=$env:TEMP\autovida-chrome"
+\end{codigo}
+
+Este navegador se reserva para el desarrollo local. Para revisar solo la interfaz en un navegador
+normal se puede utilizar \texttt{DEMO=true}. Los pictogramas de tareas y pasos se obtienen de
+ARASAAC, por lo que su búsqueda requiere conexión a internet.
+
+En el emulador Android habitual:
+
+\begin{codigo}
+cd src/frontend
+flutter run -d IDENTIFICADOR_DEL_EMULADOR \
+  --dart-define=API_BASE_URL=http://10.0.2.2:8000
+\end{codigo}
+
+En un dispositivo físico, la URL debe ser accesible desde su red. El lanzador escucha en
+\texttt{127.0.0.1}, por lo que esa ejecución local no queda expuesta automáticamente a otros
+dispositivos. HTTP se permite en \emph{debug}/\emph{profile}; la configuración \emph{release}
+requiere revisión de red y firma.
+
+\guiaapartado{1.7. Parada}\label{guia:lanzar:8}
+
+\texttt{Ctrl+C} en la terminal del servicio detiene la API. Flutter se cierra desde su terminal o
+ventana. Para detener el contenedor:
+
+\begin{codigo}
+bash ./scripts/levantar_backend.sh --parar
+\end{codigo}
+
+En Windows, el equivalente es \texttt{docker compose down} desde
+\texttt{src/backend/proyectFastAPI}.
+
+La opción no localiza procesos de Flutter o API abiertos en otras terminales. Si el acceso a Docker
+requiere privilegios, la parada puede necesitar el comando Compose correspondiente con
+\texttt{sudo}. El volumen se conserva; \texttt{down -v} no es una parada normal porque elimina
+datos.
+
+\guiaapartado{2. Diagnóstico de errores}\label{guia:lanzar:9}
+
+\guiaapartado{2.1. Arranque y herramientas}\label{guia:lanzar:10}
+
+\begin{tablaguia}{@{}L{4.6cm}L{10.5cm}@{}}
+\toprule
+\textbf{Síntoma} & \textbf{Comprobación y resolución} \\
+\midrule
+\endhead
+No se encuentra \texttt{./levantar\_backend} & Ejecutar \texttt{bash ./scripts/levantar\_backend.sh} desde la raíz. En Windows, seguir la ejecución manual del apartado 1.3. \\
+El script rechaza ejecutarse & Utilizar el usuario de desarrollo; no ejecutar todo con \texttt{sudo}. \\
+Docker no responde o no hay Compose & Revisar \texttt{docker info}, \texttt{docker compose version} y el servicio Docker del equipo (Docker Desktop en Windows). \\
+Falta configuración local & Completar el \texttt{.env} que utiliza el lanzador. Un archivo existente vacío no se rellena automáticamente. \\
+\texttt{KeyError: 'DB\_USER'} al cargar imágenes & Definir \texttt{DB\_USER}, \texttt{DB\_NAME} y \texttt{DB\_PASSWORD} en la terminal; el script no lee el \texttt{.env}. \\
+Fallan las dependencias Python & Revisar la terminal del script y el entorno \texttt{src/backend/.venv}. No confundirlo con una carpeta dentro del paquete. \\
+Flutter no abre & Revisar \texttt{flutter doctor -v}, \texttt{flutter devices}, entorno gráfico y errores de la terminal. \\
+El script elige Linux pero falla al compilar & Completar CMake, compilador, Ninja, GTK y requisitos de plugins; la detección del lanzador no cubre toda la compilación. \\
+\texttt{No pubspec.yaml file found} & Ejecutar Flutter dentro de \texttt{src/frontend}. \\
+Resolución de paquetes incompatible & Revisar los mínimos del lock antes de modificar dependencias. \\
+Puerto ocupado & Localizar la ejecución anterior con \texttt{ss -ltnp} (\texttt{netstat -ano} en Windows) y detener el proceso identificado o ajustar la ejecución manual. \\
+\bottomrule
+\end{tablaguia}
+
+La ejecución en dos terminales permite separar los errores de Flutter de los del servicio. Las
+operaciones destructivas sobre datos no son una solución para errores de interfaz o compilación.
+
+\guiasubapartado{Docker y contenedor de datos}
+
+Si Docker está instalado pero no responde, comprobar el servicio y arrancarlo si está detenido:
+
+\begin{codigo}
+sudo systemctl status docker
+sudo systemctl start docker
+docker info
+docker compose version
+\end{codigo}
+
+Si \texttt{docker info} falla por permisos, el lanzador intenta utilizar \texttt{sudo docker}. No
+debe ejecutarse todo el script con \texttt{sudo}. La opción \texttt{-{}-parar} no realiza esa
+detección de permisos; en ese caso, desde la raíz se puede detener el contenedor con:
+
+\begin{codigo}
+cd src/backend/proyectFastAPI
+sudo docker compose down
+\end{codigo}
+
+Cuando falla la conexión del lanzador, revisar el contenedor y sus últimas líneas. Si Docker
+requiere privilegios, anteponer \texttt{sudo} también a estas consultas:
+
+\begin{codigo}
+docker ps -a
+docker logs --tail 50 autovida_postgres
+\end{codigo}
+
+\begin{tablaguia}{@{}L{4.6cm}L{10.5cm}@{}}
+\toprule
+\textbf{Mensaje o situación} & \textbf{Resolución} \\
+\midrule
+\endhead
+\texttt{password authentication failed} & Comprobar que el \texttt{.env} utiliza las credenciales del volumen existente. Cambiar solo ese archivo no cambia la contraseña ya almacenada. \\
+La base indicada no existe & Confirmar la configuración y que se está usando el volumen previsto; coordinar la recuperación con el equipo. \\
+Contenedor reiniciándose & Revisar el error de sus logs antes de volver a ejecutar el lanzador. \\
+Conexión rechazada o timeout & Comprobar contenedor, puerto 5432 y posibles conflictos de red/VPN. \\
+Error de versión del volumen & Utilizar la versión compatible con sus datos o acordar su migración con el equipo. \\
+\bottomrule
+\end{tablaguia}
+
+El lanzador puede sugerir \texttt{docker compose down -v} en algunos de estos casos. Esa orden
+elimina los datos del volumen; no debe utilizarse para intentar reparar la conexión conservando la
+información existente. Para la parada habitual se usa \texttt{-{}-parar} o
+\texttt{docker compose down}.
+
+\guiasubapartado{Esquema de una base anterior}
+
+Ni el lanzador ni la ejecución manual modifican tablas que ya existen. Si la base se creó con una
+versión anterior del esquema, la API responde con 500 y su terminal indica la columna o tabla que
+falta:
+
+\begin{tablaguia}{@{}L{4.6cm}L{10.5cm}@{}}
+\toprule
+\textbf{Mensaje o situación} & \textbf{Resolución} \\
+\midrule
+\endhead
+Falta \texttt{task\_status}, \texttt{completed\_date} o \texttt{stud\_step} & Aplicar \texttt{MigracionProgresoTareas.sqlscript}, que añade el progreso de tareas y pasos conservando los datos. \\
+Falta \texttt{avatar\_id\_fk}, \texttt{passwords} o \texttt{stud\_access\_img\_pwd} & La base procede de la iteración anterior. Recrearla con \texttt{-{}-borrar}, o en Windows con \texttt{EliminacionTablas.sqlscript} seguido de la creación manual. Se pierden sus datos. \\
+\texttt{relation "users" already exists} & La creación manual se ha lanzado sobre una base con tablas. No repetirla; actualizar la base como se indica en esta tabla. \\
+El alumno con acceso por imágenes no ve los animales & El catálogo \texttt{passwords} está vacío. Ejecutar \texttt{scripts/cargar\_imagenes\_contrasena.py}. \\
+\bottomrule
+\end{tablaguia}
+
+La migración puede ejecutarse más de una vez sin efectos adicionales. Desde la raíz, en Linux:
+
+\begin{codigo}
+docker exec -i autovida_postgres psql -v ON_ERROR_STOP=1 -U autovida_admin -d autovida_db < docs/diseno_arquitectura/modelado_datos/MigracionProgresoTareas.sqlscript
+\end{codigo}
+
+En Windows, el archivo se copia antes al contenedor, como en la ejecución manual:
+
+\begin{codigo}
+docker cp docs\diseno_arquitectura\modelado_datos\MigracionProgresoTareas.sqlscript autovida_postgres:/tmp/
+docker exec autovida_postgres psql -v ON_ERROR_STOP=1 -U autovida_admin -d autovida_db -f /tmp/MigracionProgresoTareas.sqlscript
+\end{codigo}
+
+Pasar los scripts por una tubería de PowerShell puede alterar los acentos; por eso se usan
+\texttt{docker cp} y \texttt{psql -f}.
+
+\guiasubapartado{Configuración y dependencias}
+
+Si aparece \texttt{Falta DB\_PASSWORD}, editar \texttt{src/backend/proyectFastAPI/.env} y completar
+la clave acordada. Pasarla como variable al comando solo rellena el archivo cuando todavía no
+existe. Un error de sintaxis al leerlo se resuelve revisando las asignaciones y sus comillas.
+
+Si la API muestra \texttt{Define DB\_PASSWORD en el entorno antes de iniciar la API}, comprobar que
+se está usando la versión actual de \texttt{scripts/levantar\_backend.sh}. Las versiones anteriores
+validaban el archivo en subprocesos, pero no exportaban sus variables al arrancar Uvicorn. Con el
+lanzador actual basta con completar el \texttt{.env} y ejecutar
+\texttt{bash scripts/levantar\_backend.sh}. En Windows, comprobar que la API se ha arrancado desde
+\texttt{src/backend/proyectFastAPI}.
+
+Si falla la creación del entorno Python, instalar \texttt{python3-venv} para el intérprete utilizado
+y comprobar su versión. Si falla la instalación de paquetes, revisar el primer error de
+\texttt{pip}, la conexión y los permisos de \texttt{src/backend/.venv}. Un entorno incompleto puede
+apartarse y recrearse con el lanzador; deben conservarse el \texttt{.env} y los datos. No se
+necesita activar manualmente el entorno: el script invoca su intérprete directamente. En Windows,
+\texttt{uv} gestiona su propio entorno; si no se reconoce como comando, abrir una terminal nueva
+tras instalarlo.
+
+Si \texttt{flutter} no se encuentra, añadir el directorio \texttt{bin} del SDK al \texttt{PATH} de
+la terminal y comprobar \texttt{flutter -{}-version}. Si falla \texttt{flutter pub get} por versión
+de Dart o Flutter, utilizar un SDK compatible con \texttt{pubspec.lock}; borrar el lock no corrige
+la incompatibilidad del entorno.
+
+Para errores de compilación Linux, revisar primero \texttt{flutter doctor -v} y los paquetes de la
+sección de requisitos. Después, desde \texttt{src/frontend}, ejecutar \texttt{flutter pub get} y
+repetir \texttt{flutter run -d linux}. Si el equipo no tiene sesión gráfica, se necesita un destino
+disponible en \texttt{flutter devices}.
+
+Para un puerto ocupado, \texttt{ss -ltnp} permite identificar qué proceso escucha en 8000, 5174 o
+5432. Cerrar la ejecución anterior desde su terminal. El lanzador tiene puertos fijos; no acepta un
+argumento para cambiarlos. Una segunda ejecución simultánea puede entrar en conflicto con la
+primera.
+
+\guiaapartado{2.2. Conexión HTTP}\label{guia:lanzar:11}
+
+Comprobación básica desde la terminal:
+
+\begin{codigo}
+curl --fail http://127.0.0.1:8000/
+\end{codigo}
+
+Si responde desde terminal pero falla en Chrome por origen, se trata de CORS. Puede utilizarse
+escritorio o el navegador aislado de desarrollo del lanzador. Abrir la URL en otro navegador no
+hereda sus opciones.
+
+Si hay dos APIs escuchando en el puerto 8000, por ejemplo una ejecución anterior que sigue abierta,
+el cliente puede conectar con la que no corresponde y obtener datos o credenciales de otra base. Se
+cierra la que sobra antes de continuar.
+
+En un móvil, \texttt{127.0.0.1} apunta al dispositivo. Hay que verificar la URL compilada, la
+accesibilidad de red y la dirección donde escucha el servicio.
+
+Una API en 500 o inaccesible se diagnostica en su terminal y en los mensajes del lanzador. No se
+corrige activando demo como respuesta automática al fallo. La inicialización de datos y credenciales
+del servicio debe conservar la configuración existente; volver a lanzar el script sin
+\texttt{-{}-borrar} no restablece cuentas ya creadas.
+
+\guiaapartado{2.3. Respuestas rechazadas}\label{guia:lanzar:12}
+
+\begin{tablaguia}{@{}L{4.6cm}L{10.5cm}@{}}
+\toprule
+\textbf{Respuesta} & \textbf{Revisión desde el cliente} \\
+\midrule
+\endhead
+Credenciales incorrectas & Comprobar usuario, contraseña y rol elegido. \\
+Código 1002 & Volver a autenticar; el cliente limpia la sesión al recibirlo. \\
+Código 1045 & La tarea tiene pasos sin completar; marcarlos antes de darla por terminada. \\
+HTTP 403 & Comprobar el perfil y las asociaciones de la operación consumida. \\
+HTTP 409 & Revisar duplicados o conflicto de matrícula antes de repetir la acción. \\
+HTTP 422 & Comparar nombres, tipos y campos del cuerpo con el contrato utilizado. La contraseña de un alumno debe tener exactamente cuatro cifras. \\
+HTTP 413 o error de imagen & Revisar tamaño y formato del archivo seleccionado. \\
+HTTP 500 & Consultar el error del servicio; el cliente presenta un mensaje general. \\
+\bottomrule
+\end{tablaguia}
+
+Los rechazos de permisos se mantienen como errores. No se sustituyen por datos almacenados ni por
+respuestas de demostración.
+
+\guiaapartado{2.4. Información antigua o acciones ausentes}\label{guia:lanzar:13}
+
+\begin{tablaguia}{@{}L{4.6cm}L{10.5cm}@{}}
+\toprule
+\textbf{Situación} & \textbf{Punto de revisión} \\
+\midrule
+\endhead
+Total de alumnos antiguo & Confirmación de la operación, \texttt{classroomsChanged()} y clave de \texttt{LoadPanel}. \\
+Foto antigua & Resultado de la subida y \texttt{photoChanged()}. \\
+Búsqueda muestra una página incorrecta & Filtrar antes de paginar y reiniciar la clave/índice al cambiar el criterio. \\
+Preferencias no aplicadas & \texttt{profile()}, copia de ajustes, guardado de diferencias y \texttt{refreshProfile()}. \\
+Agenda vacía & Fecha seleccionada, filtro y destinatario. Las tareas de prueba conservan la fecha de creación. \\
+Falta el acceso a ajustes del alumno & Permiso \texttt{profile\_mod}. \\
+Falta creación de tarea propia & Permiso \texttt{task\_mod}. Los alumnos creados desde la aplicación lo reciben desactivado. \\
+Acceso de alumno con números en vez de imágenes & Permiso \texttt{img\_pwd} y respuesta de \texttt{/auth/login-mode}. \\
+Faltan imágenes en el acceso del alumno & Catálogo \texttt{passwords} y su campo \texttt{pwd\_active}. \\
+Faltan pictogramas & Permiso \texttt{pictograms} y respuesta de \texttt{ArasaacCatalog}. \\
+Falta el botón de completar & Capacidad \texttt{canTrackProgress} de la conexión. \\
+No aparecen controles de alta para personal & Comportamiento previsto: solo gestiona alumnos existentes. \\
+Personal de aula incompleto & \texttt{staffComplete} y aviso de información confirmada durante la sesión, especialmente en aulas vacías. \\
+\bottomrule
+\end{tablaguia}
+
+\emph{Hot reload} conserva estado. Si se modifican inicializaciones, debe utilizarse \emph{hot
+restart} y autenticar de nuevo. Después de cambiar dependencias o configuración nativa se debe
+detener y volver a ejecutar Flutter; \texttt{flutter clean} se reserva para artefactos de
+compilación que necesiten regenerarse.

@@ -1,0 +1,164 @@
+% ==============================================================================
+% SECCIÓN 1: CAMBIOS TRAS LA REVISIÓN DE LA ITERACIÓN 1 CON EL CLIENTE
+% ==============================================================================
+\section{Cambios tras la revisión de la iteración 1 con el cliente}
+
+El 19 de noviembre de 2026, a las 8:40, se celebró una reunión de revisión de la primera iteración
+con la profesora \emph{María Belén Prados Suárez}. La sesión duró aproximadamente una hora y treinta
+minutos. En ella, el equipo CLENCH realizó una retrospectiva sobre la coordinación, la planificación
+y la gestión del proyecto, y revisó las pantallas y los flujos del prototipo.
+
+\subsection{Cambio en la metodología de trabajo}
+
+Tras la revisión con el cliente (la profesora de prácticas de DGP), llegamos a la conclusión de que
+debíamos cambiar nuestra forma de trabajar para lograr una gestión más eficiente y eficaz de la
+dirección del proyecto. Consecuentemente, en esta iteración hemos hecho hincapié en dejar muy claro
+las tareas que se han de realizar, por quién y cuándo, antes de empezar a programar.
+
+Para ello el coordinador se ha involucrado en organizar Daily Meetings en un nuevo grupo de
+WhatsApp, para mantener a todos informados del progreso individual de cada uno, y para solicitar
+ayuda si aumentase inesperadamente la carga de trabajo de una tarea. También hemos adoptado un nuevo
+documento de Google en el que indicamos las tareas de cada persona de forma clara, con su fecha de
+entrega y la opción de marcarlas como completadas. Además, este documento contiene las nuevas
+historias de usuario para esta iteración y de la siguiente también.
+
+\subsection{Temas tratados y propuestas recogidas}
+\label{sec:temas-tratados}
+
+\subsubsection{Diseño general, arquitectura y calidad técnica}
+
+Se señaló la necesidad de orientar la interfaz a un uso en tablet y de mantener una estructura visual
+coherente, reutilizando pantallas y respetando los bocetos. Las propuestas asociadas son:
+
+\begin{itemize}
+  \item \textbf{1.1. Diseño horizontal para tablet:} adaptar la interfaz al formato horizontal,
+        incluidos los menús de ajustes, la gestión y la creación de aulas.
+  \item \textbf{1.2. Reutilización de pantallas e interfaces:} evitar vistas improvisadas y unificar
+        las plantillas, en particular las de edición de usuarios y creación de aulas.
+  \item \textbf{1.3. Coherencia entre bocetos y aplicación:} ajustar el diseño y los flujos del
+        prototipo a los bocetos definidos.
+  \item \textbf{1.4. Limpieza de interfaz y código:} retirar elementos de depuración y aclarar o
+        eliminar controles y etiquetas que parezcan botones sin serlo.
+  \item \textbf{1.5. Datos de prueba:} ampliar la base de datos con más usuarios de prueba y perfiles
+        de profesorado más realistas.
+\end{itemize}
+
+\subsubsection{Acceso, usuarios y perfiles}
+
+En relación con el acceso y la gestión de perfiles, se anotaron cambios para simplificar los
+formularios y facilitar la identificación de las personas usuarias:
+
+\begin{itemize}
+  \item \textbf{2.1. Pantalla de inicio:} iniciar la aplicación directamente en la vista de aulas.
+  \item \textbf{2.2. Contraseña:} mostrar el texto de la contraseña mientras se introduce y borrarlo
+        automáticamente si el acceso falla.
+  \item \textbf{2.3. Campo de correo electrónico:} eliminarlo de los formularios y registros, dado
+        que no se considera necesario.
+  \item \textbf{2.4. Foto de perfil en todos los roles:} unificar la plantilla de modificación de
+        usuarios para que también el profesorado y las personas tutoras dispongan de imagen y de la
+        opción «Cambiar foto». Así, el alumnado podrá identificar visualmente a su docente.
+\end{itemize}
+
+\subsubsection{Accesibilidad y personalización}
+
+Las notas proponen ampliar las opciones de accesibilidad y contemplar las necesidades de las personas
+adultas, además de las del alumnado:
+
+\begin{itemize}
+  \item \textbf{3.1. Opciones de accesibilidad:} ampliar la configuración disponible en las
+        pantallas, por ejemplo, en las barras de opciones, los pictogramas y los niveles de
+        abstracción.
+  \item \textbf{3.2. Accesibilidad para personas adultas:} considerar también al profesorado y a
+        otras personas adultas en el diseño accesible de la interfaz.
+  \item \textbf{3.3. Configuración de colores:} hacer que la opción de configurar colores abra una
+        pantalla específica para definir, entre otros, el color principal y el secundario.
+\end{itemize}
+
+\subsubsection{Interfaz y flujo del alumnado}
+
+Para las vistas de aulas, tareas y pasos se recogieron propuestas destinadas a reducir elementos
+confusos, ordenar la navegación y hacer más claro el avance por una tarea:
+
+\begin{itemize}
+  \item \textbf{4.1. Limpieza de etiquetas y elementos visuales:} quitar la etiqueta «aula» que
+        aparece bajo los nombres de clase; retirar o reubicar «aula de autonomía» para que no parezca
+        un botón; quitar la foto de la vista de tareas de la clase y eliminar la etiqueta «hoy».
+  \item \textbf{4.2. Distribución de barras y navegación:} mantener las flechas siempre en la misma
+        posición y resolver la duplicidad de barras superior e inferior. La propuesta concreta es
+        situar las tareas en el centro, con flechas para avanzar y retroceder, y colocar el selector
+        de día y las opciones para cambiarlo en la barra superior, a la altura de la foto de usuario.
+  \item \textbf{4.3. Filtros y origen de las tareas:} retirar los filtros de tareas de la vista del
+        alumnado y conservarlos para el profesorado. En «Mi tarea», indicar si la tarea ha sido
+        creada por el propio alumno o por el profesor.
+  \item \textbf{4.4. Flujo de tareas y pasos:} al abrir una tarea, mostrar directamente el primer
+        paso y ofrecer un botón para consultar la lista completa de pasos. En cada paso, presentar en
+        el centro y en tamaño destacado el apoyo correspondiente ---pictograma o imagen, vídeo o
+        instrucciones--- según el nivel de abstracción requerido.
+  \item \textbf{4.5. Ayuda y tarea alternativa:} corregir o retirar el botón «Escuchar», que puede
+        resultar confuso, y mostrar la opción de tarea alternativa en la vista de la tarea, no dentro
+        de los pasos.
+  \item \textbf{4.6. Finalización de tareas:} diseñar una pantalla de tarea completada con refuerzo
+        positivo y elementos visuales, como confeti o iconos. Al finalizar, dirigir automáticamente
+        al alumno a la página donde se encuentra la siguiente tarea.
+\end{itemize}
+
+\subsubsection{Administración, cursos, aulas y tareas}
+
+En las herramientas de gestión se propusieron ajustes para mejorar la organización de la información
+y simplificar la administración de alumnado, tutores y tareas:
+
+\begin{itemize}
+  \item \textbf{5.1. Panel de administración:} revisar y mejorar el panel e incorporar un desplegable
+        que permita filtrar por aula.
+  \item \textbf{5.2. Cursos y aulas:} incorporar la entidad «curso» como agrupación de varias aulas.
+        Simplificar la creación de aulas con una vista de dos listas ---todo el alumnado y el
+        alumnado matriculado--- desde las que se pueda trasladar a los alumnos de una lista a otra.
+        La vista deberá mantener el formato tablet y reutilizar las pantallas existentes.
+  \item \textbf{5.3. Gestión de alumnado y tutores:} situar al principio de la vista las acciones
+        disponibles al gestionar un alumno; al asociar un padre o tutor, abrir directamente la
+        pantalla de selección con el filtro de tutores aplicado; y renombrar «Visualización y apoyos»
+        como «Permisos».
+  \item \textbf{5.4. Creación de tareas:} compactar los campos del formulario de creación.
+\end{itemize}
+
+\subsection{Prioridades y justificación}
+
+Tras analizar las propuestas recogidas durante la reunión de revisión con el cliente, el equipo
+CLENCH estableció las prioridades de implementación para las siguientes iteraciones, atendiendo
+principalmente a su impacto sobre la experiencia de usuario, su importancia para cumplir los
+requisitos del proyecto y las necesidades específicas del alumnado y del profesorado.
+
+\subsubsection{Máxima prioridad}
+
+Tareas: 1.1, 1.2, 1.3, 2.3, 3.1, 4.1, 4.2, 4.4 y 4.6.
+
+Se consideran de máxima prioridad aquellas modificaciones que afectan directamente a la usabilidad,
+la accesibilidad y los principales flujos de interacción de la aplicación. Asimismo, se incluyen los
+cambios solicitados expresamente por la profesora durante la revisión, cuyo objetivo es mejorar la
+coherencia visual, adaptar la interfaz a las necesidades de los usuarios y facilitar la realización
+de las tareas por parte del alumnado.
+
+\subsubsection{Prioridad media}
+
+Tareas: 1.4, 2.2, 2.4, 4.3, 4.5, 5.3 y 5.4.
+
+Estas tareas corresponden principalmente a mejoras complementarias de la interfaz y de determinadas
+funcionalidades. Aunque contribuyen a mejorar la experiencia de usuario y la calidad general de la
+aplicación, no afectan de forma tan directa a los flujos principales de funcionamiento. Por este
+motivo, se decidió abordarlas una vez completadas las modificaciones de máxima prioridad.
+
+\subsubsection{Prioridad mínima}
+
+\begin{itemize}
+  \item \textbf{1.5.} La ampliación de los datos de prueba no modifica el funcionamiento de la
+        aplicación, sino que permite disponer de un entorno de demostración más realista, con una
+        mayor cantidad de alumnos y profesores. Por tanto, se consideró una mejora complementaria que
+        podía posponerse frente a otras necesidades funcionales.
+  \item \textbf{2.1.} El equipo CLENCH consideró que la pantalla de inicio existente ya cumplía
+        adecuadamente su propósito, por lo que modificarla no suponía una necesidad funcional
+        inmediata.
+  \item \textbf{3.2, 3.3, 5.1 y 5.2.} Estas propuestas están principalmente orientadas a mejorar la
+        experiencia de uso del profesorado y del personal encargado de la administración, así como a
+        ampliar las opciones de personalización visual. Se consideraron de menor prioridad frente a
+        las modificaciones centradas en las necesidades y los flujos de interacción del alumnado.
+\end{itemize}
