@@ -402,18 +402,32 @@ class UsersManagementDB:
             if set(access_settings) - set(STUDENT_ACCESS_FIELDS):
                 return _error(ErrorCode.INVALID_REQUEST)
             if actor_role is not None and actor_role.lower() != "admin":
-                if actor_role.lower() != source_role or actor_username != username:
-                    return _error(ErrorCode.PROFILE_UPDATE_DENIED)
-                if new_username is not None or new_role is not None:
-                    return _error(ErrorCode.PROFILE_UPDATE_DENIED)
-                if full_name is not None:
-                    return _error(ErrorCode.PROFILE_UPDATE_DENIED)
-                if actor_role.lower() == "student" and passwd_plain is not None:
-                    return _error(ErrorCode.PROFILE_UPDATE_DENIED)
-                if actor_role.lower() == "student" and (
-                    set(access_settings) & STUDENT_ACCESS_PERMISSION_FIELDS
-                ):
-                    return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+                actor = actor_role.lower()
+                if actor in {"parent", "staff"}:
+                    if (
+                        source_role != "student"
+                        or not access_settings
+                        or passwd_plain is not None
+                        or new_username is not None
+                        or new_role is not None
+                        or full_name is not None
+                    ):
+                        return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+                    if not self.canManageStudentAccess(db, actor, actor_username, username):
+                        return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+                else:
+                    if actor != source_role or actor_username != username:
+                        return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+                    if new_username is not None or new_role is not None:
+                        return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+                    if full_name is not None:
+                        return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+                    if actor == "student" and passwd_plain is not None:
+                        return _error(ErrorCode.PROFILE_UPDATE_DENIED)
+                    if actor == "student" and (
+                        set(access_settings) & STUDENT_ACCESS_PERMISSION_FIELDS
+                    ):
+                        return _error(ErrorCode.PROFILE_UPDATE_DENIED)
             if source_role == "student" and passwd_plain is not None and not valid_student_password(passwd_plain):
                 return _error(ErrorCode.INVALID_REQUEST)
             if all(value is None for value in (full_name, passwd_plain, new_username, new_role)) and not access_settings:
@@ -516,6 +530,33 @@ class UsersManagementDB:
         except Exception:
             db.rollback()
             return _error(ErrorCode.USER_UPDATE_FAILED)
+
+    def canManageStudentAccess(
+        self, db: Session, actor_role: str, actor_username: str | None,
+        student_username: str,
+    ) -> bool:
+        """Comprueba la relación directa de tutor o la clase compartida del profesor."""
+        if not actor_username:
+            return False
+        if actor_role == "parent":
+            query = text(
+                "SELECT 1 FROM par_stud "
+                "WHERE par_usr_fk = :actor_username AND stud_usr_fk = :student_username"
+            )
+        elif actor_role == "staff":
+            query = text(
+                "SELECT 1 FROM class_staff AS teaching "
+                "JOIN class_stud AS enrollment "
+                "ON enrollment.class_name_fk = teaching.class_name_fk "
+                "WHERE teaching.staff_usr_fk = :actor_username "
+                "AND enrollment.stud_usr_fk = :student_username"
+            )
+        else:
+            return False
+        return db.execute(
+            query,
+            {"actor_username": actor_username, "student_username": student_username},
+        ).scalar_one_or_none() is not None
 
     def updateAvatar(self, db: Session, username: str, image: bytes, alt_text: str | None = None) -> dict:
         """Reemplaza la imagen de perfil vinculada a la cuenta común."""

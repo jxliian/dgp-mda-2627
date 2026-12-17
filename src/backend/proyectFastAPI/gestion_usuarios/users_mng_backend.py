@@ -333,7 +333,12 @@ def edit_user(role: Role, username: UsernamePath, payload: UpdateUserRequest,
     fields = payload.model_dump(exclude_unset=True)
     is_admin = user["role"] == "admin"
     if not is_admin:
-        if user["role"] != role or user["username"] != username:
+        can_edit_associated_student = (
+            user["role"] in {"parent", "staff"} and role == "student"
+        )
+        if not can_edit_associated_student and (
+            user["role"] != role or user["username"] != username
+        ):
             raise_api_error(ErrorCode.PROFILE_UPDATE_DENIED)
         if any(field in fields for field in ("username", "full_name", "role")):
             raise_api_error(ErrorCode.PROFILE_UPDATE_DENIED)
