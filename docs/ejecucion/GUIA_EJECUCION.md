@@ -96,7 +96,7 @@ bash ./scripts/levantar_backend.sh --con-web
 
 El nombre informal `./levantar_backend` corresponde a ese archivo. `--borrar` implica `--con-web`; no hay selector de dispositivo ni de puerto.
 
-Sus fases son comprobación de herramientas, configuración local, preparación de `src/backend/.venv`, arranque del contenedor, preparación de la base y ejecución de la API. Con `--borrar`, ejecuta en orden `EliminacionTablas.sqlscript`, `CreacionTablas.sqlscript` y `RellenarTablas.sqlscript`. Después, `levantar_backend.sh` ejecuta `cargar_imagenes_contrasena.py`, que lee los diez PNG de `scripts/assets/password_animals` y los inserta en el catálogo vacío con IDs `0`–`9`. `--borrar` también arranca Flutter, igual que `--con-web`.
+Sus fases son comprobación de herramientas, configuración local, preparación de `src/backend/.venv`, arranque del contenedor, preparación de la base y ejecución de la API. Con `--borrar`, ejecuta en orden `EliminacionTablas.sqlscript`, `CreacionTablas.sqlscript` y `RellenarTablas.sqlscript`. Después, `levantar_backend.sh` ejecuta `cargar_imagenes_contrasena.py`, que lee los diez PNG de `scripts/assets/password_animals` y los inserta en el catálogo vacío con IDs `0`–`9`. `--borrar` también arranca Flutter, igual que `--con-web`. El esquema inicial incluye los campos de plantillas, el ajuste `stud_access_predefined_tasks` y la restricción de `stud_access_ntasks_visible` entre 1 y 5; `RellenarTablas.sqlscript` inserta ejemplos de tareas y pasos predefinidos.
 
 Puertos utilizados: servicio HTTP `8000`, frontend web `5174` y contenedor de datos `5432`. La comprobación inicial de escritorio es parcial; `flutter doctor` y la compilación pueden detectar requisitos adicionales.
 

@@ -33,6 +33,7 @@ STUDENT_ACCESS_FIELDS = (
     "stud_access_talkback",
     "stud_access_profile_mod",
     "stud_access_task_mod",
+    "stud_access_predefined_tasks",
     "stud_access_img_pwd",
     "stud_access_mainpage_tasks",
     "stud_access_npwd_imgs_visible",
@@ -44,6 +45,7 @@ STUDENT_ACCESS_PERMISSION_FIELDS = frozenset(
         "stud_access_prof_mod",
         "stud_access_profile_mod",
         "stud_access_task_mod",
+        "stud_access_predefined_tasks",
         "stud_access_img_pwd",
         "stud_access_mainpage_tasks",
         # El aviso «tu tarea empieza pronto» (SCRUM-740) lo decide un adulto, no el alumno.

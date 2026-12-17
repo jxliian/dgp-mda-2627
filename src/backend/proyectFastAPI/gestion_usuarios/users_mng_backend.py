@@ -24,6 +24,8 @@ router = APIRouter(prefix="/users", tags=["users"])
 Role = Literal["admin", "staff", "student", "parent"]
 UsernamePath = Annotated[str, Path(min_length=1, max_length=50, pattern=r"^\S+$")]
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
+MIN_STUDENT_TASKS_VISIBLE = 1
+MAX_STUDENT_TASKS_VISIBLE = 5
 DEFAULT_AVATAR_SVG = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Avatar predeterminado">
 <rect width="128" height="128" rx="64" fill="#e5e7eb"/>
 <circle cx="64" cy="45" r="23" fill="#9ca3af"/>
@@ -118,7 +120,9 @@ class CreateStudentRequest(CreateUserBase):
     role: Literal["student"]
     stud_access_main_col: str = Field(strict=True, min_length=4, max_length=7, pattern=r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
     stud_access_sec_col: str = Field(strict=True, min_length=4, max_length=7, pattern=r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
-    stud_access_ntasks_visible: StrictInt = Field(ge=0)
+    stud_access_ntasks_visible: StrictInt = Field(
+        ge=MIN_STUDENT_TASKS_VISIBLE, le=MAX_STUDENT_TASKS_VISIBLE
+    )
     stud_access_pictograms: StrictBool
     stud_access_contrast: StrictBool
     stud_access_fontsize: StrictInt = Field(gt=0)
@@ -129,6 +133,7 @@ class CreateStudentRequest(CreateUserBase):
     stud_access_talkback: StrictBool
     stud_access_profile_mod: StrictBool
     stud_access_task_mod: StrictBool
+    stud_access_predefined_tasks: StrictBool = False
     stud_access_img_pwd: StrictBool
     stud_access_mainpage_tasks: StrictBool = True
     stud_access_npwd_imgs_visible: StrictInt = Field(
@@ -180,6 +185,7 @@ class UpdateUserRequest(BaseModel):
                     "stud_access_talkback": False,
                     "stud_access_profile_mod": True,
                     "stud_access_task_mod": True,
+                    "stud_access_predefined_tasks": False,
                     "stud_access_img_pwd": False,
                     "stud_access_mainpage_tasks": True,
                     "stud_access_npwd_imgs_visible": 10,
@@ -196,7 +202,9 @@ class UpdateUserRequest(BaseModel):
     password: str | None = Field(default=None, strict=True, min_length=1)
     stud_access_main_col: str | None = Field(default=None, strict=True, min_length=4, max_length=7, pattern=r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
     stud_access_sec_col: str | None = Field(default=None, strict=True, min_length=4, max_length=7, pattern=r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
-    stud_access_ntasks_visible: StrictInt | None = Field(default=None, ge=0)
+    stud_access_ntasks_visible: StrictInt | None = Field(
+        default=None, ge=MIN_STUDENT_TASKS_VISIBLE, le=MAX_STUDENT_TASKS_VISIBLE
+    )
     stud_access_pictograms: StrictBool | None = None
     stud_access_contrast: StrictBool | None = None
     stud_access_fontsize: StrictInt | None = Field(default=None, gt=0)
@@ -207,6 +215,7 @@ class UpdateUserRequest(BaseModel):
     stud_access_talkback: StrictBool | None = None
     stud_access_profile_mod: StrictBool | None = None
     stud_access_task_mod: StrictBool | None = None
+    stud_access_predefined_tasks: StrictBool | None = None
     stud_access_img_pwd: StrictBool | None = None
     stud_access_mainpage_tasks: StrictBool | None = None
     stud_access_npwd_imgs_visible: StrictInt | None = Field(
@@ -220,6 +229,13 @@ class UpdateUserRequest(BaseModel):
         ge=MIN_STUDENT_NOTICE_MINUTES,
         le=MAX_STUDENT_NOTICE_MINUTES,
     )
+
+    @field_validator("stud_access_ntasks_visible", mode="before")
+    @classmethod
+    def reject_null_visible_tasks(cls, value):
+        if value is None:
+            raise ValueError("La cantidad de tareas visibles debe estar entre 1 y 5")
+        return value
 
     @field_validator("username")
     @classmethod

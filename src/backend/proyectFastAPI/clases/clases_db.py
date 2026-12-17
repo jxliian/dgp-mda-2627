@@ -356,7 +356,7 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
             "SELECT task.task_id, task.task_title, task.task_pictogram_id, task.task_pictogram_alt_text, "
             "(task.task_image IS NOT NULL) AS has_image, task.task_image_alt_text, "
             "task.task_start_hour, task.task_duration, "
-            "task.task_creator, "
+            "task.task_creator, task.task_is_predefined, task.task_category, "
             "COALESCE(("
             "SELECT bool_and(per_student.done) FROM ("
             "SELECT bool_or(st.task_finished) AS done "
@@ -392,7 +392,7 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
             text(
                 "SELECT step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
                 "(step_image IS NOT NULL) AS has_image, step_image_alt_text, "
-                "step_finished, step_index, generic_task_id_fk FROM Steps "
+                "step_finished, step_index, step_is_predefined, step_category, generic_task_id_fk FROM Steps "
                 "WHERE generic_task_id_fk IN :task_ids "
                 "ORDER BY generic_task_id_fk, step_index NULLS LAST, step_id"
             ).bindparams(bindparam("task_ids", expanding=True)),
@@ -416,6 +416,8 @@ def list_class_tasks(db: Session, class_name: str, staff_username: str) -> dict:
                     "step_image_alt_text": step["step_image_alt_text"],
                     "step_finished": step["step_finished"],
                     "step_index": step["step_index"],
+                    "step_is_predefined": step["step_is_predefined"],
+                    "step_category": step["step_category"],
                 }
             )
         for task in tasks:
@@ -554,6 +556,8 @@ def update_class_task(
             task_indexes[username] = index
         db.commit()
         task_data = dict(task)
+        task_data["task_is_predefined"] = False
+        task_data["task_category"] = None
         has_image = bool(task_data.pop("has_image", False))
         task_data["image_url"] = f"/student-tasks/{task_data['task_id']}/image" if has_image else None
         return success_response(

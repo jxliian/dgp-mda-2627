@@ -478,7 +478,7 @@ Las flechas se sitúan a los lados con ancho suficiente y se recolocan debajo en
 | --- | --- |
 | `main_col`, `sec_col`, `contrast` | Colores y contraste de la sesión de alumno. |
 | `fontsize` | Escala de texto. |
-| `ntasks_visible` | Cantidad de tareas por página; cero muestra todas. |
+| `ntasks_visible` | Cantidad de tareas por página (de 1 a 5). El selector debe ofrecer estos valores y dejar de enviar `0` para «Todas». La API envía la lista completa y el frontend pagina las tareas restantes. |
 | `ndays_visible` | Selección de días; cero oculta el acceso a elegir día en la agenda propia. |
 | `pictograms` | Apoyos visuales de tareas. |
 | `filters` | Campo legado; no tiene un control activo propio en el editor actual. |

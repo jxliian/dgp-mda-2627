@@ -50,6 +50,8 @@ def _attach_task_image_fields(task: dict) -> dict:
     has_image = bool(task.pop("has_image", False))
     task["image_url"] = _task_image_url(task["task_id"], has_image)
     task.setdefault("task_image_alt_text", None)
+    task.setdefault("task_is_predefined", False)
+    task.setdefault("task_category", None)
     return task
 
 
@@ -71,6 +73,8 @@ def _serialize_step_row(row: dict, task_id: int | None = None) -> dict:
         "step_image_alt_text": row["step_image_alt_text"],
         "step_finished": bool(row["step_finished"]),
         "step_index": row["step_index"],
+        "step_is_predefined": bool(row.get("step_is_predefined", False)),
+        "step_category": row.get("step_category"),
     }
     if "generic_task_id_fk" in row and task_id is None:
         payload["generic_task_id_fk"] = row["generic_task_id_fk"]
@@ -601,6 +605,12 @@ def create_task(
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
         if task_permission is not True:
             raise CatalogError(ErrorCode.STUDENT_TASK_MODIFICATION_DENIED)
+        predefined_only = db.execute(
+            text("SELECT stud_access_predefined_tasks FROM Student WHERE stud_usr = :student_username"),
+            {"student_username": student_username},
+        ).scalar_one()
+        if predefined_only:
+            raise CatalogError(ErrorCode.STUDENT_PREDEFINED_ONLY)
     else:
         student_exists = db.execute(
             text(
@@ -1116,6 +1126,15 @@ def create_task_step(
         task = _lock_task_for_step_operation(
             db, creator_role, creator_username, task_id, class_name
         )
+        if creator_role == "student":
+            predefined_only = db.execute(
+                text("SELECT stud_access_predefined_tasks FROM Student WHERE stud_usr = :username"),
+                {"username": creator_username},
+            ).scalar_one_or_none()
+            if predefined_only is None:
+                raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
+            if predefined_only:
+                raise CatalogError(ErrorCode.STUDENT_PREDEFINED_ONLY)
         _validate_step_schedule(task, creator_role)
         _reindex_task_steps(db, task_id)
         next_index = db.execute(

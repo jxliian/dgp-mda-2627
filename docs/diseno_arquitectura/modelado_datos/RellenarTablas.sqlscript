@@ -162,17 +162,17 @@ INSERT INTO Student (
     stud_access_ntasks_visible, stud_access_pictograms, stud_access_contrast,
     stud_access_fontsize, stud_access_filters, stud_access_ndays_visible,
     stud_access_prof_mod, stud_access_timebar, stud_access_talkback,
-    stud_access_profile_mod, stud_access_task_mod, stud_access_img_pwd,
+    stud_access_profile_mod, stud_access_task_mod, stud_access_predefined_tasks, stud_access_img_pwd,
     stud_access_mainpage_tasks
 ) VALUES
-    ('pablo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE, TRUE),
-    ('ana',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  TRUE,  FALSE),
-    ('mateo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
-    ('valeria', '#ffffff', '#17324d', 2, TRUE,  TRUE,  22, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, TRUE),
-    ('leo',     '#fbf9f5', '#1b4332', 3, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
-    ('ines',    '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
-    ('samuel',  '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
-    ('noa',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE);
+    ('pablo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  FALSE, FALSE, TRUE),
+    ('ana',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, TRUE,  TRUE,  TRUE,  TRUE,  FALSE),
+    ('mateo',   '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('valeria', '#ffffff', '#17324d', 2, TRUE,  TRUE,  22, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE),
+    ('leo',     '#fbf9f5', '#1b4332', 3, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('ines',    '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 5, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('samuel',  '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    ('noa',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE);
 
 INSERT INTO Class (class_name) VALUES
     ('1.º Primaria'),
@@ -212,6 +212,12 @@ INSERT INTO Tasks (
     ('Leer los carteles del huerto', 7141, 'leer', TIME '10:30', 15, 'lucia', NULL),
     ('Preparar el material para mañana', 4696, 'mochila', NULL, 10, 'lucia', NULL);
 
+-- Plantilla visible en el banco; no se asigna a una agenda hasta que un alumno la elija.
+INSERT INTO Tasks (
+    task_title, task_pictogram_id, task_pictogram_alt_text,
+    task_duration, task_creator, task_is_predefined, task_category
+) VALUES ('Preparar la mesa', 7431, 'preparar la mesa', 10, 'lucia', TRUE, 'Rutinas');
+
 INSERT INTO Generic_Task (task_id_fk)
 SELECT task_id FROM Tasks;
 
@@ -242,6 +248,14 @@ FROM (VALUES
     ('Preparar el material para mañana', 1, 'Guarda los cuadernos', 4696, 'mochila')
 ) AS paso(titulo_tarea, orden, descripcion, pictograma_id, texto_alternativo)
 JOIN Tasks AS tarea ON tarea.task_title = paso.titulo_tarea;
+
+-- Pasos independientes reutilizables; generic_task_id_fk queda NULL en el banco.
+INSERT INTO Steps (
+    step_description, step_pictogram_id, step_pictogram_alt_text,
+    step_finished, step_index, generic_task_id_fk, step_is_predefined, step_category
+) VALUES
+    ('Coloca el plato en la mesa', 7431, 'plato en la mesa', FALSE, NULL, NULL, TRUE, 'Preparar la mesa'),
+    ('Pon los cubiertos junto al plato', NULL, NULL, FALSE, NULL, NULL, TRUE, 'Preparar la mesa');
 
 INSERT INTO class_task (class_name_fk, task_id_fk, task_date)
 SELECT asignacion.aula, tarea.task_id, CURRENT_DATE

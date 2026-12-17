@@ -50,6 +50,7 @@ erDiagram
         boolean stud_access_talkback
         boolean stud_access_profile_mod
         boolean stud_access_task_mod
+        boolean stud_access_predefined_tasks
         boolean stud_access_img_pwd
         boolean stud_access_mainpage_tasks
         smallint stud_access_npwd_imgs_visible
@@ -65,6 +66,8 @@ erDiagram
         string task_title
         int task_pictogram_id "opcional; ID ARASAAC"
         string task_pictogram_alt_text "opcional"
+        boolean task_is_predefined
+        string task_category "opcional; solo para plantillas"
     }
     Steps {
         int step_id PK
@@ -73,6 +76,8 @@ erDiagram
         string step_pictogram_alt_text "opcional"
         int step_index
         int generic_task_id_fk FK
+        boolean step_is_predefined
+        string step_category "opcional; solo para plantillas independientes"
     }
 ```
 
@@ -83,6 +88,12 @@ erDiagram
 `Student.stud_access_notifications` activa o desactiva el aviso «tu tarea empieza pronto» (por defecto `TRUE`) y `Student.stud_access_notice_minutes` guarda con cuántos minutos de antelación se muestra (entre 1 y 30; por defecto `5`). Solo los cambia el administrador, mediante la edición de usuario. El aviso no se guarda en la base de datos: la app lo calcula con la hora de inicio de cada tarea de la agenda y estos dos ajustes, que recibe en el perfil del alumno.
 
 `passwords` es un catálogo independiente de imágenes para el inicio gráfico del alumnado; no guarda contraseñas ni una relación por usuario. `pwd_id` es un dígito entre 0 y 9 que identifica la imagen enviada en la secuencia de acceso. El catálogo admite diez imágenes en total y no reutiliza los IDs desactivados. Por eso, una secuencia como los IDs 1, 2, 3 y 4 se representa como `1234`. La secuencia se hashea y se almacena en `users.password`, igual que las credenciales de texto. `Student.stud_access_img_pwd` activa este modo solo para la cuenta del alumno. `Student.stud_access_npwd_imgs_visible` guarda cuántos pictogramas del catálogo se muestran simultáneamente en el teclado gráfico (entero entre 1 y 10; valor por defecto `10`), y se expone tanto en el perfil como en `GET /auth/login-mode` para poder leerlo antes de iniciar sesión. `Student.stud_pwd_len` guarda cuántos símbolos tiene su contraseña, entre 1 y 4, porque el hash no permite saberlo; se actualiza cada vez que cambia la contraseña. `pwd_active` permite retirar una imagen de nuevas selecciones sin eliminar IDs que ya forman parte de contraseñas existentes. El `alt_text` acompaña a cada imagen del catálogo y se devuelve en las respuestas de la API.
+
+## Banco de tareas y pasos predefinidos
+
+`Student.stud_access_predefined_tasks` (por defecto `FALSE`) indica que el alumno no puede crear tareas ni pasos desde cero y debe añadirlos desde los bancos. Los tutores y el personal administran los bancos; cualquier usuario autenticado puede consultarlos y todos los alumnos pueden añadir sus elementos a su agenda. La modificación del ajuste queda reservada al administrador, como los demás permisos de accesibilidad.
+
+`Tasks.task_is_predefined` y `Steps.step_is_predefined` identifican las plantillas; ambos campos son opcionales y tienen `FALSE` por defecto. `task_category` y `step_category` son opcionales y solo se aceptan en filas predefinidas. Una tarea predefinida es una fila de `Tasks`/`Generic_Task` sin asignación en `stud_task`. Un paso predefinido es una fila de `Steps` independiente, con `generic_task_id_fk = NULL`; el `CHECK` exige que toda fila de paso sin tarea pertenezca al banco. Al añadir una tarea, el backend copia sus datos a una tarea individual de agenda y copia sus pasos asociados, si los hubiera. Al añadir un paso, copia contenido, pictograma e imagen y le asigna el siguiente índice. La copia no comparte el progreso con el banco ni altera la plantilla.
 
 ## Acceso a las fotos
 
