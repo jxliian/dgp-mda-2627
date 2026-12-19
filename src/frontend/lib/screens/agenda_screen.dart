@@ -18,6 +18,7 @@ import '../ui/widgets/agenda_edge_marker.dart';
 import 'days_screen.dart';
 import 'task_detail_screen.dart';
 import 'task_editor_screen.dart';
+import 'accessibility_settings_menu_screen.dart';
 
 /// Agenda de un alumno para un día: la ve él mismo o quien le acompaña.
 ///
@@ -244,6 +245,19 @@ class _AgendaScreenState extends State<AgendaScreen> {
           ? null
           : UserAvatar(user: widget.student, size: 60),
       actions: [
+        if (state.user?.role == UserRole.staff ||
+            state.user?.role == UserRole.parent)
+          IconAction(
+            icon: Icons.accessibility_new,
+            label: 'Accesibilidad del alumno',
+            onPressed: () async {
+              await openPage(
+                context,
+                AccessibilitySettingsMenuScreen(user: widget.student),
+              );
+              if (mounted) _recargar();
+            },
+          ),
         if (_puedeElegirDia)
           IconAction(
             icon: Icons.calendar_month_outlined,

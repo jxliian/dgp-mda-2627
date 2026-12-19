@@ -35,6 +35,8 @@ class AccessSettingsScreen extends StatefulWidget {
 
 class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   final nuevaContrasena = TextEditingController();
+  final minutos = TextEditingController();
+  final form = GlobalKey<FormState>();
   late AccessSettings ajustes;
   late AccessSettings originales;
   bool guardando = false;
@@ -44,6 +46,19 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   bool get _esAdministrador =>
       AppScope.of(context).user?.role == UserRole.admin;
   bool get _puedeGestionarPermisos => widget.permissions && _esAdministrador;
+  bool get _puedeEditar {
+    final state = AppScope.of(context);
+    final actor = state.user;
+    return widget.enabled &&
+        widget.user.role == UserRole.student &&
+        (actor?.role == UserRole.admin ||
+            actor?.role == UserRole.parent ||
+            actor?.role == UserRole.staff ||
+            (actor?.role == UserRole.student &&
+                actor?.username == widget.user.username &&
+                state.canEditOwnSettings));
+  }
+
   bool get _cambioModoImagenes =>
       ajustes.flag('img_pwd') != originales.flag('img_pwd');
   bool get _cambioCantidad =>
@@ -56,48 +71,41 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
       nuevaContrasena.text.isNotEmpty &&
       modoContrasenaActualizado == ajustes.flag('img_pwd');
 
-  Set<String> get _clavesDeSeccion => switch (widget.section) {
-    AccessSettingsSection.personalization => {
-      'fontsize',
-      'ntasks_visible',
-      'ndays_visible',
-      'main_col',
-      'sec_col',
-    },
-    AccessSettingsSection.supports => {
-      'pictograms',
-      'contrast',
-      'talkback',
-      'timebar',
-      'npwd_imgs_visible',
-    },
-    AccessSettingsSection.actions => {
-      'prof_mod',
-      'profile_mod',
-      'task_mod',
-      'img_pwd',
-      'npwd_imgs_visible',
+  Set<String> get _clavesDeSeccion => {
+    ...widget.section.fieldNames,
+    if (_esAdministrador &&
+        widget.section == AccessSettingsSection.supports) ...{
+      'notifications',
+      'notice_minutes',
     },
   };
+
+  bool get _hayPropuestas => _clavesDeSeccion.any(
+    (clave) => !originales.knownKeys.contains('stud_access_$clave'),
+  );
 
   @override
   void initState() {
     super.initState();
     originales = (widget.settings ?? widget.user.access).copy();
     ajustes = originales.copy();
+    minutos.text = '${ajustes.number('notice_minutes')}';
   }
 
   @override
   void dispose() {
     nuevaContrasena.dispose();
+    minutos.dispose();
     super.dispose();
   }
 
   /// La petición contiene exclusivamente los campos de esta categoría.
   Json get _cambios => {
     for (final clave in _clavesDeSeccion)
-      if (ajustes.values['stud_access_$clave'] !=
-          originales.values['stud_access_$clave'])
+      if ((!originales.knownKeys.contains('stud_access_$clave') &&
+              ajustes.knownKeys.contains('stud_access_$clave')) ||
+          ajustes.values['stud_access_$clave'] !=
+              originales.values['stud_access_$clave'])
         'stud_access_$clave': ajustes.values['stud_access_$clave'],
     if (_tieneNuevaContrasena) 'password': nuevaContrasena.text,
   };
@@ -114,7 +122,18 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
   }
 
   Future<void> guardar() async {
-    if (guardando || !widget.enabled) return;
+    if (guardando ||
+        !_puedeEditar ||
+        (widget.section == AccessSettingsSection.actions &&
+            !_puedeGestionarPermisos)) {
+      return;
+    }
+    if (!form.currentState!.validate()) return;
+    if (_esAdministrador && widget.section == AccessSettingsSection.supports) {
+      ajustes.values['stud_access_notice_minutes'] = int.parse(
+        minutos.text.trim(),
+      );
+    }
     if (_necesitaActualizarContrasena) {
       await _mostrarAvisoDeActualizacion();
       return;
@@ -218,13 +237,8 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
     final accionesNoAutorizadas =
         widget.section == AccessSettingsSection.actions &&
         !_puedeGestionarPermisos;
-    final titulo = switch (widget.section) {
-      AccessSettingsSection.personalization => 'Personalización',
-      AccessSettingsSection.supports => 'Apoyos',
-      AccessSettingsSection.actions => 'Acciones',
-    };
     return PageShell(
-      title: 'Accesibilidad: $titulo',
+      title: 'Accesibilidad: ${widget.section.title}',
       subtitle: widget.user.displayName,
       centerHeader: true,
       headerAvatar: UserAvatar(
@@ -232,50 +246,96 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
         size: Medidas.avatarCabeceraAlumno,
       ),
       actionsEnabled: !guardando && !abriendoCambioContrasena,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!widget.enabled) const Notice(_ajustesProtegidos),
-          if (accionesNoAutorizadas)
-            const Notice(
-              'Esta categoría solo está disponible para administración.',
-            ),
-          if (!accionesNoAutorizadas) ...[
-            AccessEditor(
-              settings: ajustes,
-              section: widget.section,
-              enabled:
-                  widget.enabled && !guardando && !abriendoCambioContrasena,
-              onChange: _alCambiarAjustes,
-            ),
-            if (widget.section == AccessSettingsSection.supports) ...[
-              const SizedBox(height: 18),
-              Text(
-                'Símbolos disponibles: ${ajustes.number('npwd_imgs_visible')}',
+      child: Form(
+        key: form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!_puedeEditar) const Notice(_ajustesProtegidos),
+            if (_hayPropuestas)
+              const Notice(
+                'Configuración propuesta: los valores guardados no están disponibles. Solo se aplicarán los ajustes que elijas; los demás se conservan.',
               ),
-              if (!_esAdministrador)
-                const Text(
-                  'Para cambiar los símbolos y la contraseña, pide ayuda al administrador.',
+            if (accionesNoAutorizadas)
+              const Notice(
+                'Esta categoría solo está disponible para administración.',
+              ),
+            if (!accionesNoAutorizadas) ...[
+              AccessEditor(
+                settings: ajustes,
+                section: widget.section,
+                enabled:
+                    _puedeEditar && !guardando && !abriendoCambioContrasena,
+                onChange: _alCambiarAjustes,
+              ),
+              if (_esAdministrador &&
+                  widget.section == AccessSettingsSection.supports)
+                _controlesDelAviso(),
+              if (widget.section == AccessSettingsSection.supports) ...[
+                const SizedBox(height: 18),
+                Text(
+                  originales.knownKeys.contains('stud_access_npwd_imgs_visible')
+                      ? 'Símbolos disponibles: ${ajustes.number('npwd_imgs_visible')}'
+                      : 'Los símbolos de acceso los gestiona administración.',
                 ),
+                if (!_esAdministrador)
+                  const Text(
+                    'Para cambiar los símbolos y la contraseña, pide ayuda al administrador.',
+                  ),
+              ],
+              if (_esAdministrador &&
+                  (widget.section == AccessSettingsSection.supports ||
+                      (widget.section == AccessSettingsSection.actions &&
+                          _puedeGestionarPermisos)))
+                _controlActualizarContrasena(),
+              FormActions(
+                busy: guardando || abriendoCambioContrasena,
+                canSave: _puedeEditar,
+                onSave: guardar,
+                label: 'Guardar',
+                responsive: true,
+                errorMessage: error,
+                topPadding: 18,
+              ),
             ],
-            if (_esAdministrador &&
-                (widget.section == AccessSettingsSection.supports ||
-                    (widget.section == AccessSettingsSection.actions &&
-                        _puedeGestionarPermisos)))
-              _controlActualizarContrasena(),
-            FormActions(
-              busy: guardando || !widget.enabled || abriendoCambioContrasena,
-              onSave: guardar,
-              label: 'Guardar',
-              responsive: true,
-              errorMessage: error,
-              topPadding: 18,
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
+
+  Widget _controlesDelAviso() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SectionTitle(
+        'Avisos de tareas',
+        hint: 'Se muestran al alumno mientras usa la aplicación.',
+      ),
+      SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Avisar antes de empezar una tarea'),
+        secondary: const Icon(Icons.notifications_active_outlined),
+        value: ajustes.flag('notifications'),
+        onChanged: _puedeEditar && !guardando
+            ? (value) => setState(() {
+                ajustes.values['stud_access_notifications'] = value;
+              })
+            : null,
+      ),
+      TextFormField(
+        controller: minutos,
+        enabled: _puedeEditar && !guardando,
+        keyboardType: const TextInputType.numberWithOptions(signed: true),
+        decoration: const InputDecoration(
+          labelText: 'Minutos de antelación',
+          helperText: 'Entre 1 y 30 minutos.',
+        ),
+        validator: (value) => studentNoticeSettingsError({
+          'stud_access_notice_minutes': int.tryParse(value?.trim() ?? ''),
+        }, isAdmin: true),
+      ),
+    ],
+  );
 
   Widget _controlActualizarContrasena() => Padding(
     padding: const EdgeInsets.only(top: 18),

@@ -1,0 +1,159 @@
+% ==============================================================================
+% SECCIÓN 8: INFORMES DE REUNIONES
+% ==============================================================================
+\newpage
+\section{Informes de reuniones}
+
+\subsection{Revisión}
+
+La revisión de la segunda iteración evalúa el incremento desarrollado entre el 20 de noviembre y el 3
+de diciembre de 2026, de acuerdo con la planificación. La revisión y entrega final están previstas
+para el 2 o el 3 de diciembre, según la disponibilidad indicada en el plan.
+
+\subsubsection{Incremento presentado}
+
+El alcance planificado comprendía 20 historias de usuario previstas inicialmente y 9 incorporadas
+posteriormente. Las primeras cubren la modificación y eliminación de tareas, su marcado como
+completadas, la pausa y reanudación, los ajustes de accesibilidad y la gestión de pasos por alumnos,
+tutores y personal. Las añadidas amplían el alcance con la contraseña mediante imágenes (SCRUM-330),
+la adaptación a tabletas (SCRUM-684), los cambios en el perfil y el acceso sin correo electrónico
+(SCRUM-688 a SCRUM-691), el filtrado de tareas (SCRUM-692) y las pantallas de inicio y finalización
+de tareas (SCRUM-693 y SCRUM-694).
+
+Como se puede ver en el tableto de Jira, se refleja como «Finalizado» las 29 historias y sus 148
+subtareas. Por tanto, el incremento registrado cubre las funcionalidades planificadas y las
+incorporadas durante la iteración. Este estado acredita el seguimiento en Jira, pero no sustituye la
+validación del cliente ni permite afirmar por sí solo que todas las pruebas se hayan realizado con
+usuarios del centro. En general, el equipo CLENCH ha considerado como completadas las pruebas de
+aceptación destinadas para cada HUs, sin embargo, como bien se define en el concepto mismo de prueba
+de aceptación, no quedará completamente verificada hasta que no se realice la revisión con el
+cliente.
+
+\subsubsection{Trabajo no completado}
+
+Se completó el volumen de tareas acordado y estimado tras la revisión. No obstante, quedó pendiente
+implementar la historia SCRUM-687, titulada \emph{Como usuario, quiero iniciar sesión con el menor
+número de clics posible (iniciar la aplicación directamente en la pantalla de aulas)}. No se abordó por
+falta de tiempo y porque el equipo consideró necesario presentar primero la propuesta al cliente, ya
+que plantea un flujo de pantallas cuya adecuación a las necesidades del clientes debía confirmarse.
+
+\subsubsection{Feedback del cliente y stakeholders}
+
+Se realizo una revisión de la iteración 1 el cual conllevo los cambios reflejados en el resto del
+documento. Se estima que el dia 03/12 se tendrá lugar la revisión de esta iteración con el cliente
+además de la visita de los usuarios objetivos del producto para la prueba del prototipo.
+
+\subsubsection{Notas de la reunión con el cliente}
+
+\begin{center}
+  \textbf{Resumen}
+\end{center}
+
+\begin{itemize}[label=\textbullet]
+  \item Reducir cantidad de opciones para introducir el código de inicio de sesión. Ajustable en
+        ajustes de accesibilidad.
+  \item Reducir el tamaño de la contraseña de un alumno, entre 1 y 4. Ajustable en ajustes de
+        accesibilidad.
+  \item Exisitirá un banco de tareas / imagenes que donde el alumno escogera la tarea / imagen a
+        añadir en su agenda.
+  \item El alumno tendrá disponible la elección de la hora del dia mediante botones accesibles
+        (configurable en accesibilidad)
+  \item En función del ajuste de accesibilidad, el alumno podrá ver los dias de la semana o no.
+        Idealmente, un alumno empezará en la pantalla de los dias de la semana salvo que los ajustes
+        digan lo contrario.
+  \item El personal / tutor podrá añadir imagenes / tareas al banco para gestionar tareas que no se
+        contemplan como predefinidas (tareas personalizadas)
+  \item Cada tarea predefinida contará con su propio banco de imagenes / tareas predefinidas.
+  \item Los administradores y tutores / personal podran hacer pasos predefinidos para cada tarea
+        especifica.
+  \item Cada tarea puede tener sus pasos predefinidos, de igual manera, el alumno podra añadir esos
+        pasos a la tarea.
+  \item Mejorar accesibilidad en función de lo que hemos visto en la revisión.
+\end{itemize}
+
+\subsubsection{Actualización del Product Backlog}
+
+Durante la iteración se incorporaron nueve historias: SCRUM-330, SCRUM-684 y SCRUM-688 a SCRUM-694.
+Los cambios atienden necesidades de acceso y perfil, visualización en tabletas, coherencia y
+accesibilidad de la interfaz, filtrado de tareas y apoyo al alumno durante su realización. Las cuales
+han sido completadas con exito de manera satisfactoria.
+
+El SCRUM-687, como se ha determinado antes, será desplazado a la proxima iteración tras la revisión
+formal con el cliente.
+
+\subsection{Retrospectiva}
+
+La retrospectiva se centra en la forma de trabajo del equipo durante el sprint y en los ajustes que
+pueden mejorar la siguiente iteración.
+
+\subsubsection{Dinámica del equipo}
+
+Como elementos del proceso documentados, el equipo utilizó Jira para organizar y seguir las tareas,
+distribuyó el trabajo entre siete desarrolladores.
+
+Para organizar el desarrollo, el equipo se dividió en dos subequipos. El de frontend estuvo formado
+por Pablo Hernández Ibáñez, José Rodríguez Fernández y Julián Carrión Tovar, quien también desempeñó
+la función de gestor de accesibilidad. El subequipo de backend lo integraron Yeray Rodríguez Navas,
+Pablo de la Torre Roldán, Miguel Ángel Luque Gómez y Amine Azzammouri. Equipos que se quedarón
+estaticos y no se han modificado con respecto a la iteración anterior.
+
+La separación permitió repartir el trabajo según las responsabilidades de cada área, manteniendo la
+coordinación entre ambas. En las reuniones convocadas, los subequipos compartieron ideas y trataron
+cómo integrar el frontend y el backend para avanzar hacia una solución común.
+
+En cuanto a la comunicación, las sesiones docentes regulares permitieron compartir los avances y
+revisar el trabajo realizado. Fuera de ese horario, el equipo organizó reuniones presenciales o
+telemáticas mediante Discord y coordinó su convocatoria a través de WhatsApp. Según la valoración del
+equipo, avisar con antelación facilitó la organización.
+
+Como ya se había señalado en la iteración anterior, hubo dificultades de comunicación entre los
+subequipos. En algunos casos, el frontend necesitaba datos o funciones que aún no estaban disponibles
+en el backend; además, algunas tareas quedaron sin contemplar y la integración tardía de los cambios
+complicó las fusiones (merges).
+
+Para mejorar la coordinación, el coordinador de esta iteración, Pablo Hernández Ibáñez, preparó un
+documento compartido en Google Docs, herramienta elegida por la familiaridad del equipo con ella. El
+documento reunía la planificación del sprint, las tareas, sus responsables principales y fechas
+límite orientativas, además de pautas de comunicación y seguimiento. También permitía consultar el
+estado y los comentarios de cada tarea.
+
+Asimismo, se creó el grupo de WhatsApp «Daily Meeting DGP/MDA CLENCH» para compartir avances,
+comunicar cambios y solicitar apoyo cuando fuera necesario. Junto con el documento de planificación,
+este canal ayudó a mantener al equipo informado sobre el progreso y las responsabilidades de cada
+integrante.
+
+El documento de tareas y fechas límite del sprint 2 y las dos capturas del canal de coordinación se
+incluyen como evidencia en el Anexo A, «Evidencias de coordinación».
+
+\subsubsection{Métricas del sprint}
+
+La tabla de planificación asigna 64 puntos de historia a las 20 HU previstas inicialmente y 31 puntos
+a las 9 incorporadas después, para un alcance total de 95 puntos de historia. En el tablero
+disponible, las 29 HU (95 puntos) y las 148 subtareas constan como finalizadas; en conjunto son 177
+incidencias finalizadas de 177 exportadas.
+
+\subsubsection{Plan de mejora (Action Items)}
+
+Muchas de las dificultades detectadas en el sprint anterior se han reducido con los cambios
+introducidos en esta iteración. A partir de esta experiencia, proponemos mantener las medidas que han
+funcionado y mejorar el seguimiento de la planificación y de las nuevas propuestas:
+
+\begin{enumerate}[leftmargin=1.6em, itemsep=6pt, topsep=4pt]
+  \item Mantener sincronizados Jira y el documento de planificación: valorar si es viable conectar
+        ambos recursos mediante una API. Mientras no exista esa integración, se propone revisar y
+        actualizar diariamente la información en los dos sitios, comprobando que las tareas, los
+        responsables, las fechas y los estados coincidan. Así se reducirían las diferencias entre el
+        seguimiento de Jira y el documento compartido.
+  \item Registrar en Jira las nuevas propuestas: una limitación observada es que algunas ideas o
+        cambios se anotan primero en la tabla de propuestas al final del documento, pero no se
+        incorporan de inmediato a Jira, ni siquiera como elementos pendientes de priorización y sin
+        asignar a un sprint. Se propone revisar periódicamente esas propuestas, decidir en qué
+        iteración podrían abordarse y, una vez tomada la decisión, registrarlas en el backlog de Jira
+        con su descripción y prioridad. De esta forma, las ideas no quedarían únicamente en el
+        documento y sería más sencillo hacerles seguimiento.
+\end{enumerate}
+
+En general, valoramos positivamente la planificación y la dinámica del equipo durante esta iteración.
+Para la siguiente queremos mantener lo que ha funcionado y seguir mejorando la calidad de los
+cambios. Ahora que los integrantes nos hemos familiarizado con estas prácticas, buscamos consolidarlas
+como una forma habitual de trabajo del equipo CLENCH, integrandolo en el manual de coordinación.

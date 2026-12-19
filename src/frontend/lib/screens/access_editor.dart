@@ -16,7 +16,42 @@ import '../services/pictogram_provider.dart';
 import '../ui/ui.dart';
 import 'color_settings_screen.dart';
 
-enum AccessSettingsSection { personalization, supports, actions }
+/// Las categorías, sus campos y su presentación son comunes a todos los roles.
+enum AccessSettingsSection {
+  personalization('Personalización', Icons.tune, 'personalizacion', {
+    'fontsize',
+    'ntasks_visible',
+    'ndays_visible',
+    'main_col',
+    'sec_col',
+  }),
+  supports('Apoyos', Icons.volunteer_activism_outlined, 'apoyos', {
+    'pictograms',
+    'contrast',
+    'talkback',
+    'timebar',
+    'npwd_imgs_visible',
+  }),
+  actions('Acciones', Icons.rule_folder_outlined, 'acciones', {
+    'prof_mod',
+    'profile_mod',
+    'task_mod',
+    'img_pwd',
+    'mainpage_tasks',
+    'npwd_imgs_visible',
+  });
+
+  const AccessSettingsSection(
+    this.title,
+    this.icon,
+    this.concept,
+    this.fieldNames,
+  );
+  final String title;
+  final IconData icon;
+  final String concept;
+  final Set<String> fieldNames;
+}
 
 /// Editor reutilizable de cada categoría de accesibilidad.
 class AccessEditor extends StatefulWidget {
@@ -70,14 +105,12 @@ class _AccessEditorState extends State<AccessEditor> {
     ),
     'task_mod': ('Puede crear y borrar tareas', Icons.add_task),
     'img_pwd': ('Acceso con contraseña de imágenes', Icons.key_outlined),
-    'mainpage_tasks': (
-      'Pantalla principal: tareas',
-      Icons.checklist_outlined,
-    ),
+    'mainpage_tasks': ('Pantalla principal: tareas', Icons.checklist_outlined),
   };
 
   void _guardar(String clave, Object valor) {
     widget.settings.values['stud_access_$clave'] = valor;
+    widget.settings.knownKeys.add('stud_access_$clave');
     widget.onChange?.call();
   }
 
@@ -91,7 +124,13 @@ class _AccessEditorState extends State<AccessEditor> {
       ),
     );
     if (!mounted || resultado == null) return;
-    widget.settings.values.addAll(resultado.toJson());
+    for (final clave in ['main_col', 'sec_col']) {
+      final field = 'stud_access_$clave';
+      if (resultado.knownKeys.contains(field)) {
+        widget.settings.values[field] = resultado.values[field];
+        widget.settings.knownKeys.add(field);
+      }
+    }
     widget.onChange?.call();
     setState(() {});
   }
@@ -200,7 +239,9 @@ class _AccessEditorState extends State<AccessEditor> {
       enabled: widget.enabled,
       vertical: vertical,
       optionWidth: anchoOpcion,
-      value: valorElegido,
+      value: !widget.settings.knownKeys.contains('stud_access_$clave')
+          ? null
+          : valorElegido,
       onChanged: (valor) => setState(() => _guardar(clave, valor)),
       options: [
         for (final opcion in opciones)
@@ -219,8 +260,9 @@ class _AccessEditorState extends State<AccessEditor> {
         icon: const Icon(Icons.palette_outlined),
         label: const Text('Colores'),
       ),
-      MuestraDeColor(widget.settings.color('main_col')),
-      MuestraDeColor(widget.settings.color('sec_col')),
+      for (final clave in ['main_col', 'sec_col'])
+        if (widget.settings.knownKeys.contains('stud_access_$clave'))
+          MuestraDeColor(widget.settings.color(clave)),
     ],
   );
 
@@ -248,6 +290,9 @@ class _AccessEditorState extends State<AccessEditor> {
       secondary: _simboloDelAjuste(clave, icono),
       visualDensity: VisualDensity.compact,
       title: Text(etiqueta),
+      subtitle: widget.settings.knownKeys.contains('stud_access_$clave')
+          ? null
+          : const Text('Propuesta sin guardar'),
       value: widget.settings.flag(clave),
       onChanged: widget.enabled
           ? (valor) => setState(() => _guardar(clave, valor))

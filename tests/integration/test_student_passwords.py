@@ -387,12 +387,33 @@ def test_alumno_sin_permiso_de_perfil_no_puede_cambiar_pictogramas_visibles(clie
     assert visibles_publicados(client, "pablo") == 4
 
 
-@pytest.mark.parametrize("actor", ["ana", "lucia", "madre"])
-def test_otros_usuarios_no_admin_no_pueden_cambiar_pictogramas_visibles_de_otro_alumno(client, actor):
-    denied = cambiar(client, username="pablo", actor=actor, stud_access_npwd_imgs_visible=5)
+@pytest.mark.parametrize("actor", ["lucia", "madre"])
+def test_tutor_y_personal_pueden_cambiar_pictogramas_visibles_de_alumno_asociado(client, actor):
+    allowed = cambiar(client, username="pablo", actor=actor, stud_access_npwd_imgs_visible=5)
+    assert allowed.status_code == 200
+    assert visibles_publicados(client, "pablo") == 5
+
+
+@pytest.mark.parametrize("actor", ["lucia", "madre"])
+def test_tutor_y_personal_no_pueden_cambiar_pictogramas_visibles_de_alumno_no_asociado(
+    client, actor
+):
+    assert crear_alumno(client, "alumno_no_asociado", "1234").status_code == 200
+
+    denied = cambiar(
+        client,
+        username="alumno_no_asociado",
+        actor=actor,
+        stud_access_npwd_imgs_visible=5,
+    )
+    assert denied.status_code == 403
+    assert visibles_publicados(client, "alumno_no_asociado") == 10
+
+
+def test_un_alumno_no_puede_cambiar_pictogramas_visibles_de_otro_alumno(client):
+    denied = cambiar(client, username="pablo", actor="ana", stud_access_npwd_imgs_visible=5)
     assert denied.status_code == 403
     assert visibles_publicados(client, "pablo") == 10
-
 
 def test_pictogramas_visibles_se_conservan_al_renombrar_usuario(client):
     assert cambiar(client, username="pablo", actor="pablo", stud_access_npwd_imgs_visible=6).status_code == 200

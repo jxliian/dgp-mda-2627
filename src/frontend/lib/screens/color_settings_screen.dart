@@ -64,8 +64,10 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
     Opcion('#111111', 'Negro'),
   ];
 
-  void _guardar(String clave, String valor) =>
-      setState(() => widget.settings.values['stud_access_$clave'] = valor);
+  void _guardar(String clave, String valor) => setState(() {
+    widget.settings.values['stud_access_$clave'] = valor;
+    widget.settings.knownKeys.add('stud_access_$clave');
+  });
 
   /// Si el color guardado no está en la paleta ---por ejemplo, uno escrito a
   /// mano antes de que esta pantalla dejara de pedirlo--- se respeta y se
@@ -85,6 +87,13 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if ([
+          'main_col',
+          'sec_col',
+        ].any((key) => !widget.settings.knownKeys.contains('stud_access_$key')))
+          const Notice(
+            'Vista previa propuesta. Los colores guardados no están disponibles; solo se aplicarán los colores que elijas.',
+          ),
         _vistaPrevia(),
         LayoutBuilder(
           builder: (context, restricciones) {
@@ -186,7 +195,9 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
         label: titulo,
         hint: ayuda,
         enabled: widget.enabled,
-        value: actual,
+        value: widget.settings.knownKeys.contains('stud_access_$clave')
+            ? actual
+            : null,
         onChanged: (valor) => _guardar(clave, valor),
         options: [
           for (final opcion in _conElActual(paleta, actual))

@@ -1,0 +1,210 @@
+% ==============================================================================
+% ESTILO VISUAL DE CLENCH SOFTWARE DEVELOPMENT
+% Preámbulo común de la documentación del proyecto AUTOVIDA.
+% ==============================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot]{babel}
+\usepackage[left=2.2cm, right=2.2cm, top=2.5cm, bottom=2.5cm, headheight=40pt]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{etoolbox}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{amssymb}
+\usepackage{microtype}
+\usepackage{eso-pic}
+\usepackage[sc, osf]{mathpazo}
+\linespread{1.06}
+\usepackage[scaled=.95,type1]{cabin}
+\usepackage{inconsolata}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+
+% Las tablas largas no estiran la página cuando se parten.
+\makeatletter
+\patchcmd{\LT@output}{\copy\LT@foot\vss}{\copy\LT@foot\vskip 0pt plus \maxdimen minus \normalbaselineskip}{}{\PackageError{estilo_clench}{No se pudo ajustar el espaciado de longtable}{}}
+\patchcmd{\LT@output}{\copy\LT@foot\vss}{\copy\LT@foot\vskip 0pt plus \maxdimen minus \normalbaselineskip}{}{\PackageError{estilo_clench}{No se pudo ajustar el espaciado de longtable}{}}
+\makeatother
+
+% Paleta visual de CLENCH Software Development
+\definecolor{clenchCyan}{RGB}{0, 166, 199}
+\definecolor{clenchMagenta}{RGB}{173, 0, 144}
+\definecolor{clenchCyanDark}{RGB}{0, 93, 117}
+\definecolor{textDark}{RGB}{22, 24, 33}
+\definecolor{textGray}{RGB}{82, 88, 100}
+\definecolor{bgGray}{RGB}{247, 249, 251}
+\definecolor{tableHeader}{RGB}{229, 245, 249}
+\definecolor{borderGray}{RGB}{205, 220, 226}
+\definecolor{cambioPresentacion}{HTML}{4B5563}
+
+\usepackage[hyperfootnotes=false,colorlinks=true,linkcolor=clenchCyanDark,urlcolor=clenchCyanDark,citecolor=clenchCyanDark]{hyperref}
+
+\newcommand\CoverAccent{%
+  \put(0,0){\color{clenchCyan}\rule{\paperwidth}{0.45cm}}%
+}
+
+% Las imágenes conservan sus píxeles: el marco solo las identifica.
+\newcommand{\figuraenmarcada}[2]{%
+  \begingroup\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.7pt}%
+  \fcolorbox{#1}{white}{#2}\endgroup}
+
+% Configuración de títulos de sección
+\titleformat{\section}
+  {\color{clenchMagenta}\sffamily\LARGE\bfseries}
+  {\thesection.}{0.8em}{}[\color{clenchCyan}\titlerule]
+
+\titleformat{\subsection}
+  {\color{clenchCyanDark}\sffamily\Large\bfseries}
+  {\thesubsection.}{0.6em}{}
+
+\titleformat{\subsubsection}
+  {\color{clenchMagenta}\sffamily\normalsize\bfseries}
+  {\thesubsubsection.}{0.5em}{}
+
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+
+% Encabezados y pies de página
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{textGray} DGP \& MDA --- Grado en Ingeniería Informática (UGR)}
+\fancyhead[R]{\raisebox{-2mm}{\includegraphics[height=1.1cm]{images/logo_clench.png}}}
+\fancyfoot[L]{\small\sffamily\color{textGray} Proyecto AUTOVIDA --- C.E.E. Purísima Concepción}
+\fancyfoot[R]{\small\sffamily\bfseries\color{clenchMagenta} \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{clenchCyan}\leaders\hrule height \headrulewidth\hfill}}
+\renewcommand{\footrule}{\hbox to\headwidth{\color{borderGray}\leaders\hrule height \footrulewidth\hfill}}
+
+% Parámetros de tablas
+\setlength{\arrayrulewidth}{0.6pt}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% Pies de las capturas de pantalla: texto corrido, sin numeración.
+\captionsetup[figure]{labelformat=empty, font=small, justification=centering, skip=4pt}
+
+% Bloques de código y órdenes de terminal
+\newcommand{\orden}[1]{\texttt{#1}}
+\newenvironment{terminal}
+  {\par\addvspace{6pt}\begingroup\ttfamily\small\setlength{\parindent}{0pt}\obeylines}
+  {\endgroup\par\addvspace{6pt}}
+
+% Cajas de texto destacadas
+\newtcolorbox{infobox}[1][]{
+  colback=bgGray,
+  colframe=clenchCyanDark,
+  coltext=textDark,
+  fonttitle=\sffamily\bfseries\color{white},
+  coltitle=white,
+  colbacktitle=clenchMagenta,
+  enhanced,
+  attach boxed title to top left={yshift=-2mm, xshift=4mm},
+  boxed title style={sharp corners, size=small},
+  top=4mm, bottom=3mm, left=3mm, right=3mm,
+  sharp corners,
+  boxrule=0.8pt,
+  #1
+}
+
+% Capturas de pantalla en dos columnas con su descripción debajo.
+\newcommand{\captura}[2]{%
+  \begin{minipage}[t]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{#1}\\[4pt]
+    {\small #2}
+  \end{minipage}}
+\newcommand{\filadecapturas}[4]{%
+  \noindent\captura{#1}{#2}\hfill\captura{#3}{#4}\par\vspace{14pt}}
+
+% ------------------------------------------------------------------
+% Bloques de código de las guías técnicas
+% ------------------------------------------------------------------
+\usepackage{listings}
+\tcbuselibrary{listings}
+\lstdefinestyle{cajaclench}{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  breakatwhitespace=false,
+  postbreak=\mbox{\textcolor{textGray}{$\hookrightarrow$}\space},
+  columns=fullflexible,
+  keepspaces=true,
+  frame=none,
+  aboveskip=8pt,
+  belowskip=8pt,
+  xleftmargin=0pt,
+  showstringspaces=false,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+           {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1
+           {Ú}{{\'U}}1 {Ñ}{{\~N}}1 {¿}{{?`}}1 {¡}{{!`}}1
+}
+\lstset{style=cajaclench}
+
+% Caja de los bloques de código de las guías.
+\newtcblisting{codigo}{
+  listing only,
+  listing style=cajaclench,
+  colback=tableHeader,
+  colframe=clenchCyan!60,
+  boxrule=0.6pt,
+  arc=2.5mm,
+  left=3mm, right=3mm, top=2mm, bottom=2mm,
+  breakable,
+  enhanced,
+}
+
+% ------------------------------------------------------------------
+% Encabezados internos de las guías incrustadas (no entran en el índice)
+% ------------------------------------------------------------------
+\newcommand{\guiatitulo}[1]{\par\addvspace{10pt}\noindent{\large\bfseries #1}\par\addvspace{4pt}}
+\newcommand{\guiaapartado}[1]{\par\addvspace{10pt}\noindent{\bfseries #1}\par\addvspace{3pt}}
+\newcommand{\guiasubapartado}[1]{\par\addvspace{8pt}\noindent{\bfseries #1}\par\addvspace{2pt}}
+
+% Tablas sin filetes verticales al estilo de las guías técnicas
+\newenvironment{tablaguia}[1]
+  {\par\addvspace{6pt}\small\begin{longtable}{#1}}
+  {\end{longtable}\par\addvspace{6pt}}
+
+% Viñeta cuadrada en las listas del documento.
+\setlist[itemize,1]{label=\raisebox{0.2ex}{\footnotesize$\blacksquare$}, leftmargin=1.6em, itemsep=3pt, topsep=4pt}
+\setlist[itemize,2]{label=\textbullet, leftmargin=1.4em, itemsep=2pt, topsep=3pt}
+
+% ------------------------------------------------------------------
+% Elementos de las guías técnicas incrustadas
+% ------------------------------------------------------------------
+\newcommand{\guiasubsubapartado}[1]{\par\addvspace{6pt}\noindent{\itshape\bfseries #1}\par\addvspace{2pt}}
+\newcommand{\separadorguia}{\par\addvspace{8pt}\noindent{\color{borderGray}\rule{\textwidth}{0.4pt}}\par\addvspace{8pt}}
+
+% Índice propio de cada guía, con línea de puntos y número de página.
+\newlist{indiceguia}{itemize}{2}
+\setlist[indiceguia,1]{label=\raisebox{0.2ex}{\footnotesize$\blacksquare$},
+                       leftmargin=1.6em, itemsep=2pt, topsep=4pt}
+\setlist[indiceguia,2]{label=\textbullet, leftmargin=1.4em, itemsep=1pt, topsep=2pt}
+
+% Caja de datos (actas y registro de horas)
+\newtcolorbox{cajadatos}[1][Datos de la reunión]{
+  title={#1},
+  colback=white,
+  colframe=clenchCyan!70,
+  coltitle=textDark,
+  colbacktitle=tableHeader,
+  fonttitle=\sffamily\small\bfseries,
+  enhanced,
+  attach boxed title to top left={yshift=-2mm, xshift=4mm},
+  boxed title style={sharp corners, size=small, colframe=clenchCyan!70},
+  top=4mm, bottom=3mm, left=3mm, right=3mm,
+  sharp corners,
+  boxrule=0.6pt,
+}

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import '../models/domain.dart';
+import '../models/task_reminder.dart';
 import '../services/api_client.dart';
 import '../services/arasaac.dart';
 import '../services/content_images.dart';
@@ -32,6 +33,112 @@ class AppState extends ChangeNotifier {
   /// repositorio, porque no es el servidor de AUTOVIDA: es otra fuente.
   late ArasaacCatalog catalog;
   AppUser? user;
+
+  final Set<String> _shownReminders = {};
+  final List<TaskReminder> _reminders = [];
+  String? _reminderOwner;
+  bool _checkingReminders = false;
+  bool _disposed = false;
+
+  String get _reminderStorageKey =>
+      'autovida.task_notices/'
+      '${repository is LiveRepository ? (repository as LiveRepository).api.baseUri : 'demo'}/${user?.username}';
+
+  List<TaskReminder> get taskReminders =>
+      student &&
+          access.flag('notifications') &&
+          _reminderOwner == _reminderStorageKey
+      ? List.unmodifiable(_reminders)
+      : const [];
+
+  void dismissTaskReminder(TaskReminder reminder) {
+    _reminders.removeWhere((item) => item.key == reminder.key);
+    notifyListeners();
+  }
+
+  /// Solo lee la API. Los avisos ya mostrados se recuerdan en el dispositivo.
+  Future<void> checkTaskReminders({DateTime? now}) async {
+    if (_disposed ||
+        _checkingReminders ||
+        !student ||
+        !repository.canReadAgenda ||
+        !access.knownKeys.contains('stud_access_notifications')) {
+      return;
+    }
+    _checkingReminders = true;
+    final repo = repository;
+    final account = user!;
+    final version = sessionVersion;
+    final storageKey = _reminderStorageKey;
+    bool active() =>
+        !_disposed &&
+        identical(repository, repo) &&
+        user?.username == account.username &&
+        sessionVersion == version;
+    try {
+      final profile = repo.supportsProfileRead ? await repo.profile() : account;
+      if (!active()) return;
+      user = profile;
+      if (_reminderOwner != storageKey) {
+        _reminders.clear();
+        _shownReminders.clear();
+        _reminderOwner = storageKey;
+        if (!repo.isDemo) {
+          try {
+            _shownReminders.addAll(
+              (await SharedPreferences.getInstance()).getStringList(
+                    storageKey,
+                  ) ??
+                  [],
+            );
+          } on Object {
+            /* Se conserva la deduplicación de esta sesión. */
+          }
+        }
+      }
+      if (!active()) return;
+      final time = now ?? DateTime.now();
+      _reminders.removeWhere((item) => !time.isBefore(item.startsAt));
+      if (!profile.access.flag('notifications')) {
+        _reminders.clear();
+        notifyListeners();
+        return;
+      }
+      final minutes = profile.access.number('notice_minutes');
+      final tasks = [...await repo.agenda(account.username, time)];
+      final end = time.add(Duration(minutes: minutes));
+      if (!sameDay(time, end)) {
+        tasks.addAll(await repo.agenda(account.username, end));
+      }
+      if (!active() || repo.offline) return;
+      final due =
+          tasks
+              .map((task) => TaskReminder.due(task, time, minutes))
+              .nonNulls
+              .toList()
+            ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+      final valid = due.map((item) => item.key).toSet();
+      _reminders.removeWhere((item) => !valid.contains(item.key));
+      for (final item in due) {
+        if (_shownReminders.add(item.key)) _reminders.add(item);
+      }
+      notifyListeners();
+      if (!repo.isDemo) {
+        try {
+          await (await SharedPreferences.getInstance()).setStringList(
+            storageKey,
+            _shownReminders.toList(),
+          );
+        } on Object {
+          /* No se repite mientras siga abierta la sesión. */
+        }
+      }
+    } on Object {
+      // El próximo ciclo vuelve a consultar; nunca simula un aviso sin datos.
+    } finally {
+      _checkingReminders = false;
+    }
+  }
 
   /// Rol de la última sesión adulta cerrada; permite volver a su login.
   UserRole? _rolTrasSalir;
@@ -319,6 +426,7 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _relojDeConfirmacion?.cancel();
     _syncTimer?.cancel();
     repository.close();

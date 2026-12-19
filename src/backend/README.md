@@ -46,3 +46,13 @@ El acceso depende de las relaciones guardadas en las tablas de matrícula, docen
 Los tutores pueden ver la foto del profesor a cargo de su hijo para poder identificarlo. La consulta sin sesión no da acceso a fotos de personal, familias o administradores ni a fotos de alumnos que no estén matriculados en una clase.
 
 El esquema se crea desde cero con `../../docs/diseno_arquitectura/modelado_datos/CreacionTablas.sqlscript`; no se requiere una migración incremental.
+
+## Ajustes de accesibilidad del alumnado asociado
+
+Las consultas `GET /student-links/parents/{username}/students` y
+`GET /student-links/staff/{username}/students` aceptan el parámetro opcional
+`include_accessibility=true`. Cada alumno incluye entonces un objeto
+`accessibility` con los campos `stud_access_*` de su ficha, incluidos los
+ajustes de notificaciones. Por defecto se conserva la respuesta sin ese objeto.
+Los tutores se asocian directamente al alumnado y el personal mediante las
+clases que imparte.
