@@ -52,22 +52,24 @@ def get_student_links(student_username: UsernamePath, db: Session = Depends(get_
 @router.get("/parents/{parent_username}/students")
 def get_parent_students(
     parent_username: UsernamePath,
+    include_accessibility: bool = False,
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
     """Devuelve los alumnos asociados al tutor indicado."""
     _require_self_or_admin(user, "parent", parent_username)
-    students = _run_db_operation(links_db.get_students, db, "parent", parent_username)
+    students = _run_db_operation(links_db.get_students, db, "parent", parent_username, include_accessibility)
     return success_response(parent_username=parent_username, students=students)
 
 
 @router.get("/staff/{staff_username}/students")
 def get_staff_students(
     staff_username: UsernamePath,
+    include_accessibility: bool = False,
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
     """Devuelve los alumnos asociados al miembro del staff indicado."""
     _require_self_or_admin(user, "staff", staff_username)
-    students = _run_db_operation(links_db.get_students, db, "staff", staff_username)
+    students = _run_db_operation(links_db.get_students, db, "staff", staff_username, include_accessibility)
     return success_response(staff_username=staff_username, students=students)

@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..errors import CatalogError, ErrorCode, success_response
+from ..gestion_usuarios.users_mng_db import STUDENT_ACCESS_FIELDS
 
 # Los tutores se asocian directamente; el personal se deriva de la clase compartida.
 PARENT_CONFIG = {
@@ -131,7 +132,9 @@ def get_associated_users(db: Session, role: Literal["parent", "staff"], student_
     ]
 
 
-def get_students(db: Session, role: Literal["parent", "staff"], username: str) -> list[dict]:
+def get_students(
+    db: Session, role: Literal["parent", "staff"], username: str, include_accessibility: bool = False
+) -> list[dict]:
     """Lista alumnos del tutor o alumnos de las clases impartidas por el staff."""
     _ensure_user_exists(db, role, username)
     if role == "parent":
@@ -158,11 +161,20 @@ def get_students(db: Session, role: Literal["parent", "staff"], username: str) -
             "WHERE teaching.staff_usr_fk = :username "
             "ORDER BY student_profile.stud_usr"
         )
+    if include_accessibility:
+        # La consulta exterior conserva los alumnos de la asociación y añade sus ajustes.
+        access_fields = ", ".join(f"student.{field}" for field in STUDENT_ACCESS_FIELDS)
+        query = text(
+            f"SELECT linked.*, {access_fields} FROM ({query.text}) AS linked "
+            "JOIN Student AS student ON student.stud_usr = linked.username "
+            "ORDER BY linked.username"
+        )
     rows = db.execute(query, {"username": username}).mappings().all()
-    return [
-        {
-            **dict(row),
-            "avatar_url": f"/users/student/{quote(row['username'], safe='')}/avatar-image",
-        }
-        for row in rows
-    ]
+    students = []
+    for row in rows:
+        student = dict(row)
+        if include_accessibility:
+            student["accessibility"] = {field: student.pop(field) for field in STUDENT_ACCESS_FIELDS}
+        student["avatar_url"] = f"/users/student/{quote(student['username'], safe='')}/avatar-image"
+        students.append(student)
+    return students
