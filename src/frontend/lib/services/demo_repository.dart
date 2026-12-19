@@ -286,6 +286,11 @@ class DemoRepository implements AutovidaRepository {
 
   @override
   Future<void> saveUser(Json payload, {AppUser? previous}) async {
+    final noticeError = studentNoticeSettingsError(
+      payload,
+      isAdmin: _current?.role == UserRole.admin,
+    );
+    if (noticeError != null) throw ApiException(noticeError);
     final credentialError = studentCredentialChangesError(
       payload,
       previous: previous,
@@ -294,7 +299,20 @@ class DemoRepository implements AutovidaRepository {
 
     _signedIn();
     final own = _current!.username == previous?.username;
+    final associated =
+        previous?.role == UserRole.student &&
+        (_current!.role == UserRole.parent || _current!.role == UserRole.staff);
+    if (associated) {
+      _canAccess(previous!.username);
+      if (payload.isEmpty ||
+          payload.keys.any(
+            (key) => !AccessSettings.defaults.containsKey(key),
+          )) {
+        throw const ApiException('Solo puedes modificar la accesibilidad.');
+      }
+    }
     if (_current!.role != UserRole.admin &&
+        !associated &&
         (!own ||
             (_current!.role == UserRole.student &&
                 !_current!.access.flag('profile_mod')))) {
@@ -328,7 +346,10 @@ class DemoRepository implements AutovidaRepository {
         );
       }
     }
-    final data = {...?previous?.toJson(), ...payload};
+    final data = {
+      ...?(_users[previous?.username] ?? previous)?.toJson(),
+      ...payload,
+    };
     final user = AppUser.fromJson(data);
     if (user.username != previous?.username &&
         _users.containsKey(user.username)) {
@@ -476,7 +497,10 @@ class DemoRepository implements AutovidaRepository {
   }
 
   @override
-  Future<List<AppUser>> linkedStudents(AppUser user) async {
+  Future<List<AppUser>> linkedStudents(
+    AppUser user, {
+    bool includeAccessibility = false,
+  }) async {
     _signedIn();
     if (_current!.role != UserRole.admin &&
         user.username != _current!.username) {

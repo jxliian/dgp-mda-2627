@@ -7,11 +7,12 @@ import 'package:flutter/material.dart';
 import '../models/domain.dart';
 import '../services/pictogram_provider.dart';
 import '../state/app_state.dart';
+import '../services/api_client.dart';
 import '../ui/ui.dart';
 import 'access_editor.dart';
 import 'access_settings_screen.dart';
 
-/// Menú común de accesibilidad para el alumnado y quien administra su cuenta.
+/// Menú de accesibilidad compartido por alumno, administración, personal y familia.
 class AccessibilitySettingsMenuScreen extends StatefulWidget {
   const AccessibilitySettingsMenuScreen({
     super.key,
@@ -72,34 +73,49 @@ class _AccessibilitySettingsMenuScreenState
         user: widget.user,
         size: Medidas.avatarCabeceraAlumno,
       ),
-      child: _menu(),
+      child: _contenidoAutorizado(),
     ),
   );
 
+  Widget _contenidoAutorizado() {
+    final state = AppScope.of(context);
+    final actor = state.user;
+    if (actor?.role == UserRole.admin ||
+        (actor?.role == UserRole.student &&
+            actor?.username == widget.user.username &&
+            state.canEditOwnSettings)) {
+      return _menu();
+    }
+    if (actor?.role != UserRole.parent && actor?.role != UserRole.staff) {
+      return const Notice('No tienes permiso para modificar estos ajustes.');
+    }
+    return LoadPanel<AppUser>(
+      load: () async {
+        final students = await state.repository.linkedStudents(
+          actor!,
+          includeAccessibility: true,
+        );
+        final student = students
+            .where((s) => s.username == widget.user.username)
+            .firstOrNull;
+        if (student == null) {
+          throw const ApiException('No tienes acceso a este alumno.');
+        }
+        ajustes = student.access.copy();
+        return student;
+      },
+      builder: (_) => _menu(),
+    );
+  }
+
   Widget _menu() => LayoutBuilder(
     builder: (context, constraints) {
-      final categorias = <_CategoriaAccesibilidad>[
-        _CategoriaAccesibilidad(
-          titulo: 'Personalización',
-          icono: Icons.tune,
-          concepto: 'personalizacion',
-          alPulsar: () =>
-              _abrirCategoria(AccessSettingsSection.personalization),
-        ),
-        _CategoriaAccesibilidad(
-          titulo: 'Apoyos',
-          icono: Icons.volunteer_activism_outlined,
-          concepto: 'apoyos',
-          alPulsar: () => _abrirCategoria(AccessSettingsSection.supports),
-        ),
-        if (_esAdministrador)
-          _CategoriaAccesibilidad(
-            titulo: 'Acciones',
-            icono: Icons.rule_folder_outlined,
-            concepto: 'acciones',
-            alPulsar: () => _abrirCategoria(AccessSettingsSection.actions),
-          ),
-      ];
+      final categorias = AccessSettingsSection.values
+          .where(
+            (section) =>
+                section != AccessSettingsSection.actions || _esAdministrador,
+          )
+          .toList();
       final columnas = categorias.length == 3 && constraints.maxWidth >= 700
           ? 3
           : constraints.maxWidth >= 580
@@ -127,18 +143,20 @@ class _AccessibilitySettingsMenuScreenState
                 SizedBox(
                   width: ancho,
                   child: ActionTile(
-                    title: categoria.titulo,
-                    icon: categoria.icono,
+                    title: categoria.title,
+                    icon: categoria.icon,
                     leading: _pictograma(
                       context,
-                      categoria.icono,
+                      categoria.icon,
                       ancho,
-                      concepto: categoria.concepto,
+                      concepto: categoria.concept,
                     ),
                     vertical: true,
                     showEdge: false,
                     height: altura,
-                    onTap: widget.enabled ? categoria.alPulsar : null,
+                    onTap: widget.enabled
+                        ? () => _abrirCategoria(categoria)
+                        : null,
                   ),
                 ),
             ],
@@ -191,20 +209,4 @@ class _AccessibilitySettingsMenuScreenState
       ),
     );
   }
-}
-
-class _CategoriaAccesibilidad {
-  const _CategoriaAccesibilidad({
-    required this.titulo,
-    required this.icono,
-    required this.concepto,
-    required this.alPulsar,
-  });
-
-  final String titulo;
-  final IconData icono;
-
-  /// Concepto con el que el proveedor compartido resuelve su pictograma.
-  final String concepto;
-  final VoidCallback alPulsar;
 }

@@ -11,6 +11,7 @@ import 'screens/student_classes_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'state/app_state.dart';
 import 'ui/ui.dart';
+import 'ui/widgets/task_reminder_host.dart';
 
 /// Aplicación AUTOVIDA: la selección de aulas abre primero; desde ella se
 /// conserva el acceso a la portada con las dos opciones de usuario.
@@ -115,7 +116,11 @@ class _AutovidaAppState extends State<AutovidaApp> {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: appTheme(state.display, personalized: true),
         builder: _conTamanoDeLetra,
-        home: _inicio,
+        home: TaskReminderHost(
+          key: ValueKey((state.sessionVersion, state.user?.username)),
+          state: state,
+          child: _inicio,
+        ),
       ),
     ),
   );

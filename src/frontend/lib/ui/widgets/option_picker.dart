@@ -40,7 +40,7 @@ class OptionPicker<T> extends StatelessWidget {
   final String label;
   final String? hint;
   final List<Opcion<T>> options;
-  final T value;
+  final T? value;
   final ValueChanged<T> onChanged;
   final bool enabled;
 

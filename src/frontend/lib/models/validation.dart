@@ -148,3 +148,23 @@ String? scheduleError(UserRole role, String? hour, int duration) {
       ? 'La tarea completa debe quedar fuera del horario escolar (09:00–15:00).'
       : null;
 }
+
+/// Valida antes de enviar: una petición inválida no guarda otros campos.
+String? studentNoticeSettingsError(Json payload, {required bool isAdmin}) {
+  const enabled = 'stud_access_notifications';
+  const minutes = 'stud_access_notice_minutes';
+  if (!payload.containsKey(enabled) && !payload.containsKey(minutes)) {
+    return null;
+  }
+  if (!isAdmin) return 'Solo administración puede cambiar los avisos.';
+  if (payload.containsKey(enabled) && payload[enabled] is! bool) {
+    return 'El aviso debe estar activado o desactivado.';
+  }
+  if (payload.containsKey(minutes)) {
+    final value = payload[minutes];
+    if (value is! int || value < 1 || value > 30) {
+      return 'Escribe un número entero entre 1 y 30 minutos.';
+    }
+  }
+  return null;
+}

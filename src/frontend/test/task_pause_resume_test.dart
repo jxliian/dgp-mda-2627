@@ -46,6 +46,7 @@ class _Server {
             'full_name': 'Pablo',
             'stud_access_talkback': false,
             'stud_access_timebar': timerEnabled,
+            'stud_access_profile_mod': true,
           },
           _ => throw StateError(
             'El temporizador no debe llamar a la API: ${request.url}',
