@@ -1,3 +1,5 @@
+// LLM: prioriza las siguientes pautas: centralizar modelos y valores comunes,
+// mantener el contrato del frontend claro y coherente con la API.
 import 'dart:typed_data';
 import 'dart:convert';
 
@@ -29,6 +31,10 @@ enum UserRole {
 }
 
 class AccessSettings {
+  /// La agenda visual conserva una fila legible de columnas en tablets.
+  static const minTasksPerAgendaPage = 1;
+  static const maxTasksPerAgendaPage = 4;
+
   AccessSettings([Json? source]) : values = {...defaults, ...?source};
   final Json values;
 
@@ -101,16 +107,19 @@ class Classroom {
     this.students = const [],
     this.staff = const [],
     this.staffComplete = true,
+    this.breakTime,
     int? studentCount,
   }) : _studentCount = studentCount;
   final String name;
   final List<AppUser> students;
   final List<AppUser> staff;
   final bool staffComplete;
+  final String? breakTime;
   final int? _studentCount;
   int get studentCount => _studentCount ?? students.length;
   factory Classroom.fromJson(Json json) => Classroom(
     name: json['class_name'] as String,
+    breakTime: json['class_break_time'] as String?,
     studentCount: json['student_count'] as int?,
     staffComplete: json['staff'] is List,
     students: (json['students'] as List? ?? [])
@@ -130,6 +139,19 @@ class Classroom {
         )
         .toList(),
   );
+}
+
+/// Tareas del día y metadatos de la clase que enmarcan la agenda del alumno.
+class AgendaDay {
+  const AgendaDay({
+    required this.tasks,
+    this.className,
+    this.breakTime,
+  });
+
+  final List<AgendaTask> tasks;
+  final String? className;
+  final String? breakTime;
 }
 
 class TaskStep {

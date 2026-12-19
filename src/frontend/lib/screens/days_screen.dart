@@ -1,24 +1,21 @@
-// Criterios de calidad para esta pantalla:
-// - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
-// - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
-// - Mantener posiciones y patrones visuales consistentes entre pantallas.
-// - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
-// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// objetivos táctiles amplios; diseño responsive para tablets y sin scroll;
+// coherencia visual, posiciones estables, reutilización y hardcodeo mínimo.
+// Los pictogramas de los días se resuelven desde el catálogo ARASAAC compartido.
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../models/domain.dart';
-import '../state/app_state.dart';
 import '../services/pictogram_provider.dart';
+import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'agenda_screen.dart';
 
-/// Selector de día de la semana, con fichas grandes y nombres completos.
-///
-/// Sirve para dos cosas. Abierto desde la agenda es un **selector**: devuelve
-/// el día elegido y se cierra. Como **pantalla principal** del alumno ---lo
-/// decide su ajuste «pantalla principal: tareas»--- no devuelve nada ni tiene
-/// a dónde volver: al elegir un día abre la agenda de ese día.
+/// Selector semanal de día. Como portada abre la agenda; desde otra pantalla
+/// devuelve el día elegido a quien abrió el selector.
 class DaysScreen extends StatefulWidget {
   const DaysScreen({
     super.key,
@@ -53,17 +50,19 @@ class _DaysScreenState extends State<DaysScreen> {
   void cambiarSemana(int dias) =>
       setState(() => lunes = lunes.add(Duration(days: dias)));
 
+  String get etiquetaSemana {
+    final domingo = lunes.add(const Duration(days: 6));
+    final formatoFecha = DateFormat('dd/MM', 'es');
+    return 'Semana ${formatoFecha.format(lunes)} - '
+        '${formatoFecha.format(domingo)}';
+  }
+
   /// El alumno puede tener limitado cuántos días ve de una vez.
   int get diasVisibles {
     final state = AppScope.of(context);
     return state.student ? state.access.number('ndays_visible').clamp(1, 7) : 7;
   }
 
-  static const _separacion = 14.0;
-  static const _anchoMinimoFicha = 140.0;
-
-  /// Al elegir un día: como portada se entra en su agenda; como selector se
-  /// devuelve la fecha a quien lo abrió.
   Future<void> elegir(DateTime dia) async {
     final alumno = widget.student;
     if (!widget.isHomeScreen || alumno == null) {
@@ -79,124 +78,148 @@ class _DaysScreenState extends State<DaysScreen> {
   @override
   Widget build(BuildContext context) => PageShell(
     showBackButton: !widget.isHomeScreen,
-    title: 'Elige un día',
-    subtitle: 'Semana del ${DateFormat('d MMMM', 'es').format(lunes)}',
+    title: etiquetaSemana,
+    subtitle: null,
+    fitContentToViewport: true,
     child: Column(
       children: [
-        const SizedBox(height: 16),
-        // La semana entera cabe en una fila cuando hay sitio. Con fichas de
-        // ancho fijo se partía en dos o tres filas y había que desplazar para
-        // ver el viernes.
-        LayoutBuilder(
-          builder: (context, restricciones) {
-            // El mínimo no crece con la letra: siete fichas estrechas con el
-            // nombre en dos líneas ocupan menos alto que cuatro anchas en dos
-            // filas, que es lo que salía al escalarlo.
-            const minimo = _anchoMinimoFicha;
-            var columnas = diasVisibles;
-            double anchoDe(int n) =>
-                (restricciones.maxWidth - _separacion * (n - 1)) / n;
-            while (columnas > 1 && anchoDe(columnas) < minimo) {
-              columnas = (columnas / 2).ceil();
-            }
-            final ancho = anchoDe(columnas);
-            return Wrap(
-              spacing: _separacion,
-              runSpacing: _separacion,
-              alignment: WrapAlignment.center,
-              children: [
-                for (var i = 0; i < diasVisibles; i++)
-                  SizedBox(
-                    width: ancho,
-                    child: _ficha(lunes.add(Duration(days: i))),
-                  ),
-              ],
-            );
-          },
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final spacing =
+                  constraints.maxWidth < Pantalla.media ? 10.0 : 18.0;
+              final columnas =
+                  ((constraints.maxWidth + spacing) / (156 + spacing))
+                      .floor()
+                      .clamp(1, math.min(5, diasVisibles))
+                      .toInt();
+              final filas = (diasVisibles / columnas).ceil();
+              final anchoFicha =
+                  (constraints.maxWidth - spacing * (columnas - 1)) / columnas;
+              final altoDisponible = math.max(
+                0.0,
+                (constraints.maxHeight - spacing * (filas - 1)) / filas,
+              );
+              final altoFicha = math
+                  .min(anchoFicha * 1.08, altoDisponible)
+                  .toDouble();
+              return Center(
+                child: Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  alignment: WrapAlignment.center,
+                  runAlignment: WrapAlignment.center,
+                  children: [
+                    for (var index = 0; index < diasVisibles; index++)
+                      _ficha(
+                        lunes.add(Duration(days: index)),
+                        width: anchoFicha,
+                        height: altoFicha,
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
-        const SizedBox(height: 22),
-        _navegacionDeSemana(),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: NavigationArrowButton(
+                previous: true,
+                label: 'Semana anterior',
+                onPressed: () => cambiarSemana(-7),
+                expanded: true,
+              ),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: NavigationArrowButton(
+                previous: false,
+                label: 'Semana siguiente',
+                onPressed: () => cambiarSemana(7),
+                expanded: true,
+              ),
+            ),
+          ],
+        ),
       ],
     ),
   );
 
-  Widget _ficha(DateTime dia) {
-    final esHoy = sameDay(dia, DateTime.now());
-    // Todos los días con su tira «L M X J V S D», también el de hoy: hoy ya se
-    // distingue por el borde ámbar, y cambiarle el dibujo rompía la serie justo
-    // en el día que más se mira.
+  Widget _ficha(DateTime dia, {required double width, required double height}) {
+    final hoy = sameDay(dia, DateTime.now());
+    final scheme = Theme.of(context).colorScheme;
     final pictograma = Pictograms.delDia(dia.weekday);
-    final apretado = Pantalla.letraGrande(context);
-    return ActionTile(
-      title: DateFormat('EEEE', 'es').format(dia),
-      subtitle: DateFormat('d MMM', 'es').format(dia),
-      icon: Icons.today_outlined,
-      // La tira es tres veces más ancha que alta: en una caja cuadrada se
-      // quedaba diminuta y perdida dentro del marco.
-      leading: pictograma == null
-          ? null
-          : ContentPicture(
-              pictogramId: pictograma,
-              icon: Icons.today_outlined,
-              size: apretado ? 96 : 124,
-              height: apretado ? 40 : 52,
-            ),
-      titleOnOneLine: true,
-      vertical: true,
-      edge: esHoy ? Paleta.ambar : Paleta.bosque,
+    final nombreDia = DateFormat('EEEE', 'es').format(dia);
+    final fechaAccesible = DateFormat('EEEE d MMMM', 'es').format(dia);
+    final escala = Pantalla.escalaDeTexto(context);
+    final espacioTexto = math.min(42 * escala, height * .32).toDouble();
+    final tamanoImagen = math
+        .max(0.0, math.min(width - 28, height - espacioTexto - 20))
+        .toDouble();
+    final borde = hoy ? scheme.primary : scheme.outlineVariant;
+    final fondo =
+        hoy ? scheme.primaryContainer : scheme.surfaceContainerHighest;
+
+    return Semantics(
+      container: true,
+      button: true,
+      label: hoy ? '$fechaAccesible. Hoy.' : fechaAccesible,
       onTap: () => elegir(dia),
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: width,
+          height: height,
+          child: Material(
+            color: fondo,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Medidas.radioTarjeta),
+              side: BorderSide(color: borde, width: hoy ? 3 : 2),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => elegir(dia),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: ContentPicture(
+                          pictogramId: pictograma,
+                          icon: Icons.today_outlined,
+                          size: tamanoImagen,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      height: espacioTexto,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            nombreDia,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 22 * escala,
+                              fontWeight: FontWeight.w700,
+                              color: hoy
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
-
-  Widget _navegacionDeSemana() => Pantalla.letraGrande(context)
-      ? Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            NavigationArrowButton(
-              previous: true,
-              label: 'Semana anterior',
-              onPressed: () => cambiarSemana(-7),
-              size: 64,
-              iconSize: 32,
-            ),
-            OutlinedButton(
-              onPressed: () => elegir(DateTime.now()),
-              child: const Text('Hoy'),
-            ),
-            NavigationArrowButton(
-              previous: false,
-              label: 'Semana siguiente',
-              onPressed: () => cambiarSemana(7),
-              size: 64,
-              iconSize: 32,
-            ),
-          ],
-        )
-      : Wrap(
-          spacing: 24,
-          runSpacing: 14,
-          alignment: WrapAlignment.center,
-          children: [
-            NavigationArrowButton(
-              previous: true,
-              label: 'Semana anterior',
-              onPressed: () => cambiarSemana(-7),
-              size: 64,
-              iconSize: 32,
-              showLabel: true,
-            ),
-            OutlinedButton(
-              onPressed: () => elegir(DateTime.now()),
-              child: const Text('Hoy'),
-            ),
-            NavigationArrowButton(
-              previous: false,
-              label: 'Semana siguiente',
-              onPressed: () => cambiarSemana(7),
-              size: 64,
-              iconSize: 32,
-              showLabel: true,
-            ),
-          ],
-        );
 }

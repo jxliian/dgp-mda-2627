@@ -1,15 +1,26 @@
+// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive,
+// evitar scroll y desplazamientos, reutilizar componentes y limitar el
+// hardcodeo mediante opciones configurables y retrocompatibles.
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'navigation_arrow.dart';
 import 'notice.dart';
 
+typedef PageEdgeBuilderForRange = Widget? Function(
+  int page,
+  bool leading,
+  int start,
+  int end,
+  ValueChanged<int> goToItem,
+);
+
 /// Lista paginada: muestra pocos elementos a la vez para no saturar.
 ///
-/// Las flechas están **siempre en el mismo sitio**: a izquierda y derecha del
-/// contenido, a su misma altura. El hueco de las flechas se reserva aunque no
-/// haya más de una página, de modo que el contenido no se desplaza al cambiar
-/// de pantalla ni al aparecer la paginación. Las flechas llevan texto
-/// descriptivo y el cambio de página se anuncia a los lectores de pantalla.
+/// Por defecto, las flechas están a izquierda y derecha del contenido, a su
+/// misma altura. El hueco se reserva aunque no haya más de una página, de modo
+/// que el contenido no se desplaza al aparecer la paginación. Las vistas que
+/// necesitan controles inferiores pueden activar [bottomNavigation]. Las
+/// flechas llevan texto descriptivo y anuncian el cambio a lectores de pantalla.
 class PagedItems<T> extends StatefulWidget {
   /// Ancho reservado para cada flecha lateral, incluido el espacio entre esta
   /// y la cuadrícula.
@@ -21,6 +32,7 @@ class PagedItems<T> extends StatefulWidget {
     required this.builder,
     this.pageSize = 3,
     this.grid = false,
+    this.gridAlignment = WrapAlignment.start,
     this.maxColumns = 4,
     this.minCardWidth = Pantalla.anchoDeTarjeta,
     this.fillGridWidth = false,
@@ -34,12 +46,22 @@ class PagedItems<T> extends StatefulWidget {
     this.sideNavigationBreakpoint = Pantalla.media,
     this.navigationEnabled = true,
     this.adaptPageSizeToTextScale = true,
+    this.bottomNavigation = false,
+    this.bottomNavigationAlwaysVisible = false,
+    this.bottomAction,
+    this.showPageIndicator = true,
+    this.pageBreakBeforeIndex,
+    this.pageBreakBeforeIndices,
+    this.pageEdgeBuilder,
+    this.pageEdgeBuilderForRange,
+    this.pageContentMaxWidth = double.infinity,
   });
 
   final List<T> items;
   final Widget Function(T item) builder;
   final int pageSize;
   final bool grid;
+  final WrapAlignment gridAlignment;
 
   /// Columnas como mucho en modo rejilla. Bajarlo agranda cada tarjeta.
   final int maxColumns;
@@ -87,6 +109,33 @@ class PagedItems<T> extends StatefulWidget {
   /// imágenes sin rótulos pueden conservar su composición fija.
   final bool adaptPageSizeToTextScale;
 
+  /// Pone las flechas bajo el contenido y deja que una acción opcional ocupe
+  /// el centro. Se usa, por ejemplo, en la agenda visual del alumno.
+  final bool bottomNavigation;
+  final bool bottomNavigationAlwaysVisible;
+  final Widget? bottomAction;
+  final bool showPageIndicator;
+
+  /// Fuerza una frontera de página antes de este índice, manteniendo el tamaño
+  /// máximo de página. Sirve para separar etapas temporales de la agenda.
+  final int? pageBreakBeforeIndex;
+
+  /// Varios puntos de corte para separar más de una frontera temporal.
+  final List<int>? pageBreakBeforeIndices;
+
+  /// Indicador opcional en el borde de la página: `leading` representa la
+  /// izquierda y `false` la derecha.
+  final Widget? Function(int page, bool leading)? pageEdgeBuilder;
+
+  /// Variante que informa el rango de elementos visibles para indicadores
+  /// cuya posición depende de la etapa temporal de la página. El callback
+  /// permite saltar a la página que contiene un elemento concreto.
+  final PageEdgeBuilderForRange? pageEdgeBuilderForRange;
+
+  /// Limita solo la cuadrícula central; los indicadores superpuestos pueden
+  /// seguir anclados al ancho completo de la pantalla.
+  final double pageContentMaxWidth;
+
   @override
   State<PagedItems<T>> createState() => _PagedItemsState<T>();
 }
@@ -108,24 +157,66 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
     return (base / escala).ceil().clamp(1, base);
   }
 
-  int get _paginas => (widget.items.length / _porPagina).ceil();
+  List<(int, int)> get _rangosDePagina {
+    if (widget.items.isEmpty) return const [(0, 0)];
+    final rangos = <(int, int)>[];
+    var inicio = 0;
+    final cortes = <int>{
+      if (widget.pageBreakBeforeIndex != null) widget.pageBreakBeforeIndex!,
+      ...?widget.pageBreakBeforeIndices,
+    }.toList()..sort();
+    while (inicio < widget.items.length) {
+      var fin = (inicio + _porPagina)
+          .clamp(0, widget.items.length)
+          .toInt();
+      for (final corte in cortes) {
+        if (corte > inicio && corte < fin) {
+          fin = corte;
+          break;
+        }
+      }
+      rangos.add((inicio, fin));
+      inicio = fin;
+    }
+    return rangos;
+  }
+
+  int get _paginas => _rangosDePagina.length;
   bool get _hayVariasPaginas => _paginas > 1;
+
+  void _irAElemento(int indice) {
+    if (indice < 0 || indice >= widget.items.length) return;
+    final paginaDestino = _rangosDePagina.indexWhere(
+      (rango) => indice >= rango.$1 && indice < rango.$2,
+    );
+    if (paginaDestino < 0 || paginaDestino == page) return;
+    setState(() => page = paginaDestino);
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.items.isEmpty) return Notice(widget.empty);
+    if (widget.items.isEmpty && !widget.bottomNavigation) {
+      return Notice(widget.empty);
+    }
     // Cuántos caben depende de la escala del texto, que solo se sabe aquí.
     final foco = widget.focus;
     if (foco != null && foco != _focoAtendido && foco < widget.items.length) {
       _focoAtendido = foco;
-      page = foco ~/ _porPagina;
+      page = _rangosDePagina.indexWhere(
+        (rango) => foco >= rango.$1 && foco < rango.$2,
+      );
     }
     if (page >= _paginas) page = _paginas - 1;
+    final rangoActual = _rangosDePagina[page];
     final visibles = widget.items
-        .skip(page * _porPagina)
-        .take(_porPagina)
+        .skip(rangoActual.$1)
+        .take(rangoActual.$2 - rangoActual.$1)
         .toList();
-    final contenido = widget.grid ? _rejilla(visibles) : _columna(visibles);
+    final contenido = visibles.isEmpty
+        ? Notice(widget.empty)
+        : widget.grid
+        ? _rejilla(visibles)
+        : _columna(visibles);
     return LayoutBuilder(
       builder: (context, restricciones) {
         // En tablet las flechas van siempre a los lados. En un móvil no caben
@@ -135,9 +226,65 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
             restricciones.maxWidth >= widget.sideNavigationBreakpoint;
         final reservarFlechas =
             !widget.hideNavigationWhenSinglePage || _hayVariasPaginas;
+        final navegacionInferiorVisible = widget.bottomNavigation &&
+            (widget.bottomNavigationAlwaysVisible || reservarFlechas);
+        final usaIndicadoresDeBorde =
+            widget.pageBreakBeforeIndex != null ||
+            widget.pageBreakBeforeIndices?.isNotEmpty == true ||
+            widget.pageEdgeBuilder != null ||
+            widget.pageEdgeBuilderForRange != null;
+        Widget? construirIndicador(bool leading) =>
+            widget.pageEdgeBuilderForRange?.call(
+              page,
+              leading,
+              rangoActual.$1,
+              rangoActual.$2,
+              _irAElemento,
+            ) ??
+            widget.pageEdgeBuilder?.call(page, leading);
+        final bordeIzquierdo = usaIndicadoresDeBorde
+            ? construirIndicador(true)
+            : null;
+        final bordeDerecho = usaIndicadoresDeBorde
+            ? construirIndicador(false)
+            : null;
+        final contenidoEnPagina = !usaIndicadoresDeBorde
+            ? Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: widget.pageContentMaxWidth,
+                  ),
+                  child: contenido,
+                ),
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: widget.pageContentMaxWidth,
+                      ),
+                      child: contenido,
+                    ),
+                  ),
+                  if (bordeIzquierdo != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: bordeIzquierdo,
+                    ),
+                  if (bordeDerecho != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: bordeDerecho,
+                    ),
+                ],
+              );
         return Column(
           children: [
-            if (aLosLados && reservarFlechas)
+            if (widget.bottomNavigation)
+              Expanded(child: contenidoEnPagina)
+            else if (aLosLados && reservarFlechas)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -148,9 +295,13 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
               )
             else
               contenido,
-            if (_hayVariasPaginas) ...[
+            if (widget.bottomNavigation && navegacionInferiorVisible) ...[
               const SizedBox(height: 12),
-              if (!aLosLados)
+              _navegacionInferior(restricciones.maxWidth),
+            ],
+            if (_hayVariasPaginas && widget.showPageIndicator) ...[
+              const SizedBox(height: 12),
+              if (!aLosLados && !widget.bottomNavigation)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [_flecha(anterior: true), _flecha(anterior: false)],
@@ -187,9 +338,56 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
                 ),
               ],
             ],
+            if (_hayVariasPaginas &&
+                widget.bottomNavigation &&
+                !widget.showPageIndicator)
+              Semantics(
+                container: true,
+                liveRegion: true,
+                label: 'Página ${page + 1} de $_paginas',
+                excludeSemantics: true,
+                child: const SizedBox.shrink(),
+              ),
           ],
         );
       },
+    );
+  }
+
+  Widget _navegacionInferior(double anchoDisponible) {
+    final accion = widget.bottomAction;
+    if (accion == null) {
+      return Row(
+        children: [
+          Expanded(child: _flechaInferior(anterior: true)),
+          const SizedBox(width: 14),
+          Expanded(child: _flechaInferior(anterior: false)),
+        ],
+      );
+    }
+    final anchoAccion = (anchoDisponible * .18).clamp(88.0, 144.0).toDouble();
+    return Row(
+      children: [
+        Expanded(child: _flechaInferior(anterior: true)),
+        const SizedBox(width: 14),
+        SizedBox(width: anchoAccion, child: accion),
+        const SizedBox(width: 14),
+        Expanded(child: _flechaInferior(anterior: false)),
+      ],
+    );
+  }
+
+  Widget _flechaInferior({required bool anterior}) {
+    final puede =
+        widget.navigationEnabled &&
+        (anterior ? page > 0 : page < _paginas - 1);
+    return NavigationArrowButton(
+      previous: anterior,
+      label: anterior ? 'Tareas anteriores' : 'Tareas siguientes',
+      onPressed: puede
+          ? () => setState(() => anterior ? page-- : page++)
+          : null,
+      expanded: true,
     );
   }
 
@@ -247,7 +445,7 @@ class _PagedItemsState<T> extends State<PagedItems<T>> {
           (restricciones.maxWidth - (columnas - 1) * _separacionTarjetas) /
           columnas;
       final rejilla = Wrap(
-        alignment: WrapAlignment.start,
+        alignment: widget.gridAlignment,
         runAlignment: WrapAlignment.start,
         spacing: _separacionTarjetas,
         runSpacing: _separacionFilas,

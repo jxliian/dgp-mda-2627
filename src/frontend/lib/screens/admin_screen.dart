@@ -1,9 +1,12 @@
+// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para
+// tablets, evitar scroll evitable, mantener posiciones estables, reutilizar
+// recursos y usar pictogramas ARASAAC desde el catálogo compartido.
 // Criterios de calidad para esta pantalla:
 // - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
 // - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
 // - Mantener posiciones y patrones visuales consistentes entre pantallas.
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
-// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+// - Usar los pictogramas ARASAAC necesarios desde el proveedor compartido, sin llamadas directas a la API desde cada pantalla.
 
 import 'package:flutter/material.dart';
 import '../models/domain.dart';

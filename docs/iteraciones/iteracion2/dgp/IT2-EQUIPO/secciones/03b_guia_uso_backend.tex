@@ -145,13 +145,13 @@ El rol se fija al crear la cuenta y es inmutable. Ni el propio usuario ni un adm
 \guiasubapartado{JSON de entrada para estudiante:}
 
 \begin{codigo}
-{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false}
+{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false}
 \end{codigo}
 
 Con contraseña gráfica, el campo \texttt{password} recibe los IDs en el orden elegido. El ejemplo usa los IDs 1, 2, 3 y 4; deben existir y estar activos en el catálogo:
 
 \begin{codigo}
-{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":true}
+{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":true}
 \end{codigo}
 
 \guiasubapartado{JSON de entrada para admin, staff o parent:}
@@ -181,7 +181,7 @@ El parámetro \texttt{role} se valida contra los cuatro roles admitidos; un valo
 \guiasubapartado{Respuesta JSON (ejemplo abreviado):}
 
 \begin{codigo}
-{"errorCode":0,"details":"successful","users":[{"username":"ana","full_name":"Ana López","role":"parent","avatar_url":"/users/parent/ana/avatar-image"},{"username":"luis","full_name":"Luis Pérez","role":"student","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false}]}
+{"errorCode":0,"details":"successful","users":[{"username":"ana","full_name":"Ana López","role":"parent","avatar_url":"/users/parent/ana/avatar-image"},{"username":"luis","full_name":"Luis Pérez","role":"student","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false}]}
 \end{codigo}
 
 \guiasubapartado{\texttt{GET /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}} — Consultar una cuenta concreta}\label{guia:usobackend:15}
@@ -205,7 +205,7 @@ Requiere autenticación y devuelve únicamente la ficha del usuario asociado al 
 \guiasubapartado{Respuesta JSON (ejemplo de alumno):}
 
 \begin{codigo}
-{"errorCode":0,"details":"successful","username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"role":"student"}
+{"errorCode":0,"details":"successful","username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":false,"role":"student"}
 \end{codigo}
 
 \guiasubapartado{\texttt{PUT /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}} — Editar perfil o datos de usuario}\label{guia:usobackend:17}

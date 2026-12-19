@@ -1,3 +1,6 @@
+// LLM: prioriza las siguientes pautas: comprobar flujos accesibles, navegación
+// semanal y adaptación responsive, manteniendo las pruebas alineadas con los
+// textos y comportamientos visibles de la interfaz.
 import 'package:autovida/app.dart';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/screens/access_settings_screen.dart';
@@ -13,6 +16,13 @@ import 'package:intl/intl.dart';
 /// tareas»: marcado, entra en sus tareas de hoy; sin marcar, en el selector de
 /// día de la semana.
 void main() {
+  String textoSemana(DateTime fecha) {
+    final lunes = fecha.subtract(Duration(days: fecha.weekday - 1));
+    final domingo = lunes.add(const Duration(days: 6));
+    final formato = DateFormat('dd/MM', 'es');
+    return 'Semana ${formato.format(lunes)} - ${formato.format(domingo)}';
+  }
+
   Future<AppState> abrirApp(WidgetTester tester, {required bool tareas}) async {
     tester.view.physicalSize = const Size(1280, 1024);
     tester.view.devicePixelRatio = 1;
@@ -59,7 +69,7 @@ void main() {
   ) async {
     final state = await abrirApp(tester, tareas: false);
 
-    expect(find.text('Elige un día'), findsOneWidget);
+    expect(find.text(textoSemana(DateTime.now())), findsOneWidget);
     expect(find.text('Mis tareas'), findsNothing);
     expect(find.byTooltip('Volver'), findsNothing);
     // Con los siete días de la semana a la vista.
@@ -93,7 +103,7 @@ void main() {
     expect(find.byTooltip('Volver'), findsOneWidget);
     await tester.tap(find.byTooltip('Volver'));
     await tester.pumpAndSettle();
-    expect(find.text('Elige un día'), findsOneWidget);
+    expect(find.text(textoSemana(DateTime.now())), findsOneWidget);
 
     await cerrar(tester, state);
   });

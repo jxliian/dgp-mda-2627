@@ -112,7 +112,7 @@ Solo administrador. Recibe un objeto JSON discriminado por `role`.
 
 Campos comunes obligatorios: `username`, `full_name` y `password`. El username se recorta y no puede contener espacios; el nombre completo se recorta, debe contener alguna letra y no puede contener números. La contraseña no puede superar 72 bytes UTF-8 (límite de bcrypt). No se aceptan campos no definidos.
 
-Para `role: "student"` también son obligatorios los campos de accesibilidad `stud_access_main_col`, `stud_access_sec_col`, `stud_access_ntasks_visible`, `stud_access_pictograms`, `stud_access_contrast`, `stud_access_fontsize`, `stud_access_filters`, `stud_access_ndays_visible`, `stud_access_prof_mod`, `stud_access_timebar`, `stud_access_talkback`, `stud_access_profile_mod`, `stud_access_task_mod` y `stud_access_img_pwd`. `stud_access_predefined_tasks` (por defecto `false`), `stud_access_mainpage_tasks` (por defecto `true`), `stud_access_npwd_imgs_visible` (entero JSON entre `1` y `10`, por defecto `10`), `stud_access_notifications` (aviso «tu tarea empieza pronto» activado, por defecto `true`) y `stud_access_notice_minutes` (minutos de antelación de ese aviso, entero JSON entre `1` y `30`, por defecto `5`) son opcionales para admitir clientes anteriores; si se omiten, el backend guarda esos valores por defecto. Los colores deben ser hexadecimales de 3 o 6 dígitos (por ejemplo, `#abc` o `#aabbcc`). `stud_access_ntasks_visible` debe ser un entero JSON entre `1` y `5`; `stud_access_ndays_visible` un entero no negativo, `stud_access_npwd_imgs_visible` entre `1` y `10`, y el tamaño de fuente un entero positivo. `stud_access_ntasks_visible` solo controla la paginación visual del frontend: las rutas de consulta devuelven todas las tareas del día ordenadas por `task_index`. Los clientes que aún envían `0` para representar «Todas» deben cambiar esa opción; el backend rechaza `0`. Los campos booleanos requieren `true` o `false` de JSON. La contraseña de cualquier alumno debe tener entre uno y cuatro dígitos ASCII; el backend cuenta sus símbolos y guarda la longitud en `Student.stud_pwd_len`. Si `stud_access_img_pwd` es `true`, esos dígitos son IDs del `0` al `9` que pueden repetirse; el backend comprueba que la imagen de cada ID esté activa y almacena el hash bcrypt en `users.password`. Por ejemplo, los IDs `1`, `2`, `3`, `4` se envían como `"1234"`; cuatro selecciones del ID `0` se envían como `"0000"`. Si el campo es `false`, se aceptan entre uno y cuatro dígitos y pueden repetirse.
+Para `role: "student"` también son obligatorios los campos de accesibilidad `stud_access_main_col`, `stud_access_sec_col`, `stud_access_ntasks_visible`, `stud_access_pictograms`, `stud_access_contrast`, `stud_access_fontsize`, `stud_access_filters`, `stud_access_ndays_visible`, `stud_access_prof_mod`, `stud_access_timebar`, `stud_access_talkback`, `stud_access_profile_mod`, `stud_access_task_mod` y `stud_access_img_pwd`. `stud_access_predefined_tasks` (por defecto `false`), `stud_access_mainpage_tasks` (por defecto `true`), `stud_access_npwd_imgs_visible` (entero JSON entre `1` y `10`, por defecto `10`), `stud_access_notifications` (aviso «tu tarea empieza pronto» activado, por defecto `true`) y `stud_access_notice_minutes` (minutos de antelación de ese aviso, entero JSON entre `1` y `30`, por defecto `5`) son opcionales para admitir clientes anteriores; si se omiten, el backend guarda esos valores por defecto. Los colores deben ser hexadecimales de 3 o 6 dígitos (por ejemplo, `#abc` o `#aabbcc`). `stud_access_ntasks_visible` debe ser un entero JSON entre `1` y `4`; `stud_access_ndays_visible` un entero no negativo, `stud_access_npwd_imgs_visible` entre `1` y `10`, y el tamaño de fuente un entero positivo. `stud_access_ntasks_visible` solo controla la paginación visual del frontend: las rutas de consulta devuelven todas las tareas del día ordenadas por `task_index`. Los clientes que aún envían `0` para representar «Todas» deben cambiar esa opción; el backend rechaza `0`. Los campos booleanos requieren `true` o `false` de JSON. La contraseña de cualquier alumno debe tener entre uno y cuatro dígitos ASCII; el backend cuenta sus símbolos y guarda la longitud en `Student.stud_pwd_len`. Si `stud_access_img_pwd` es `true`, esos dígitos son IDs del `0` al `9` que pueden repetirse; el backend comprueba que la imagen de cada ID esté activa y almacena el hash bcrypt en `users.password`. Por ejemplo, los IDs `1`, `2`, `3`, `4` se envían como `"1234"`; cuatro selecciones del ID `0` se envían como `"0000"`. Si el campo es `false`, se aceptan entre uno y cuatro dígitos y pueden repetirse.
 
 La operación crea una imagen SVG predeterminada en `Avatar` y la asigna a `users.avatar_id_fk`; después inserta la especialización correspondiente en `Admn`, `Staff`, `Student` o `Parents`. La cuenta común nunca queda sin foto. Todas las inserciones se confirman conjuntamente. El username es único en la tabla común, por lo que no puede repetirse entre roles. Si ya existe, se devuelve `USERNAME_TAKEN` (HTTP 409); otros errores de creación usan `USER_CREATE_FAILED` (HTTP 500).
 
@@ -120,12 +120,12 @@ El rol se fija al crear la cuenta y es inmutable. Ni el propio usuario ni un adm
 
 **JSON de entrada para estudiante:**
 ```json
-{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_predefined_tasks":false,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10,"stud_access_notifications":true,"stud_access_notice_minutes":5}
+{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_predefined_tasks":false,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10,"stud_access_notifications":true,"stud_access_notice_minutes":5}
 ```
 
 Con contraseña gráfica, el campo `password` recibe los IDs en el orden elegido. El ejemplo usa los IDs 1, 2, 3 y 4; deben existir y estar activos en el catálogo:
 ```json
-{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":true}
+{"username":"luis","full_name":"Luis Pérez","password":"1234","role":"student","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_img_pwd":true}
 ```
 
 **JSON de entrada para admin, staff o parent:**
@@ -152,7 +152,7 @@ El parámetro `role` se valida contra los cuatro roles admitidos; un valor disti
 
 **Respuesta JSON (ejemplo abreviado):**
 ```json
-{"errorCode":0,"details":"successful","users":[{"username":"ana","full_name":"Ana López","role":"parent","avatar_url":"/users/parent/ana/avatar-image"},{"username":"luis","full_name":"Luis Pérez","role":"student","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_predefined_tasks":false,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10,"stud_access_notifications":true,"stud_access_notice_minutes":5}]}
+{"errorCode":0,"details":"successful","users":[{"username":"ana","full_name":"Ana López","role":"parent","avatar_url":"/users/parent/ana/avatar-image"},{"username":"luis","full_name":"Luis Pérez","role":"student","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_predefined_tasks":false,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10,"stud_access_notifications":true,"stud_access_notice_minutes":5}]}
 ```
 
 ### `GET /users/{role}/{username}` — Consultar una cuenta concreta
@@ -174,7 +174,7 @@ Requiere autenticación y devuelve únicamente la ficha del usuario asociado al 
 
 **Respuesta JSON (ejemplo de alumno):**
 ```json
-{"errorCode":0,"details":"successful","username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":5,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_predefined_tasks":false,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10,"stud_access_notifications":true,"stud_access_notice_minutes":5,"role":"student"}
+{"errorCode":0,"details":"successful","username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image","stud_access_main_col":"#ffffff","stud_access_sec_col":"#000000","stud_access_ntasks_visible":4,"stud_access_pictograms":true,"stud_access_contrast":false,"stud_access_fontsize":18,"stud_access_filters":true,"stud_access_ndays_visible":7,"stud_access_prof_mod":false,"stud_access_timebar":true,"stud_access_talkback":false,"stud_access_profile_mod":true,"stud_access_task_mod":true,"stud_access_predefined_tasks":false,"stud_access_img_pwd":false,"stud_access_mainpage_tasks":true,"stud_access_npwd_imgs_visible":10,"stud_access_notifications":true,"stud_access_notice_minutes":5,"role":"student"}
 ```
 
 ### `PUT /users/{role}/{username}` — Editar perfil o datos de usuario
@@ -368,12 +368,13 @@ Requiere personal asignado a una clase compartida con el alumno o tutor asociado
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","stud_usr_fk":"luis","task_date":"2026-11-10","tasks":[{"task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_pictogram_alt_text":"Niño leyendo un cuento","task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":null,"task_date":"2026-11-10","task_index":0,"class_name_fk":"Primero A","steps":[{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_pictogram_alt_text":"Hoja con un enunciado","step_finished":false,"step_index":0}] }]}
+{"errorCode":0,"details":"successful","stud_usr_fk":"luis","task_date":"2026-11-10","class_name":"Primero A","class_break_time":"11:00:00","tasks":[{"task_id":41,"task_title":"Leer un cuento","task_pictogram_id":1345,"task_pictogram_alt_text":"Niño leyendo un cuento","task_start_hour":"10:00:00","task_duration":20,"task_creator":"marta","task_finished":false,"alt_task_id_fk":null,"task_date":"2026-11-10","task_index":0,"class_name_fk":"Primero A","steps":[{"step_id":7,"step_description":"Leer el enunciado","step_pictogram_id":5678,"step_pictogram_alt_text":"Hoja con un enunciado","step_finished":false,"step_index":0}] }]}
 ```
+La respuesta también incluye `class_name` y `class_break_time` de la clase actual del alumno, incluso cuando `tasks` está vacío. La hora se expresa como `HH:MM:SS` o `null` si aún no se ha configurado.
 
 ### `GET /student-tasks/me?task_date=AAAA-MM-DD` — Consultar tareas y pasos propios por día
 
-Requiere token de alumno. Todos los alumnos pueden consultar su agenda, independientemente del permiso `stud_access_task_mod`, que solo controla la creación o modificación de sus propias tareas. Devuelve todas las tareas de la agenda propia para esa fecha, sin limitar la cantidad por `stud_access_ntasks_visible`, en orden de `task_index`. Si no hay tareas para ese día, `tasks` es una lista vacía. El frontend muestra entre una y cinco tareas por página según ese ajuste y permite recorrer las páginas restantes.
+Requiere token de alumno. Todos los alumnos pueden consultar su agenda, independientemente del permiso `stud_access_task_mod`, que solo controla la creación o modificación de sus propias tareas. Devuelve todas las tareas de la agenda propia para esa fecha, sin limitar la cantidad por `stud_access_ntasks_visible`, en orden de `task_index`. Si no hay tareas para ese día, `tasks` es una lista vacía. El frontend muestra entre una y cuatro tareas por página según ese ajuste y permite recorrer las páginas restantes. También devuelve `class_name` y `class_break_time` de la clase actual del alumno, aunque la agenda no tenga tareas; el recreo es opcional, con formato `HH:MM:SS`, y aparece como `null` mientras no esté configurado.
 
 **Entrada:** sin cuerpo. Ejemplo: `GET /student-tasks/me?task_date=2026-11-10`.
 
@@ -417,7 +418,7 @@ La operación inserta los datos comunes en `Tasks` (sin estado de finalización)
 
 `CreacionTablas.sqlscript` contiene las instrucciones para crear las tablas y no las elimina. Para reiniciar el esquema se ejecuta primero `EliminacionTablas.sqlscript` y después `CreacionTablas.sqlscript`.
 
-`scripts/levantar_backend.sh` prepara PostgreSQL y ejecuta los scripts SQL de `docs/diseno_arquitectura/modelado_datos`. Si el esquema aún no existe, crea las tablas desde `CreacionTablas.sqlscript` y carga las cuentas, clases y tareas de prueba desde `RellenarTablas.sqlscript`. Con `--borrar`, ejecuta en orden `EliminacionTablas.sqlscript`, `CreacionTablas.sqlscript` y `RellenarTablas.sqlscript`; después inicia el frontend y la API. Esta opción elimina los datos existentes. Las contraseñas de prueba son `1234` y se almacenan con hashes bcrypt incluidos en el script de datos. `scripts/datos_de_prueba.py` ya no forma parte del flujo de inicialización.
+`scripts/levantar_backend.sh` prepara PostgreSQL y ejecuta los scripts SQL de `docs/diseno_arquitectura/modelado_datos`. Si el esquema aún no existe, crea las tablas desde `CreacionTablas.sqlscript` y carga las cuentas, clases y tareas de prueba desde `RellenarTablas.sqlscript`. En cada arranque aplica también las migraciones idempotentes, incluida `MigracionHoraRecreoClase.sqlscript`, que añade `Class.class_break_time` sin borrar ni modificar las clases existentes. Con `--borrar`, ejecuta en orden `EliminacionTablas.sqlscript`, `CreacionTablas.sqlscript` y `RellenarTablas.sqlscript`; después inicia el frontend y la API. Esta opción elimina los datos existentes. Las contraseñas de prueba son `1234` y se almacenan con hashes bcrypt incluidos en el script de datos. `scripts/datos_de_prueba.py` ya no forma parte del flujo de inicialización.
 
 Para usar los estados de pausa/reanudación, crear de nuevo la base desde los scripts SQL; no se actualizan esquemas anteriores.
 
@@ -580,25 +581,25 @@ Requiere token de alumno y `stud_access_task_mod = true`. Comprueba que la asign
 
 ## Clases
 
-Prefijo `/classes`. Las clases se guardan en `Class`; `class_staff` asocia personal a clases, `class_stud` inscribe alumnos y `class_task` vincula tareas grupales a una clase. `stud_task.class_name_fk` marca las asignaciones a alumnos que proceden de una clase; las tareas individuales dejan ese campo nulo. El personal solo puede consultar o administrar una clase si está asignado a ella. El administrador puede consultar todas las clases y sus detalles, gestionar el catálogo y las asignaciones de personal, e inscribir o retirar alumnos de cualquier clase.
+Prefijo `/classes`. Las clases se guardan en `Class`; `class_staff` asocia personal a clases, `class_stud` inscribe alumnos y `class_task` vincula tareas grupales a una clase. `Class.class_break_time` guarda la hora local del recreo (`TIME`, sin zona horaria); es opcional y queda en `NULL` hasta configurarse. `stud_task.class_name_fk` marca las asignaciones a alumnos que proceden de una clase; las tareas individuales dejan ese campo nulo. El personal solo puede consultar o administrar una clase si está asignado a ella. El administrador puede consultar todas las clases y sus detalles, gestionar el catálogo y las asignaciones de personal, e inscribir o retirar alumnos de cualquier clase.
 
 ### `POST /classes` — Crear clase
 
-Solo administrador. JSON `{ "class_name": "..." }`. El nombre se recorta, debe quedar no vacío y no superar 50 caracteres. Crea la clase; si ya existe, devuelve `CLASS_NAME_TAKEN` (HTTP 409). Responde HTTP 201.
+Solo administrador. JSON `{ "class_name": "...", "class_break_time": "HH:MM" }`; `class_break_time` es opcional y puede enviarse como `null`. El nombre se recorta, debe quedar no vacío y no superar 50 caracteres. La hora no incluye zona horaria. Crea la clase; si ya existe, devuelve `CLASS_NAME_TAKEN` (HTTP 409). Responde HTTP 201. Omitir la hora crea la clase todavía sin recreo configurado.
 
 **JSON de entrada:**
 ```json
-{"class_name":"Primero A"}
+{"class_name":"Primero A","class_break_time":"11:00"}
 ```
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","class_name":"Primero A"}
+{"errorCode":0,"details":"successful","class_name":"Primero A","class_break_time":"11:00:00"}
 ```
 
 ### `GET /classes` — Listar clases
 
-La consulta es pública para permitir la selección de clase antes del login. Sin token, devuelve únicamente el campo `class_name` para cada clase, sin otros datos. Con token, el administrador recibe todas las clases y el personal únicamente las clases que tiene asignadas; otros roles reciben `CLASS_ACCESS_DENIED` (HTTP 403). Cada clase autenticada incluye `class_name`, `student_count` y `students`; cada alumno incluye `username`, `full_name` y `avatar_url` con la ruta común de perfiles. El endpoint permite acceso anónimo solo a fotos de alumnos matriculados en alguna clase. Si el usuario autenticado no tiene clases visibles, `classes` es una lista vacía; si una clase no tiene alumnos, `students` es una lista vacía y `student_count` vale 0.
+La consulta es pública para permitir la selección de clase antes del login. Sin token, devuelve únicamente el campo `class_name` para cada clase, sin otros datos. Con token, el administrador recibe todas las clases y el personal únicamente las clases que tiene asignadas; otros roles reciben `CLASS_ACCESS_DENIED` (HTTP 403). Cada clase autenticada incluye `class_name`, `class_break_time` (`HH:MM:SS` o `null`), `student_count` y `students`; cada alumno incluye `username`, `full_name` y `avatar_url` con la ruta común de perfiles. El endpoint permite acceso anónimo solo a fotos de alumnos matriculados en alguna clase. Si el usuario autenticado no tiene clases visibles, `classes` es una lista vacía; si una clase no tiene alumnos, `students` es una lista vacía y `student_count` vale 0.
 
 **Entrada:** sin cuerpo; cabecera Bearer opcional.
 
@@ -609,27 +610,27 @@ La consulta es pública para permitir la selección de clase antes del login. Si
 
 ### `GET /classes/{class_name}` — Consultar detalle de clase
 
-Puede consultarse sin token para mostrar los alumnos de la clase elegida antes del login. El administrador y las solicitudes anónimas pueden consultar cualquier clase; el personal autenticado solo puede consultar una clase a la que esté asignado. Devuelve el nombre y los alumnos inscritos (`username`, `full_name`, `avatar_url`); no devuelve el personal asignado. Una clase inexistente da `CLASS_NOT_FOUND`; una clase existente a la que ese staff no está asignado da `CLASS_ACCESS_DENIED`. `students` puede estar vacía.
+Puede consultarse sin token para mostrar los alumnos de la clase elegida antes del login. El administrador y las solicitudes anónimas pueden consultar cualquier clase; el personal autenticado solo puede consultar una clase a la que esté asignado. Devuelve el nombre, `class_break_time` (`HH:MM:SS` o `null`) y los alumnos inscritos (`username`, `full_name`, `avatar_url`); no devuelve el personal asignado. Una clase inexistente da `CLASS_NOT_FOUND`; una clase existente a la que ese staff no está asignado da `CLASS_ACCESS_DENIED`. `students` puede estar vacía.
 
 **Entrada:** sin cuerpo; cabecera Bearer opcional y nombre de clase en la ruta.
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","class_name":"Primero A","students":[{"username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image"}]}
+{"errorCode":0,"details":"successful","class_name":"Primero A","class_break_time":"11:00:00","students":[{"username":"luis","full_name":"Luis Pérez","avatar_url":"/users/student/luis/avatar-image"}]}
 ```
 
 ### `PUT /classes/{current_class_name}` — Renombrar clase
 
-Solo administrador. Recibe el nuevo nombre en `{ "class_name": "..." }`. Renombra la clase; las relaciones conservan el vínculo mediante la clave foránea. Si la clase original no existe, devuelve `CLASS_NOT_FOUND`; si el nombre nuevo ya existe, `CLASS_NAME_TAKEN`.
+Solo administrador. Recibe `{ "class_name": "..." }` y opcionalmente `class_break_time` (`HH:MM` o `null`). Renombra la clase; las relaciones conservan el vínculo mediante la clave foránea. Si se omite `class_break_time`, conserva la hora existente; enviarlo como `null` la elimina. Si la clase original no existe, devuelve `CLASS_NOT_FOUND`; si el nombre nuevo ya existe, `CLASS_NAME_TAKEN`.
 
 **JSON de entrada:**
 ```json
-{"class_name":"Primero B"}
+{"class_name":"Primero B","class_break_time":"11:15"}
 ```
 
 **Respuesta JSON:**
 ```json
-{"errorCode":0,"details":"successful","class_name":"Primero B"}
+{"errorCode":0,"details":"successful","class_name":"Primero B","class_break_time":"11:15:00"}
 ```
 
 ### `DELETE /classes/{class_name}` — Eliminar clase

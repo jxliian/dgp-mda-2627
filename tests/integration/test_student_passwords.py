@@ -16,7 +16,7 @@ PNG_1X1 = base64.b64decode(
 AJUSTES_ALUMNO = {
     "stud_access_main_col": "#ffffff",
     "stud_access_sec_col": "#000000",
-    "stud_access_ntasks_visible": 5,
+    "stud_access_ntasks_visible": 4,
     "stud_access_pictograms": True,
     "stud_access_contrast": False,
     "stud_access_fontsize": 18,

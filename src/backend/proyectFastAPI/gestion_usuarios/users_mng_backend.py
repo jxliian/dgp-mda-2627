@@ -25,7 +25,7 @@ Role = Literal["admin", "staff", "student", "parent"]
 UsernamePath = Annotated[str, Path(min_length=1, max_length=50, pattern=r"^\S+$")]
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
 MIN_STUDENT_TASKS_VISIBLE = 1
-MAX_STUDENT_TASKS_VISIBLE = 5
+MAX_STUDENT_TASKS_VISIBLE = 4
 DEFAULT_AVATAR_SVG = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Avatar predeterminado">
 <rect width="128" height="128" rx="64" fill="#e5e7eb"/>
 <circle cx="64" cy="45" r="23" fill="#9ca3af"/>
@@ -176,7 +176,7 @@ class UpdateUserRequest(BaseModel):
                     "full_name": "Nombre completo",
                     "stud_access_main_col": "#ffffff",
                     "stud_access_sec_col": "#000000",
-                    "stud_access_ntasks_visible": 5,
+                    "stud_access_ntasks_visible": 4,
                     "stud_access_pictograms": True,
                     "stud_access_contrast": False,
                     "stud_access_fontsize": 18,
@@ -236,7 +236,7 @@ class UpdateUserRequest(BaseModel):
     @classmethod
     def reject_null_visible_tasks(cls, value):
         if value is None:
-            raise ValueError("La cantidad de tareas visibles debe estar entre 1 y 5")
+            raise ValueError("La cantidad de tareas visibles debe estar entre 1 y 4")
         return value
 
     @field_validator("username")

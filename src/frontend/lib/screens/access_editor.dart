@@ -1,3 +1,7 @@
+// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// controles amplios, diseño responsive para tablets, evitar scroll evitable,
+// mantener consistencia, reutilizar opciones y resolver pictogramas mediante
+// el catálogo ARASAAC compartido.
 // Criterios de calidad: controles táctiles amplios, texto accesible, diseño
 // adaptable a tablets, estados estables y lógica común para cada perfil.
 // Cada interruptor lleva el pictograma de ARASAAC de su ajuste, resuelto por
@@ -44,7 +48,7 @@ class _AccessEditorState extends State<AccessEditor> {
     Opcion(1, 'Una'),
     Opcion(2, 'Dos'),
     Opcion(3, 'Tres'),
-    Opcion(0, 'Todas'),
+    Opcion(AccessSettings.maxTasksPerAgendaPage, 'Cuatro'),
   ];
   static const _diasVisibles = [
     Opcion(0, 'Hoy'),
@@ -116,6 +120,8 @@ class _AccessEditorState extends State<AccessEditor> {
               etiqueta: 'Tareas a la vez',
               opciones: _tareasPorPagina,
               simbolo: SimboloDeTareas.new,
+              vertical: false,
+              anchoOpcion: 112,
             ),
             _opciones(
               clave: 'ndays_visible',
@@ -177,15 +183,24 @@ class _AccessEditorState extends State<AccessEditor> {
     required String etiqueta,
     required List<Opcion<int>> opciones,
     required Widget Function(int) simbolo,
+    bool vertical = true,
+    double anchoOpcion = 148,
   }) {
     final actual = widget.settings.number(clave);
+    final valorElegido = opciones.any((opcion) => opcion.value == actual)
+        ? actual
+        // El backend puede conservar el valor 5 de perfiles anteriores. La
+        // interfaz lo representa con el máximo de columnas legibles (4).
+        : clave == 'ntasks_visible' &&
+              actual > AccessSettings.maxTasksPerAgendaPage
+        ? AccessSettings.maxTasksPerAgendaPage
+        : opciones.first.value;
     return OptionPicker<int>(
       label: etiqueta,
-      vertical: true,
       enabled: widget.enabled,
-      value: opciones.any((opcion) => opcion.value == actual)
-          ? actual
-          : opciones.first.value,
+      vertical: vertical,
+      optionWidth: anchoOpcion,
+      value: valorElegido,
       onChanged: (valor) => setState(() => _guardar(clave, valor)),
       options: [
         for (final opcion in opciones)

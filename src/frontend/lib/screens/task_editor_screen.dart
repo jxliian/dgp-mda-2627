@@ -1,22 +1,29 @@
+// LLM: prioriza las siguientes pautas: accesibilidad con instrucciones claras,
+// controles táctiles amplios, diseño responsive, evitar scroll evitable,
+// centralizar validaciones y reutilizar pictogramas ARASAAC del catálogo.
 // Criterios de calidad para esta pantalla:
 // - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
 // - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
 // - Mantener posiciones y patrones visuales consistentes entre pantallas.
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
-// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+// - Usar los pictogramas ARASAAC necesarios desde el proveedor compartido, sin llamadas directas a la API desde cada pantalla.
 
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
+import '../models/class_recess.dart';
 import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../services/content_images.dart';
+import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'pictogram_picker_screen.dart';
 import 'task_steps_screen.dart';
+
+typedef _ConflictoTareaAlumno = ({AppUser alumno, AgendaTask tarea});
 
 /// Alta y edición de una tarea.
 ///
@@ -26,12 +33,15 @@ class TaskEditorScreen extends StatefulWidget {
     super.key,
     required this.student,
     required this.date,
+    this.targetStudents = const [],
     this.task,
     this.classroom,
   });
 
   final AppUser? student;
   final DateTime date;
+  /// Matrícula completa cuando el personal crea una tarea para toda el aula.
+  final List<AppUser> targetStudents;
 
   /// Tarea existente que se edita; `null` al crear una nueva.
   final AgendaTask? task;
@@ -60,6 +70,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   late DateTime fecha;
   TimeOfDay? hora;
   bool guardando = false;
+  bool comprobandoSolapes = false;
 
   /// Pictograma de ARASAAC de la tarea. Se guarda solo el número.
   int? pictograma;
@@ -154,7 +165,18 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   static TimeOfDay? _leerHora(String? valor) {
     if (valor == null) return null;
     final partes = valor.split(':');
-    return TimeOfDay(hour: int.parse(partes[0]), minute: int.parse(partes[1]));
+    if (partes.length < 2) return null;
+    final horas = int.tryParse(partes[0]);
+    final minutos = int.tryParse(partes[1]);
+    if (horas == null ||
+        minutos == null ||
+        horas < 0 ||
+        horas > 23 ||
+        minutos < 0 ||
+        minutos > 59) {
+      return null;
+    }
+    return TimeOfDay(hour: horas, minute: minutos);
   }
 
   String? get horaComoTexto => hora == null
@@ -173,16 +195,17 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   }
 
   Future<void> elegirHora() async {
-    final elegida = await showTimePicker(
-      context: context,
+    final elegida = await showQuarterHourPicker(
+      context,
       initialTime:
           hora ?? TimeOfDay(hour: esPersonalDelCentro ? 9 : 17, minute: 0),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
     );
-    if (elegida != null && mounted) setState(() => hora = elegida);
+    if (elegida != null && mounted) {
+      setState(() {
+        hora = elegida;
+        error = null;
+      });
+    }
   }
 
   Future<void> guardar() async {
@@ -192,6 +215,13 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     if (editandoPasos) {
       if (!_validarPasos()) return;
     } else if (!form.currentState!.validate()) {
+      return;
+    }
+    if (hora != null && hora!.minute % 15 != 0) {
+      setState(
+        () => error =
+            'La hora de inicio debe elegirse en intervalos de 15 minutos.',
+      );
       return;
     }
     final state = AppScope.of(context);
@@ -240,9 +270,44 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     }
     setState(() {
       guardando = true;
+      comprobandoSolapes = true;
       error = null;
     });
     try {
+      final horaRecreo = await _horaDeRecreo(state.repository);
+      if (ClassRecess.overlapsTask(
+        taskStart: horaComoTexto,
+        taskDuration: minutos,
+        recessStart: horaRecreo,
+      )) {
+        final inicioRecreo = ClassRecess.minuteOfDay(horaRecreo)!;
+        final finRecreo = inicioRecreo + ClassRecess.durationMinutes;
+        if (mounted) {
+          setState(
+            () => error = 'El recreo ocupa de ${_horaLegible(inicioRecreo)} '
+                'a ${_horaLegible(finRecreo)}. Elige otro horario.',
+          );
+        }
+        return;
+      }
+      final conflictos = await _buscarSolapes(state.repository, minutos);
+      if (conflictos.isNotEmpty) {
+        if (esDeAula) {
+          final continuar = await _confirmarSolapesDeAula(conflictos);
+          if (!continuar || !mounted) return;
+        } else {
+          final conflicto = conflictos.first;
+          final hora = _formatearHora(conflicto.tarea.startHour);
+          if (mounted) {
+            setState(
+              () => error = 'La tarea se solapa con «${conflicto.tarea.title}» '
+                  '($hora). Elige otra hora o duración.',
+            );
+          }
+          return;
+        }
+      }
+      if (mounted) setState(() => comprobandoSolapes = false);
       tareaCreada ??= await state.repository.saveTask(
         widget.student?.username ?? '',
         TaskDraft(
@@ -339,8 +404,149 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         });
       }
     } finally {
-      if (mounted) setState(() => guardando = false);
+      if (mounted) {
+        setState(() {
+          guardando = false;
+          comprobandoSolapes = false;
+        });
+      }
     }
+  }
+
+  Future<String?> _horaDeRecreo(AutovidaRepository repository) async {
+    final aula = widget.classroom;
+    if (aula != null) return (await repository.classDetail(aula)).breakTime;
+    final alumno = widget.student;
+    if (alumno == null) return null;
+    return (await repository.agendaDay(alumno.username, fecha)).breakTime;
+  }
+
+  String _horaLegible(int minutoDelDia) {
+    final hora = (minutoDelDia ~/ 60) % 24;
+    final minuto = minutoDelDia % 60;
+    return '${hora.toString().padLeft(2, '0')}:'
+        '${minuto.toString().padLeft(2, '0')}';
+  }
+
+  /// Busca tareas que coincidan en el tiempo. En el caso de un aula, las
+  /// agendas se consultan de forma secuencial para no lanzar una ráfaga de
+  /// peticiones simultáneas; la interfaz permite continuar explícitamente.
+  /// El backend también debería validar la regla para cubrir escrituras API.
+  Future<List<_ConflictoTareaAlumno>> _buscarSolapes(
+    AutovidaRepository repository,
+    int duracionMinutos,
+  ) async {
+    final inicio = _leerHora(horaComoTexto);
+    if (inicio == null) return const [];
+    final inicioMinuto = inicio.hour * 60 + inicio.minute;
+    final finMinuto = inicioMinuto + duracionMinutos;
+    final alumnos = esDeAula
+        ? widget.targetStudents
+        : widget.student == null
+        ? const <AppUser>[]
+        : [widget.student!];
+    final conflictos = <_ConflictoTareaAlumno>[];
+    for (final alumno in alumnos) {
+      final agenda = await repository.agenda(alumno.username, fecha);
+      for (final existente in agenda) {
+        if (!sameDay(existente.date, fecha) ||
+            existente.id == widget.task?.id) {
+          continue;
+        }
+        final otraHora = _leerHora(existente.startHour);
+        if (otraHora == null) continue;
+        final otroInicio = otraHora.hour * 60 + otraHora.minute;
+        final otroFin = otroInicio + existente.duration;
+        if (inicioMinuto < otroFin && otroInicio < finMinuto) {
+          conflictos.add((alumno: alumno, tarea: existente));
+        }
+      }
+    }
+    return conflictos;
+  }
+
+  Future<bool> _confirmarSolapesDeAula(
+    List<_ConflictoTareaAlumno> conflictos,
+  ) async {
+    final porAlumno = <String, (AppUser, List<AgendaTask>)>{};
+    for (final conflicto in conflictos) {
+      final entrada = porAlumno.putIfAbsent(
+        conflicto.alumno.username,
+        () => (conflicto.alumno, <AgendaTask>[]),
+      );
+      entrada.$2.add(conflicto.tarea);
+    }
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            icon: const Icon(Icons.warning_amber_rounded, size: 36),
+            title: const Text('Hay tareas que se solapan'),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520, maxHeight: 420),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Esta tarea coincide con el horario de estos alumnos:',
+                    ),
+                    const SizedBox(height: 12),
+                    for (final entrada in porAlumno.values)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            UserAvatar(user: entrada.$1, size: 52),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    entrada.$1.displayName,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
+                                  for (final tarea in entrada.$2)
+                                    Text(
+                                      '${_formatearHora(tarea.startHour)} · '
+                                      '${tarea.title} '
+                                      '(${tarea.duration} min)',
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Solucionar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Ignorar y continuar'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  String _formatearHora(String? valor) {
+    final hora = _leerHora(valor);
+    if (hora == null) return 'Sin hora fija';
+    return '${hora.hour.toString().padLeft(2, '0')}:'
+        '${hora.minute.toString().padLeft(2, '0')}';
   }
 
   Future<void> eliminar() async {
@@ -569,7 +775,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
                 onPressed: guardando ? null : guardar,
                 icon: const Icon(Icons.save_outlined),
                 label: Text(
-                  guardando ? 'Guardando…' : 'Continuar guardando pasos',
+                  guardando
+                      ? _mensajeDeEspera
+                      : 'Continuar guardando pasos',
                 ),
               ),
       );
@@ -595,7 +803,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
             if (pasos.every((p) => p.text.trim().isEmpty))
               OutlinedButton(
                 onPressed: guardando ? null : guardar,
-                child: Text(guardando ? 'Guardando…' : 'Crear sin pasos'),
+                child: Text(
+                  guardando ? _mensajeDeEspera : 'Crear sin pasos',
+                ),
               ),
           ],
         ],
@@ -608,7 +818,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
           icon: Icon(editandoPasos ? Icons.check : Icons.arrow_forward),
           label: Text(
             guardando
-                ? 'Guardando…'
+                ? _mensajeDeEspera
                 : editandoPasos
                 ? 'Guardar tarea'
                 : 'Siguiente: pasos',
@@ -625,6 +835,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
       deleteLabel: 'Eliminar tarea',
     );
   }
+
+  String get _mensajeDeEspera =>
+      comprobandoSolapes ? 'Comprobando horarios…' : 'Guardando…';
 
   Widget _insignias() => Wrap(
     spacing: 10,

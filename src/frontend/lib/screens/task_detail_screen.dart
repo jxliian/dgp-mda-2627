@@ -1,9 +1,12 @@
+// LLM: prioriza las siguientes pautas: accesibilidad con semántica clara,
+// diseño responsive para tablets, evitar scroll, mantener coherencia visual,
+// reutilizar componentes y usar pictogramas ARASAAC desde el catálogo común.
 // Criterios de calidad para esta pantalla:
 // - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
 // - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
 // - Mantener posiciones y patrones visuales consistentes entre pantallas.
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
-// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+// - Usar los pictogramas ARASAAC necesarios desde el proveedor compartido, sin llamadas directas a la API desde cada pantalla.
 
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -440,12 +443,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
             _contenido(state),
             if (esSuPropiaAgenda && task.finished)
-              const Notice(_yaEstaHecha)
-            else if (esSuPropiaAgenda && task.notCompleted)
-              const Notice(_seQuedaParaManana),
+              const Notice(_yaEstaHecha),
             if (!esSuPropiaAgenda && puedeCompletar)
               const Notice(_loMarcaElAlumno),
-            if (esDeAula) Notice(_seGestionaEnElAula(task.className!)),
             SizedBox(height: Pantalla.letraGrande(context) ? 12 : 24),
             _acciones(),
           ],
@@ -657,13 +657,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       'queda pendiente.';
   static const _yaEstaHecha =
       'Ya la has terminado. Mañana ya no te aparecerá en tus tareas.';
-  static const _seQuedaParaManana =
-      'Esta tarea se ha quedado sin terminar. Mañana la tendrás otra vez en '
-      'tus tareas.';
   static const _loMarcaElAlumno =
       'Puedes consultar la tarea. El alumno la marca como terminada desde su sesión.';
-  static String _seGestionaEnElAula(String aula) =>
-      'Es una tarea de toda el aula. Se modifica o elimina desde las tareas de $aula.';
 }
 
 class _TarjetaDeInstrucciones extends StatelessWidget {

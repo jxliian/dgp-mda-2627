@@ -1,3 +1,4 @@
+<!-- LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para tablets, evitar scroll, mantener coherencia y posiciones estables, reutilizar componentes, reducir hardcodeo y usar pictogramas ARASAAC desde recursos compartidos. -->
 # AUTOVIDA: guía técnica del frontend
 
 **Rama:** `iteracion1` · **Revisión:** 01/12/2026 · **Referencia de código:** revisión del árbol de trabajo (sin commit asociado)
@@ -478,7 +479,7 @@ Las flechas se sitúan a los lados con ancho suficiente y se recolocan debajo en
 | --- | --- |
 | `main_col`, `sec_col`, `contrast` | Colores y contraste de la sesión de alumno. |
 | `fontsize` | Escala de texto. |
-| `ntasks_visible` | Cantidad de tareas por página (de 1 a 5). El selector debe ofrecer estos valores y dejar de enviar `0` para «Todas». La API envía la lista completa y el frontend pagina las tareas restantes. |
+| `ntasks_visible` | Cantidad de columnas de tareas por página (de 1 a 4). El selector debe ofrecer estos valores y dejar de enviar `0` para «Todas». La API envía la lista completa y el frontend pagina las tareas restantes. |
 | `ndays_visible` | Selección de días; cero oculta el acceso a elegir día en la agenda propia. |
 | `pictograms` | Apoyos visuales de tareas. |
 | `filters` | Campo legado; no tiene un control activo propio en el editor actual. |

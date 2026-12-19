@@ -1,3 +1,5 @@
+// LLM: prioriza las siguientes pautas: centralizar el acceso HTTP, mantener
+// consistencia con los modelos y errores de la API y evitar llamadas duplicadas.
 import 'dart:typed_data';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -84,6 +86,11 @@ abstract class AutovidaRepository {
   Future<List<AppUser>> parents(String student);
   Future<void> linkParent(String student, String parent, {bool remove = false});
   Future<List<AgendaTask>> agenda(
+    String student,
+    DateTime date, {
+    AgendaFilters filters = const AgendaFilters(),
+  });
+  Future<AgendaDay> agendaDay(
     String student,
     DateTime date, {
     AgendaFilters filters = const AgendaFilters(),
@@ -283,6 +290,7 @@ class LiveRepository implements AutovidaRepository {
   final Map<String, AppUser> _knownUsers = {};
   final Map<String, Map<String, AppUser>> _knownClassStaff = {};
   final Map<String, List<AgendaTask>> _agendaCache = {};
+  final Map<String, AgendaDay> _agendaDayCache = {};
   final List<Json> _pending = [];
   SharedPreferences? _storage;
   String? _storageKey;
@@ -472,6 +480,7 @@ class LiveRepository implements AutovidaRepository {
       _user = await profile();
     }
     _agendaCache.clear();
+    _agendaDayCache.clear();
     _pending.clear();
     _offline = false;
     if (_user!.role == UserRole.student) {
@@ -488,6 +497,14 @@ class LiveRepository implements AutovidaRepository {
                       AgendaTask.fromJson(Map<String, dynamic>.from(t as Map)),
                 )
                 .toList();
+          }
+          for (final entry in (json['agenda_days'] as Map? ?? {}).entries) {
+            final value = Map<String, dynamic>.from(entry.value as Map);
+            _agendaDayCache[entry.key as String] = AgendaDay(
+              tasks: _agendaCache[entry.key as String] ?? const [],
+              className: value['class_name'] as String?,
+              breakTime: value['class_break_time'] as String?,
+            );
           }
           _pending.addAll(
             (json['pending'] as List).map(
@@ -521,6 +538,7 @@ class LiveRepository implements AutovidaRepository {
       _knownUsers.clear();
       _knownClassStaff.clear();
       _agendaCache.clear();
+      _agendaDayCache.clear();
       if (_storageKey != null) await _storage?.remove(_storageKey!);
       _pending.clear();
       _storageKey = null;
@@ -691,6 +709,7 @@ class LiveRepository implements AutovidaRepository {
         };
         return Classroom(
           name: classroom.name,
+          breakTime: classroom.breakTime,
           students: classroom.students,
           studentCount: classroom.studentCount,
           staff: staff,
@@ -701,6 +720,7 @@ class LiveRepository implements AutovidaRepository {
     // personal. Conservamos solo operaciones confirmadas, sin inventar datos.
     return Classroom(
       name: classroom.name,
+      breakTime: classroom.breakTime,
       students: classroom.students,
       studentCount: classroom.studentCount,
       staffComplete: false,
@@ -805,6 +825,13 @@ class LiveRepository implements AutovidaRepository {
     String student,
     DateTime date, {
     AgendaFilters filters = const AgendaFilters(),
+  }) async => (await agendaDay(student, date, filters: filters)).tasks;
+
+  @override
+  Future<AgendaDay> agendaDay(
+    String student,
+    DateTime date, {
+    AgendaFilters filters = const AgendaFilters(),
   }) async {
     final own = _user?.role == UserRole.student;
     final template = own
@@ -825,16 +852,27 @@ class LiveRepository implements AutovidaRepository {
       );
       final tasks = _tasks(data);
       _agendaCache[key] = tasks;
+      final result = AgendaDay(
+        tasks: own ? filters.apply(tasks) : tasks,
+        className: data['class_name'] as String?,
+        breakTime: data['class_break_time'] as String?,
+      );
+      _agendaDayCache[key] = result;
       _offline = false;
       await _persist();
-      return own ? filters.apply(tasks) : tasks;
+      return result;
     } on ApiException catch (error) {
       // Cached data is never substituted for permission failures or expired sessions.
       if (error.code == null &&
           error.status == null &&
           _agendaCache.containsKey(key)) {
         _offline = true;
-        return own ? filters.apply(_agendaCache[key]!) : _agendaCache[key]!;
+        final cached = _agendaDayCache[key];
+        return AgendaDay(
+          tasks: own ? filters.apply(_agendaCache[key]!) : _agendaCache[key]!,
+          className: cached?.className,
+          breakTime: cached?.breakTime,
+        );
       }
       rethrow;
     }
@@ -1350,6 +1388,13 @@ class LiveRepository implements AutovidaRepository {
           for (final entry in _agendaCache.entries)
             entry.key: entry.value.map((t) => t.toJson()).toList(),
         },
+        'agenda_days': {
+          for (final entry in _agendaDayCache.entries)
+            entry.key: {
+              'class_name': entry.value.className,
+              'class_break_time': entry.value.breakTime,
+            },
+        },
         'pending': _pending,
       }),
     );
@@ -1589,6 +1634,7 @@ class LiveRepository implements AutovidaRepository {
   @override
   void close() {
     _agendaCache.clear();
+    _agendaDayCache.clear();
     api.close();
   }
 

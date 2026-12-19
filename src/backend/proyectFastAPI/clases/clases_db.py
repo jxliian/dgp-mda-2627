@@ -10,9 +10,9 @@ from ..task_indexing import calculate_task_index, lock_student_agendas
 from ..task_schedule import validate_task_schedule
 
 def _ensure_class(db: Session, class_name: str) -> dict:
-    """Comprueba que exista la clase y devuelve su nombre."""
+    """Comprueba que exista la clase y devuelve sus datos de horario."""
     row = db.execute(
-        text("SELECT class_name FROM Class WHERE class_name = :class_name"),
+        text("SELECT class_name, class_break_time FROM Class WHERE class_name = :class_name"),
         {"class_name": class_name},
     ).mappings().first()
     if row is None:
@@ -45,15 +45,17 @@ def _lock_class(db: Session, class_name: str) -> None:
         raise CatalogError(ErrorCode.CLASS_NOT_FOUND)
 
 
-def create_class(db: Session, class_name: str) -> dict:
-    """Crea una clase nueva y rechaza nombres que ya estén registrados."""
+def create_class(db: Session, class_name: str, class_break_time: time | None = None) -> dict:
+    """Crea una clase con hora de recreo opcional y rechaza nombres duplicados."""
     try:
         row = db.execute(
             text(
-                "INSERT INTO Class (class_name) VALUES (:class_name) "
-                "ON CONFLICT (class_name) DO NOTHING RETURNING class_name"
+                "INSERT INTO Class (class_name, class_break_time) "
+                "VALUES (:class_name, :class_break_time) "
+                "ON CONFLICT (class_name) DO NOTHING "
+                "RETURNING class_name, class_break_time"
             ),
-            {"class_name": class_name},
+            {"class_name": class_name, "class_break_time": class_break_time},
         ).mappings().first()
         if row is None:
             db.rollback()
@@ -65,16 +67,30 @@ def create_class(db: Session, class_name: str) -> dict:
         raise
 
 
-def update_class(db: Session, current_class_name: str, new_class_name: str) -> dict:
-    """Renombra la clase y conserva sus asociaciones mediante la clave foránea."""
+def update_class(
+    db: Session,
+    current_class_name: str,
+    new_class_name: str,
+    class_break_time: time | None = None,
+    update_break_time: bool = False,
+) -> dict:
+    """Renombra la clase y actualiza su recreo solo si el campo se envió."""
     _ensure_class(db, current_class_name)
     try:
         row = db.execute(
             text(
-                "UPDATE Class SET class_name = :new_class_name "
-                "WHERE class_name = :current_class_name RETURNING class_name"
+                "UPDATE Class SET class_name = :new_class_name, "
+                "class_break_time = CASE WHEN :update_break_time "
+                "THEN :class_break_time ELSE class_break_time END "
+                "WHERE class_name = :current_class_name "
+                "RETURNING class_name, class_break_time"
             ),
-            {"current_class_name": current_class_name, "new_class_name": new_class_name},
+            {
+                "current_class_name": current_class_name,
+                "new_class_name": new_class_name,
+                "class_break_time": class_break_time,
+                "update_break_time": update_break_time,
+            },
         ).mappings().first()
         db.commit()
         return success_response(**dict(row))
@@ -186,11 +202,13 @@ def _list_class_students(db: Session, class_name: str) -> list[dict]:
 def list_classes(db: Session, staff_username: str | None = None) -> list[dict]:
     """Lista todas las clases para admin o las asignadas al miembro de staff indicado."""
     if staff_username is None:
-        rows = db.execute(text("SELECT class_name FROM Class ORDER BY class_name")).mappings().all()
+        rows = db.execute(
+            text("SELECT class_name, class_break_time FROM Class ORDER BY class_name")
+        ).mappings().all()
     else:
         rows = db.execute(
             text(
-                "SELECT c.class_name FROM Class c JOIN class_staff teacher "
+                "SELECT c.class_name, c.class_break_time FROM Class c JOIN class_staff teacher "
                 "ON teacher.class_name_fk = c.class_name "
                 "WHERE teacher.staff_usr_fk = :staff_username ORDER BY c.class_name"
             ),
@@ -202,6 +220,7 @@ def list_classes(db: Session, staff_username: str | None = None) -> list[dict]:
         classes.append(
             {
                 "class_name": row["class_name"],
+                "class_break_time": row["class_break_time"],
                 "student_count": len(students),
                 "students": students,
             }

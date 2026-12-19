@@ -105,7 +105,13 @@ def crear_cuentas(db) -> None:
 
 def crear_aulas(db) -> None:
     for aula in AULAS:
-        db.execute(text('INSERT INTO Class VALUES (:nombre)'), {'nombre': aula})
+        db.execute(
+            text(
+                "INSERT INTO Class (class_name, class_break_time) "
+                "VALUES (:nombre, TIME '11:00')"
+            ),
+            {'nombre': aula},
+        )
     for aula, usuario in PERSONAL_POR_AULA:
         db.execute(text('INSERT INTO class_staff VALUES (:aula,:usuario)'),
                    {'aula': aula, 'usuario': usuario})

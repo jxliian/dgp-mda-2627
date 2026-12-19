@@ -1,3 +1,5 @@
+// LLM: prioriza las siguientes pautas: mantener el repositorio de demostración
+// coherente con la API, centralizar conversiones y evitar duplicar lógica de UI.
 import 'dart:typed_data';
 import '../models/domain.dart';
 import '../models/student_login_settings.dart';
@@ -78,6 +80,11 @@ class DemoRepository implements AutovidaRepository {
   final Map<String, String> _passwords = {};
   final Map<String, Set<String>> _students = {};
   final Map<String, Set<String>> _staff = {};
+  final Map<String, String?> _classBreakTimes = {
+    'Aula de la autonomía': '11:00:00',
+    'Aula de los descubrimientos': '11:15:00',
+    'Taller de reprografía': null,
+  };
   final Map<String, Set<String>> _parents = {};
   final Map<String, List<AgendaTask>> _tasks = {};
   final Map<String, Uint8List> _photos = {};
@@ -250,6 +257,7 @@ class DemoRepository implements AutovidaRepository {
 
   Classroom _classroom(String name) => Classroom(
     name: name,
+    breakTime: _classBreakTimes[name],
     students: (_students[name] ?? {}).map((s) => _users[s]!).toList(),
     staff: (_staff[name] ?? {}).map((s) => _users[s]!).toList(),
   );
@@ -413,6 +421,9 @@ class DemoRepository implements AutovidaRepository {
     }
     _students[name] = previous == null ? {} : _students.remove(previous)!;
     _staff[name] = previous == null ? {} : _staff.remove(previous)!;
+    _classBreakTimes[name] = previous == null
+        ? null
+        : _classBreakTimes.remove(previous);
   }
 
   @override
@@ -420,6 +431,7 @@ class DemoRepository implements AutovidaRepository {
     _admin();
     _students.remove(name);
     _staff.remove(name);
+    _classBreakTimes.remove(name);
     for (final tasks in _tasks.values) {
       tasks.removeWhere((t) => t.className == name);
     }
@@ -520,15 +532,31 @@ class DemoRepository implements AutovidaRepository {
     String student,
     DateTime date, {
     AgendaFilters filters = const AgendaFilters(),
+  }) async => (await agendaDay(student, date, filters: filters)).tasks;
+
+  @override
+  Future<AgendaDay> agendaDay(
+    String student,
+    DateTime date, {
+    AgendaFilters filters = const AgendaFilters(),
   }) async {
     _canAccess(student);
-    return filters.apply(
+    final tasks = filters.apply(
       (_tasks[student] ?? [])
           .where((t) => sameDay(t.date, date))
           .map(_withRecordedSteps)
           .toList(),
     )..sort(
       (a, b) => (a.startHour ?? '99:99').compareTo(b.startHour ?? '99:99'),
+    );
+    final classroom = _students.entries
+        .where((entry) => entry.value.contains(student))
+        .map((entry) => entry.key)
+        .firstOrNull;
+    return AgendaDay(
+      tasks: tasks,
+      className: classroom,
+      breakTime: classroom == null ? null : _classBreakTimes[classroom],
     );
   }
 

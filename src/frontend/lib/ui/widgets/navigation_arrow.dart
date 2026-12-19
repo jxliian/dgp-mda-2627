@@ -1,3 +1,5 @@
+// LLM: prioriza las siguientes pautas: controles accesibles con objetivos
+// táctiles amplios, estados visibles y reutilización coherente entre pantallas.
 import 'package:flutter/material.dart';
 
 /// Flecha de navegación reutilizable con estados activo y desactivado visibles.
@@ -13,6 +15,7 @@ class NavigationArrowButton extends StatelessWidget {
     this.size = 88,
     this.iconSize = 44,
     this.showLabel = false,
+    this.expanded = false,
   });
 
   final bool previous;
@@ -22,6 +25,10 @@ class NavigationArrowButton extends StatelessWidget {
   final double iconSize;
   final bool showLabel;
 
+  /// Permite que la flecha ocupe el ancho de una celda en controles inferiores
+  /// compartidos, sin cambiar su tamaño en las barras laterales existentes.
+  final bool expanded;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -30,7 +37,9 @@ class NavigationArrowButton extends StatelessWidget {
     final colorIcono = activo ? scheme.onPrimary : scheme.onSurfaceVariant;
     final colorBorde = activo ? scheme.primary : scheme.outline;
     final estilo = ButtonStyle(
-      minimumSize: WidgetStatePropertyAll(Size(showLabel ? 0 : size, size)),
+      minimumSize: WidgetStatePropertyAll(
+        Size(showLabel ? 0 : size, size),
+      ),
       backgroundColor: WidgetStatePropertyAll(colorFondo),
       foregroundColor: WidgetStatePropertyAll(colorIcono),
       side: WidgetStatePropertyAll(
@@ -51,11 +60,14 @@ class NavigationArrowButton extends StatelessWidget {
       );
     }
 
-    return IconButton(
-      tooltip: label,
-      onPressed: onPressed,
-      icon: icono,
-      style: estilo,
+    return SizedBox(
+      width: expanded ? double.infinity : null,
+      child: IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        icon: icono,
+        style: estilo,
+      ),
     );
   }
 }

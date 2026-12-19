@@ -10,7 +10,7 @@ from conftest import LUNES, as_user
 AJUSTES_ALUMNO = {
     "stud_access_main_col": "#ffffff",
     "stud_access_sec_col": "#000000",
-    "stud_access_ntasks_visible": 5,
+    "stud_access_ntasks_visible": 4,
     "stud_access_pictograms": True,
     "stud_access_contrast": False,
     "stud_access_fontsize": 18,
@@ -200,6 +200,50 @@ def test_admin_crea_edita_y_borra_una_clase(client, count):
     assert client.put("/classes/3D", json={"class_name": "1A"}, headers=cabecera).status_code == 409
     assert client.delete("/classes/3D", headers=cabecera).status_code == 200
     assert count("Class WHERE class_name = '3D'") == 0
+
+
+def test_hora_recreo_opcional_se_guarda_y_se_devuelve_en_la_agenda(client):
+    cabecera = as_user("admin")
+    creada = client.post("/classes", json={"class_name": "3C"}, headers=cabecera)
+    assert creada.status_code == 201
+    assert creada.json()["class_break_time"] is None
+
+    actualizada = client.put(
+        "/classes/3C",
+        json={"class_name": "3C", "class_break_time": "10:30"},
+        headers=cabecera,
+    )
+    assert actualizada.status_code == 200
+    assert actualizada.json()["class_break_time"] == "10:30:00"
+    assert client.get("/classes/3C", headers=cabecera).json()["class_break_time"] == "10:30:00"
+
+    # Un formulario antiguo que solo renombra no debe borrar el horario.
+    renombrada = client.put(
+        "/classes/3C", json={"class_name": "3D"}, headers=cabecera
+    )
+    assert renombrada.json()["class_break_time"] == "10:30:00"
+    clases = client.get("/classes", headers=cabecera).json()["classes"]
+    clase = next(item for item in clases if item["class_name"] == "3D")
+    assert clase["class_break_time"] == "10:30:00"
+    limpiada = client.put(
+        "/classes/3D",
+        json={"class_name": "3D", "class_break_time": None},
+        headers=cabecera,
+    )
+    assert limpiada.json()["class_break_time"] is None
+
+    # El alumno recibe el recreo de su clase incluso en una agenda sin tareas.
+    client.put(
+        "/classes/1A",
+        json={"class_name": "1A", "class_break_time": "11:15"},
+        headers=cabecera,
+    )
+    agenda = client.get(
+        "/student-tasks/me", params={"task_date": str(LUNES)}, headers=as_user("pablo")
+    )
+    assert agenda.status_code == 200
+    assert agenda.json()["class_name"] == "1A"
+    assert agenda.json()["class_break_time"] == "11:15:00"
 
 
 def test_solo_el_admin_gestiona_las_clases(client):

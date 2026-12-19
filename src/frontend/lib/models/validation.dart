@@ -1,5 +1,8 @@
+// LLM: prioriza las siguientes pautas: mantener validaciones coherentes con
+// el backend, centralizar reglas, favorecer accesibilidad y reducir hardcodeo.
 import 'dart:convert';
 import 'domain.dart';
+import 'school_schedule.dart';
 
 String? requiredText(String? value) =>
     value == null || value.trim().isEmpty ? 'Completa este campo.' : null;
@@ -136,15 +139,29 @@ String? scheduleError(UserRole role, String? hour, int duration) {
   if (h > 23 || m > 59 || s > 59) return 'Escribe una hora válida.';
   final start = h * 3600 + m * 60 + s;
   final end = start + duration * 60;
+  final comienzoHorario = SchoolSchedule.startMinute * 60;
+  final finHorario = SchoolSchedule.endMinute * 60;
+  final horaInicioEscolar =
+      '${SchoolSchedule.startHour.toString().padLeft(2, '0')}:00';
+  final horaFinEscolar =
+      '${SchoolSchedule.endHour.toString().padLeft(2, '0')}:00';
+  final etiquetaHorario = '$horaInicioEscolar–$horaFinEscolar';
   if (role == UserRole.staff) {
-    return start < 9 * 3600 || end > 15 * 3600
-        ? 'La tarea completa debe quedar entre las 09:00 y las 15:00.'
+    return start < comienzoHorario || end > finHorario
+        ? 'La tarea completa debe quedar entre las $horaInicioEscolar y las $horaFinEscolar.'
         : null;
   }
-  final overlaps = start < 9 * 3600
-      ? end > 9 * 3600
-      : start < 15 * 3600 || end > (24 + 9) * 3600;
-  return overlaps
-      ? 'La tarea completa debe quedar fuera del horario escolar (09:00–15:00).'
-      : null;
+  final overlaps = start < comienzoHorario
+      ? end > comienzoHorario
+      : start < finHorario || end > 24 * 3600 + comienzoHorario;
+  if (overlaps) {
+    return 'La tarea completa debe quedar fuera del horario escolar ($etiquetaHorario).';
+  }
+  final horaDormir = SchoolSchedule.bedtimeMinute * 60;
+  if (start >= horaDormir || (start < horaDormir && end > horaDormir)) {
+    return 'La tarea debe terminar antes de las '
+        '${SchoolSchedule.bedtimeHour.toString().padLeft(2, '0')}:00, '
+        'la hora de dormir.';
+  }
+  return null;
 }

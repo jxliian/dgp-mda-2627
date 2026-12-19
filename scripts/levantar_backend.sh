@@ -217,6 +217,11 @@ try:
                 print("Creando tablas con CreacionTablas.sqlscript")
                 creacion = (directorio / "CreacionTablas.sqlscript").read_text(encoding="utf-8")
                 cursor.execute(creacion.replace("COMMIT;", ""))
+            print("Comprobando la hora de recreo por clase")
+            migracion_recreo = (
+                directorio / "MigracionHoraRecreoClase.sqlscript"
+            ).read_text(encoding="utf-8")
+            cursor.execute(migracion_recreo)
             cursor.execute("SELECT COUNT(*) FROM users")
             hay_cuentas = cursor.fetchone()[0] > 0
             if borrar or not hay_cuentas:

@@ -231,6 +231,18 @@ def list_student_tasks(
     else:
         raise CatalogError(ErrorCode.TASK_CREATOR_REQUIRED)
 
+    # La agenda necesita conocer el recreo de la clase incluso si ese día no
+    # hay tareas, para que el frontend pueda ubicar el marcador temporal.
+    class_info = db.execute(
+        text(
+            "SELECT school_class.class_name, school_class.class_break_time "
+            "FROM class_stud enrollment JOIN Class school_class "
+            "ON school_class.class_name = enrollment.class_name_fk "
+            "WHERE enrollment.stud_usr_fk = :student_username"
+        ),
+        {"student_username": student_username},
+    ).mappings().first()
+
     # Filtros opcionales (SCRUM-692). Solo se añaden a la consulta los que se piden.
     conditions = []
     parameters: dict = {"student_username": student_username, "task_date": task_date}
@@ -286,6 +298,8 @@ def list_student_tasks(
     return success_response(
         stud_usr_fk=student_username,
         task_date=task_date,
+        class_name=class_info["class_name"] if class_info else None,
+        class_break_time=class_info["class_break_time"] if class_info else None,
         tasks=tasks,
     )
 

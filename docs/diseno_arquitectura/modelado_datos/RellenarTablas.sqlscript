@@ -174,11 +174,11 @@ INSERT INTO Student (
     ('samuel',  '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE),
     ('noa',     '#fbf9f5', '#1b4332', 2, TRUE,  FALSE, 20, FALSE, 7, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE);
 
-INSERT INTO Class (class_name) VALUES
-    ('1.º Primaria'),
-    ('2.º Primaria'),
-    ('Taller de cocina'),
-    ('Club de huerto');
+INSERT INTO Class (class_name, class_break_time) VALUES
+    ('1.º Primaria', '11:00'),
+    ('2.º Primaria', '11:00'),
+    ('Taller de cocina', '11:00'),
+    ('Club de huerto', '11:00');
 
 INSERT INTO class_staff (class_name_fk, staff_usr_fk) VALUES
     ('1.º Primaria', 'lucia'),

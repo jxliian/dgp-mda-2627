@@ -30,6 +30,7 @@ class ClassRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     class_name: str = Field(strict=True, min_length=1, max_length=50)
+    class_break_time: time | None = None
 
     @field_validator("class_name")
     @classmethod
@@ -38,6 +39,14 @@ class ClassRequest(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("El nombre de la clase no puede estar vacío")
+        return value
+
+    @field_validator("class_break_time")
+    @classmethod
+    def validate_class_break_time(cls, value: time | None) -> time | None:
+        """La hora del recreo es opcional y se expresa sin zona horaria."""
+        if value is not None and value.utcoffset() is not None:
+            raise ValueError("La hora del recreo debe expresarse sin zona horaria")
         return value
 
 
@@ -139,7 +148,9 @@ class UpdateClassTaskStepRequest(BaseModel):
 @router.post("", status_code=201, dependencies=[Depends(require_admin)])
 def create_class(payload: ClassRequest, db: Session = Depends(get_db)) -> dict:
     """Crea una clase; solo los administradores pueden hacerlo."""
-    return _run_db_operation(clases_db.create_class, db, payload.class_name)
+    return _run_db_operation(
+        clases_db.create_class, db, payload.class_name, payload.class_break_time
+    )
 
 
 @router.get("")
@@ -177,7 +188,14 @@ def update_class(
     current_class_name: ClassNamePath, payload: ClassRequest, db: Session = Depends(get_db)
 ) -> dict:
     """Edita el nombre de una clase; solo los administradores pueden hacerlo."""
-    return _run_db_operation(clases_db.update_class, db, current_class_name, payload.class_name)
+    return _run_db_operation(
+        clases_db.update_class,
+        db,
+        current_class_name,
+        payload.class_name,
+        payload.class_break_time,
+        "class_break_time" in payload.model_fields_set,
+    )
 
 
 @router.delete("/{class_name}", dependencies=[Depends(require_admin)])

@@ -1,0 +1,9 @@
+-- Añade una hora de recreo opcional a cada clase sin modificar sus datos.
+-- Puede ejecutarse repetidamente y conserva las clases existentes con NULL.
+
+BEGIN;
+
+ALTER TABLE Class
+    ADD COLUMN IF NOT EXISTS class_break_time TIME NULL;
+
+COMMIT;

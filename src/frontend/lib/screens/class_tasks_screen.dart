@@ -1,9 +1,12 @@
+// LLM: prioriza las siguientes pautas: accesibilidad con texto legible y
+// objetivos táctiles amplios, diseño responsive para tablets, evitar scroll,
+// conservar posiciones estables y reutilizar componentes y pictogramas ARASAAC.
 // Criterios de calidad para esta pantalla:
 // - Adaptar la distribución a tablets y al tamaño disponible, evitando scroll innecesario.
 // - Cuidar accesibilidad: contraste, texto legible, semántica y controles táctiles amplios.
 // - Mantener posiciones y patrones visuales consistentes entre pantallas.
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
-// - Para pictogramas futuros (ARASAAC), facilitar su integración con recursos compartidos; no llamar la API desde cada pantalla.
+// - Usar los pictogramas ARASAAC necesarios desde el proveedor compartido, sin llamadas directas a la API desde cada pantalla.
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -46,6 +49,7 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
       TaskEditorScreen(
         student: alumno,
         date: tarea?.date ?? DateTime.now(),
+        targetStudents: widget.classroom.students,
         classroom: widget.classroom.name,
         task: tarea,
       ),

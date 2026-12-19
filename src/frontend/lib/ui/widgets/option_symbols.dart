@@ -1,4 +1,7 @@
+// LLM: prioriza las siguientes pautas: conservar símbolos comprensibles,
+// accesibles y consistentes; adaptar el contenido al espacio disponible.
 import 'package:flutter/material.dart';
+import '../../models/domain.dart';
 import '../theme.dart';
 
 /// Dibujos que explican una opción sin leerla.
@@ -35,13 +38,17 @@ class SimboloDeLetra extends StatelessWidget {
 class SimboloDeTareas extends StatelessWidget {
   const SimboloDeTareas(this.cuantas, {super.key});
 
-  /// Cero significa «todas»: se dibujan cuatro y la última se va.
+  /// La cantidad de marcas representa las tareas visibles que se han elegido.
   final int cuantas;
 
   @override
   Widget build(BuildContext context) {
-    final todas = cuantas == 0;
-    final filas = todas ? 4 : cuantas;
+    final filas = cuantas
+        .clamp(
+          AccessSettings.minTasksPerAgendaPage,
+          AccessSettings.maxTasksPerAgendaPage,
+        )
+        .toInt();
     final color = Theme.of(context).colorScheme.primary;
     return ExcludeSemantics(
       child: Column(
@@ -55,9 +62,7 @@ class SimboloDeTareas extends StatelessWidget {
                 width: 42,
                 height: 7,
                 decoration: BoxDecoration(
-                  color: todas && i == filas - 1
-                      ? color.withValues(alpha: .35)
-                      : color,
+                  color: color,
                   borderRadius: BorderRadius.circular(3),
                 ),
               ),

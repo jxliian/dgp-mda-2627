@@ -1,3 +1,6 @@
+// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para
+// tablets, evitar scroll y desplazamientos innecesarios, reutilizar recursos
+// compartidos y hardcodear lo mínimo posible.
 import 'package:flutter/widgets.dart';
 
 import 'arasaac.dart';
@@ -49,9 +52,14 @@ class Pictograms {
     'hoy': 7131, // hoy
     // Botones de la barra.
     'volver': 6630, // volver
-    'inicio': 6964, // casa
+    'inicio': 9861, // casa
+    'colegio': 3082, // colegio, hito al terminar las clases
     'salir': 2806, // salir
     'elegir_dia': 3071, // calendario de pared, a color
+    'recreo': 33065, // patio de recreo escolar
+    'inicio_clases': 26063, // aula, inicio de la jornada escolar
+    'fin_clases': 26411, // hito de fin de clases antes del cambio de tramo
+    'dormir': 2369, // persona durmiendo
     // Días de la semana, por el número que usa `DateTime.weekday`. Son la
     // tira «L M X J V S D» con el día resaltado: a diferencia del calendario
     // de cuadrícula, se distinguen entre sí de un vistazo, porque cambia la

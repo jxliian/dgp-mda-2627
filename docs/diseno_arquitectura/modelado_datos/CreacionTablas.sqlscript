@@ -27,7 +27,8 @@ CREATE TABLE Staff (
 );
 
 CREATE TABLE Class (
-    class_name VARCHAR(50) PRIMARY KEY
+    class_name VARCHAR(50) PRIMARY KEY,
+    class_break_time TIME NULL
 );
 
 CREATE TABLE Student (
@@ -36,7 +37,7 @@ CREATE TABLE Student (
         CHECK (stud_access_main_col ~ '^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$'),
     stud_access_sec_col VARCHAR(50) NOT NULL
         CHECK (stud_access_sec_col ~ '^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$'),
-    stud_access_ntasks_visible INT NOT NULL CHECK (stud_access_ntasks_visible BETWEEN 1 AND 5),
+    stud_access_ntasks_visible INT NOT NULL CHECK (stud_access_ntasks_visible BETWEEN 1 AND 4),
     stud_access_pictograms BOOLEAN NOT NULL,
     stud_access_contrast BOOLEAN NOT NULL,
     stud_access_fontsize INT NOT NULL CHECK (stud_access_fontsize > 0),
