@@ -1,0 +1,1058 @@
+\guiatitulo{AUTOVIDA: guía técnica del frontend}
+
+\textbf{Rama:} \texttt{iteracion1} · \textbf{Revisión:} 01/12/2026 · \textbf{Referencia de código:} revisión del árbol de trabajo (sin commit asociado)
+
+Documento de incorporación y mantenimiento de la aplicación Flutter. Describe la organización del proyecto, el funcionamiento de sus componentes principales, el flujo de información entre pantallas y las pruebas de desarrollo. La integración con el backend se limita a las peticiones HTTP utilizadas por el frontend.
+
+La preparación del entorno, el uso del lanzador y la resolución de errores están en la guía de ejecución.
+
+Las rutas de archivos indicadas como código parten de la raíz del repositorio. Los comandos especifican cuándo deben ejecutarse dentro de \texttt{src/\allowbreak{}frontend}.
+
+\guiaapartado{Índice}\label{guia:frontend:2}
+
+\begin{indiceguia}
+  \item \hyperref[guia:frontend:3]{1. Alcance funcional}\dotfill\pageref{guia:frontend:3}
+  \item \hyperref[guia:frontend:4]{2. Jerarquía del proyecto Flutter}\dotfill\pageref{guia:frontend:4}
+  \item \hyperref[guia:frontend:9]{3. Arquitectura y ciclo de ejecución}\dotfill\pageref{guia:frontend:9}
+  \item \hyperref[guia:frontend:15]{4. Modelos y transformación de datos}\dotfill\pageref{guia:frontend:15}
+  \item \hyperref[guia:frontend:21]{5. Interfaz y componentes compartidos}\dotfill\pageref{guia:frontend:21}
+  \item \hyperref[guia:frontend:29]{6. Integración HTTP utilizada por el frontend}\dotfill\pageref{guia:frontend:29}
+  \item \hyperref[guia:frontend:37]{7. Navegación y flujo entre pantallas}\dotfill\pageref{guia:frontend:37}
+  \item \hyperref[guia:frontend:47]{8. Actualización de datos y persistencia}\dotfill\pageref{guia:frontend:47}
+  \item \hyperref[guia:frontend:52]{9. Pruebas y mantenimiento}\dotfill\pageref{guia:frontend:52}
+\end{indiceguia}
+
+\guiaapartado{1. Alcance funcional}\label{guia:frontend:3}
+
+AUTOVIDA es una agenda accesible con cuatro perfiles. El rol de la sesión determina la pantalla inicial y las operaciones disponibles.
+
+\begin{tablaguia}{@{}L{1.6cm}L{2.03cm}L{2.48cm}L{9.9cm}@{}}
+\toprule
+\textbf{Perfil} & \textbf{Valor en el código} & \textbf{Pantalla inicial} & \textbf{Funciones} \\
+\midrule
+\endhead
+Alumno & \texttt{UserRole.student} & \texttt{AgendaScreen} & Consultar su agenda y gestionar tareas propias si tiene permiso. \\
+Personal & \texttt{UserRole.staff} & \texttt{StaffClassesScreen} & Consultar aulas y alumnos asociados, gestionar tareas y retirar alumnos ya matriculados. \\
+Familia & \texttt{UserRole.parent} & \texttt{FamilyStudentsScreen} & Consultar alumnos vinculados y gestionar sus tareas. \\
+Administración & \texttt{UserRole.admin} & \texttt{AdminScreen} & Gestionar cuentas, preferencias, fotos, aulas y asociaciones. \\
+\bottomrule
+\end{tablaguia}
+
+El alta de alumnos en un aula está reservada a administración en el frontend. Personal no dispone de controles de alta; la capa de datos del cliente también bloquea esa operación.
+
+La aplicación admite datos reales mediante \texttt{LiveRepository} y datos de demostración mediante \texttt{DemoRepository}. Las pantallas comparten el mismo contrato de repositorio y no realizan peticiones HTTP directamente.
+
+El recorrido de tareas de esta iteración trabaja con una tarea como unidad. Los modelos de pasos y el temporizador se conservan como utilidades de compatibilidad, pero no hay una pantalla activa de ejecución por pasos.
+
+\guiaapartado{2. Jerarquía del proyecto Flutter}\label{guia:frontend:4}
+
+\guiasubapartado{2.1. Organización general}\label{guia:frontend:5}
+
+\begin{codigo}
+src/frontend/
+|-- pubspec.yaml                  Identidad, SDK y dependencias declaradas
+|-- pubspec.lock                  Versiones resueltas de las dependencias
+|-- analysis_options.yaml        Configuración del analizador y linter
+|-- .metadata                    Metadatos de plataformas de Flutter
+|-- .gitignore                   Exclusión de artefactos locales
+|-- lib/                         Código Dart de la aplicación
+|-- test/                        Pruebas unitarias, HTTP y de widgets
+|-- linux/                       Integración nativa GTK/CMake
+|-- android/                     Integración Android/Kotlin/Gradle
+|-- web/                         Contenedor web e iconos
+|-- README.md                    Entrada a la documentación
+|-- NOTAS_INTEGRACION_MAIN.md     Decisiones y límites de integración
+\end{codigo}
+
+Esta guía se encuentra en \texttt{docs/\allowbreak{}explicacion frontend/\allowbreak{}GUIA\_FRONTEND.md}, fuera del proyecto Flutter.
+
+\texttt{lib/\allowbreak{}} contiene la lógica compartida entre plataformas. Las carpetas \texttt{linux/\allowbreak{}}, \texttt{android/\allowbreak{}} y \texttt{web/\allowbreak{}} aportan el contenedor nativo, permisos y recursos de cada destino; no duplican las pantallas Dart.
+
+\texttt{build/\allowbreak{}}, \texttt{.dart\_tool/\allowbreak{}}, los directorios \texttt{ephemeral} y los archivos \texttt{generated\_*} se regeneran durante la resolución de dependencias o la compilación. No son el origen de la interfaz. Este checkout no incluye contenedores iOS, macOS o Windows.
+
+\guiasubapartado{2.2. Árbol del código Dart}\label{guia:frontend:6}
+
+\begin{codigo}
+lib/
+|-- main.dart
+|-- app.dart
+|-- models/
+|   |-- domain.dart
+|   |-- student_search.dart
+|   |-- task_timer.dart
+|   |-- validation.dart
+|-- services/
+|   |-- api_client.dart
+|   |-- repository.dart
+|   |-- demo_repository.dart
+|-- state/
+|   |-- app_state.dart
+|-- screens/
+|   |-- welcome_screen.dart
+|   |-- login_screen.dart
+|   |-- student_classes_screen.dart
+|   |-- accessibility_settings_menu_screen.dart
+|   |-- student_password_change_screen.dart
+|   |-- student_photo_picker_screen.dart
+|   |-- class_picker_screen.dart
+|   |-- person_picker_screen.dart
+|   |-- staff_classes_screen.dart
+|   |-- staff_students_screen.dart
+|   |-- student_grid.dart
+|   |-- class_students_screen.dart
+|   |-- class_tasks_screen.dart
+|   |-- agenda_screen.dart
+|   |-- days_screen.dart
+|   |-- task_detail_screen.dart
+|   |-- task_done_screen.dart
+|   |-- task_editor_screen.dart
+|   |-- task_steps_screen.dart
+|   |-- admin_screen.dart
+|   |-- user_editor_screen.dart
+|   |-- class_editor_screen.dart
+|   |-- associations_screen.dart
+|   |-- settings_screen.dart
+|   |-- access_settings_screen.dart
+|   |-- access_editor.dart
+|   |-- color_settings_screen.dart
+|-- ui/
+    |-- ui.dart
+    |-- routes.dart
+    |-- theme.dart
+    |-- widgets/
+        |-- action_tile.dart
+        |-- app_error_dialog.dart
+        |-- avatar_editor.dart
+        |-- brand.dart
+        |-- brand_logo.dart
+        |-- bar_action.dart
+        |-- content_picture.dart
+        |-- celebration.dart
+        |-- confetti.dart
+        |-- enrollment_transfer.dart
+        |-- form_actions.dart
+        |-- icon_action.dart
+        |-- load_panel.dart
+        |-- notice.dart
+        |-- navigation_arrow.dart
+        |-- option_picker.dart
+        |-- option_symbols.dart
+        |-- page_shell.dart
+        |-- paged_items.dart
+        |-- profile_photo_editor.dart
+        |-- screen_actions.dart
+        |-- section_title.dart
+        |-- speech_button.dart
+        |-- status_badge.dart
+        |-- student_picker.dart
+        |-- student_password_pad.dart
+        |-- task_badges.dart
+        |-- task_countdown.dart
+        |-- user_avatar.dart
+\end{codigo}
+
+\begin{tablaguia}{@{}L{1.56cm}L{7.46cm}L{6.98cm}@{}}
+\toprule
+\textbf{Directorio} & \textbf{Responsabilidad} & \textbf{Dependencias habituales} \\
+\midrule
+\endhead
+\texttt{models} & Representación, conversión y validación de datos. & Dart; utilidades puntuales de Flutter para el temporizador. \\
+\texttt{services} & Contrato de acceso a datos, implementación HTTP y demostración. & Modelos, \texttt{http}, \texttt{shared\_preferences}. \\
+\texttt{state} & Sesión compartida, repositorio activo y notificaciones. & Modelos, servicios, \texttt{ChangeNotifier}. \\
+\texttt{screens} & Composición de cada recorrido, formularios y estado local. & Modelos, \texttt{AppScope}, componentes de \texttt{ui}. \\
+\texttt{ui} & Navegación, tema y controles reutilizables. & Flutter; algunos componentes acceden al estado o a plugins. \\
+\bottomrule
+\end{tablaguia}
+
+La separación es funcional: una pantalla organiza una acción, el repositorio resuelve cómo obtener o guardar sus datos y el modelo define su representación. El proyecto no utiliza BLoC, Riverpod ni una capa de controladores generados.
+
+\guiasubapartado{2.3. Contenedores de plataforma}\label{guia:frontend:7}
+
+\begin{tablaguia}{@{}L{5.72cm}L{10.28cm}@{}}
+\toprule
+\textbf{Ubicación} & \textbf{Contenido significativo} \\
+\midrule
+\endhead
+\texttt{linux/\allowbreak{}CMakeLists.txt} & Nombre del binario, dependencias GTK y composición del bundle. \\
+\texttt{linux/\allowbreak{}runner/\allowbreak{}main.cc} & Entrada nativa que crea la aplicación GTK. \\
+\texttt{linux/\allowbreak{}runner/\allowbreak{}my\_application.cc} & Ventana, tamaño inicial 1280 $\times$ 900, vista Flutter y registro de plugins. \\
+\texttt{linux/\allowbreak{}flutter/\allowbreak{}} & Integración de compilación y registro generado de plugins. \\
+\texttt{android/\allowbreak{}app/\allowbreak{}build.gradle.kts} & Identificador \texttt{es.clench.autovida}, SDK, destino Java 17 y configuración de compilación. \\
+\texttt{android/\allowbreak{}settings.gradle.kts} & Plugins de Gradle y localización del SDK Flutter. \\
+\texttt{android/\allowbreak{}app/\allowbreak{}src/\allowbreak{}main/\allowbreak{}AndroidManifest.xml} & Permiso de Internet, actividad principal y consulta del servicio TTS. \\
+\texttt{android/\allowbreak{}app/\allowbreak{}src/\allowbreak{}debug/\allowbreak{}} y \texttt{profile/\allowbreak{}} & Permiso de tráfico HTTP en esas modalidades. \\
+\texttt{android/\allowbreak{}app/\allowbreak{}src/\allowbreak{}main/\allowbreak{}kotlin/\allowbreak{}.../\allowbreak{}MainActivity.kt} & Actividad nativa que hereda de \texttt{FlutterActivity}. \\
+\texttt{web/\allowbreak{}index.html} & Documento en español y carga de \texttt{flutter\_bootstrap.js}. \\
+\texttt{web/\allowbreak{}manifest.json} & Nombre, icono y presentación de la aplicación web. \\
+\bottomrule
+\end{tablaguia}
+
+La configuración Android de release conserva firma de debug. La existencia de la carpeta no equivale a un paquete de producción validado.
+
+Las fotos de alumnos y las imágenes de contenido llegan como datos, no como rutas a recursos locales de Flutter. El \texttt{pubspec.yaml} actual no declara una carpeta de assets Dart; los iconos del contenedor web o Android se configuran en sus respectivas plataformas.
+
+\guiasubapartado{2.4. Dependencias}\label{guia:frontend:8}
+
+\begin{tablaguia}{@{}L{6.25cm}L{9.75cm}@{}}
+\toprule
+\textbf{Paquete} & \textbf{Uso} \\
+\midrule
+\endhead
+\texttt{flutter}, \texttt{flutter\_localizations} & Widgets Material y localización de la interfaz. \\
+\texttt{http} & Peticiones, respuestas y subida multipart. \\
+\texttt{intl} & Presentación de fechas y horas. \\
+\texttt{flutter\_svg} & Representación de fotos SVG predeterminadas. \\
+\texttt{file\_selector} & Selección de imágenes desde administración. \\
+\texttt{flutter\_tts} & Lectura en voz alta mediante \texttt{SpeechButton}. \\
+\texttt{shared\_preferences} & Persistencia local de caché y operaciones pendientes. \\
+\texttt{cupertino\_icons} & Biblioteca de iconos declarada como dependencia. \\
+\texttt{flutter\_test}, \texttt{flutter\_lints} & Pruebas y análisis estático. \\
+\bottomrule
+\end{tablaguia}
+
+El YAML declara el rango permitido de versiones y el lock conserva la resolución usada por la aplicación. Una actualización de plugins puede requerir recompilación nativa y comprobación de cada plataforma.
+
+\guiaapartado{3. Arquitectura y ciclo de ejecución}\label{guia:frontend:9}
+
+\guiasubapartado{3.1. Punto de entrada y composición de la aplicación}\label{guia:frontend:10}
+
+\href{../../src/frontend/lib/main.dart}{main.dart} inicializa Flutter y monta el widget raíz:
+
+\begin{codigo}
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const AutovidaApp());
+}
+\end{codigo}
+
+\href{../../src/frontend/lib/app.dart}{app.dart} contiene \texttt{AutovidaApp} y su estado. Sus responsabilidades son crear o recibir \texttt{AppState}, seleccionar el inicio por rol, configurar español como idioma y aplicar tema y escala de texto.
+
+El inicio depende de la sesión, no de una ruta de texto:
+
+\begin{codigo}
+Widget get _inicio => switch (state.user?.role) {
+  null => const WelcomeScreen(),
+  UserRole.student => AgendaScreen(student: state.user!),
+  UserRole.staff => const StaffClassesScreen(),
+  UserRole.parent => const FamilyStudentsScreen(),
+  UserRole.admin => const AdminScreen(),
+};
+\end{codigo}
+
+La aplicación admite un \texttt{AppState} inyectado. Si lo recibe, no asume su propiedad ni lo libera al destruirse; si lo crea internamente, también lo destruye. Este criterio permite probar las mismas pantallas con repositorios controlados.
+
+\guiasubapartado{3.2. Árbol de widgets principal}\label{guia:frontend:11}
+
+\begin{codigo}
+AutovidaApp
+|-- AppScope
+    |-- AnimatedBuilder, suscrito a AppState
+        |-- MaterialApp, clave sessionVersion
+            |-- Pantalla inicial según el rol
+                |-- PageShell
+                    |-- Bandas de estado, si corresponden
+                    |-- Cabecera
+                    |-- Contenido de la pantalla
+                    |-- SessionActions, cuando la pantalla lo incorpora
+\end{codigo}
+
+\texttt{AppScope} publica el estado mediante \texttt{InheritedNotifier<AppState>}. \texttt{AppScope.of(context)} devuelve la instancia compartida y registra la dependencia del widget. No crea otra sesión ni otro repositorio.
+
+\texttt{AnimatedBuilder} escucha las notificaciones de \texttt{AppState} y reconstruye \texttt{MaterialApp}. Mientras se conserva su clave, Flutter mantiene el estado de navegación correspondiente. Cambiar \texttt{sessionVersion} cambia esa identidad y descarta la pila de la sesión anterior.
+
+\guiasubapartado{3.3. Capas de ejecución}\label{guia:frontend:12}
+
+\begin{codigo}
+flowchart LR
+    P["Pantalla"] --> S["AppState / AppScope"]
+    S --> R["AutovidaRepository"]
+    R --> L["LiveRepository"]
+    R --> D["DemoRepository"]
+    L --> H["ApiClient"]
+    H --> API["API HTTP"]
+\end{codigo}
+
+\texttt{AppState} es el punto de acceso compartido, pero no envuelve todas las operaciones. Autenticación y refresco de perfil pasan por sus métodos; una pantalla puede llamar a \texttt{state.repository.saveTask(...)} para una operación de dominio. La comunicación HTTP sigue concentrada en los servicios.
+
+\guiasubapartado{3.4. Estado global}\label{guia:frontend:13}
+
+\href{../../src/frontend/lib/state/app_state.dart}{state/app\_state.dart} define \texttt{AppState}, que hereda de \texttt{ChangeNotifier}.
+
+\begin{tablaguia}{@{}L{3.9cm}L{12.1cm}@{}}
+\toprule
+\textbf{Miembro} & \textbf{Función} \\
+\midrule
+\endhead
+\texttt{repository} & Implementación de datos activa. \\
+\texttt{user} & Usuario autenticado y preferencias cargadas. \\
+\texttt{serverUrl} & URL inicializada mediante \texttt{API\_BASE\_URL}. \\
+\texttt{student} & Indica si la sesión pertenece a un alumno. \\
+\texttt{access} & Preferencias del usuario o valores predeterminados sin sesión. \\
+\texttt{canEditOwnSettings} & Control de acceso a los ajustes propios. \\
+\texttt{sessionVersion} & Identidad de la sesión y su navegación. \\
+\texttt{avatarVersion} & Invalida la imagen cargada por \texttt{UserAvatar}. \\
+\texttt{classroomVersion} & Invalida listas y contadores de aulas. \\
+\bottomrule
+\end{tablaguia}
+
+El login actualiza el usuario después de completar la operación del repositorio:
+
+\begin{codigo}
+Future<void> login(String username, String password, UserRole role) async {
+  user = await repository.login(username, password, role);
+  notifyListeners();
+}
+\end{codigo}
+
+\texttt{LiveRepository.login()} obtiene el token, descubre capacidades, carga el perfil completo y prepara la caché de alumno. Solo entonces entrega el usuario a \texttt{AppState}. La notificación permite seleccionar el inicio y aplicar sus preferencias.
+
+\texttt{expire()} elimina el usuario, incrementa \texttt{sessionVersion} y notifica. \texttt{logout()} espera al repositorio y limpia la sesión cuando este confirma que ya no tiene usuario. \texttt{setDemo()} y \texttt{setServer()} sustituyen el repositorio y reinician la sesión.
+
+El estado mantiene además un temporizador de 15 segundos para intentar enviar operaciones pendientes. \texttt{dispose()} cancela ese temporizador y cierra el repositorio.
+
+\guiasubapartado{3.5. Estado local y ciclo de vida de las pantallas}\label{guia:frontend:14}
+
+Las búsquedas, fechas, filtros, controladores de formulario, mensajes y estados de espera viven en el \texttt{State} de cada pantalla. No se almacenan globalmente porque pertenecen a una instancia del recorrido.
+
+\begin{tablaguia}{@{}L{3.01cm}L{12.99cm}@{}}
+\toprule
+\textbf{Método} & \textbf{Uso en el proyecto} \\
+\midrule
+\endhead
+\texttt{initState()} & Inicializar campos desde parámetros y crear la primera petición de un cargador. \\
+\texttt{didChangeDependencies()} & Inicializar datos que necesitan \texttt{AppScope}; por ejemplo, copiar ajustes o comprobar la versión de una foto. \\
+\texttt{didUpdateWidget()} & Reaccionar a un parámetro distinto sobre el mismo estado; \texttt{UserAvatar} vuelve a cargar si cambia el usuario. \\
+\texttt{build()} & Construir widgets a partir del estado. \\
+\texttt{dispose()} & Liberar controladores, temporizadores, cliente de datos o lectura de voz. \\
+\bottomrule
+\end{tablaguia}
+
+Después de una operación asíncrona, las pantallas comprueban \texttt{mounted} antes de actualizar estado o navegar. El usuario puede haber cerrado la ruta mientras se esperaba una respuesta.
+
+\texttt{setState()} actualiza una pantalla. \texttt{notifyListeners()} informa a los consumidores del estado global. Repetir una consulta requiere, además, revisar cómo se conserva su \texttt{Future}.
+
+\guiaapartado{4. Modelos y transformación de datos}\label{guia:frontend:15}
+
+\guiasubapartado{4.1. Modelo de dominio}\label{guia:frontend:16}
+
+\href{../../src/frontend/lib/models/domain.dart}{models/domain.dart} reúne los objetos compartidos:
+
+\begin{tablaguia}{@{}L{2.0cm}L{7.75cm}L{6.25cm}@{}}
+\toprule
+\textbf{Tipo} & \textbf{Contenido} & \textbf{Uso principal} \\
+\midrule
+\endhead
+\texttt{Json} & Alias de \texttt{Map<String, dynamic>}. & Intercambio con la capa HTTP. \\
+\texttt{UserRole} & Rol técnico y etiquetas visibles. & Inicio, permisos y selección de rutas. \\
+\texttt{AppUser} & Usuario, nombre, rol, correo, URL de foto y accesibilidad. & Sesión, listas, editores y destinatario de agenda. \\
+\texttt{AccessSettings} & Preferencias \texttt{stud\_access\_*}. & Tema, presentación y permisos de alumno. \\
+\texttt{Classroom} & Nombre, alumnos, personal y metadatos de completitud/recuento. & Gestión y navegación por aulas. \\
+\texttt{AgendaTask} & Datos de tarea, asignación por fecha, autor y estado. & Agenda, detalle y edición grupal. \\
+\texttt{TaskDraft} & Datos preparados por el editor para guardar. & Serialización de una operación de escritura. \\
+\texttt{TaskStep} & Contenido y estado de pasos, cuando existen. & Compatibilidad y descripción de tareas. \\
+\bottomrule
+\end{tablaguia}
+
+\texttt{fromJson()} adapta los nombres de intercambio a propiedades Dart. \texttt{toJson()} serializa el objeto completo cuando procede. \texttt{TaskDraft.toApiJson()} genera específicamente el cuerpo de guardado, que no equivale al JSON completo de una tarea leída.
+
+\guiasubapartado{4.2. Usuario y preferencias}\label{guia:frontend:17}
+
+\texttt{AppUser.fromJson()} convierte \texttt{full\_name} en \texttt{fullName}, toma el rol de la respuesta o del argumento explícito y recopila los campos de accesibilidad conocidos. Cuando una lista omite el rol, el repositorio pasa el rol que corresponde a esa consulta.
+
+\texttt{AccessSettings} combina valores predeterminados con los recibidos. Los accesores construyen el nombre de intercambio:
+
+\begin{codigo}
+bool flag(String key) => values['stud_access_$key'] == true;
+int number(String key) => (values['stud_access_$key'] as num).toInt();
+String color(String key) => values['stud_access_$key'] as String;
+AccessSettings copy() => AccessSettings(toJson());
+\end{codigo}
+
+Un formulario edita una copia. Así, escribir o pulsar un interruptor no modifica la sesión compartida antes de guardar. En \texttt{SettingsScreen} se conserva otra copia inicial para enviar únicamente diferencias.
+
+\guiasubapartado{4.3. Aulas: total y completitud son datos distintos}\label{guia:frontend:18}
+
+\texttt{Classroom.studentCount} utiliza el total recibido cuando existe y, en otro caso, la longitud de la lista:
+
+\begin{codigo}
+int get studentCount => _studentCount ?? students.length;
+\end{codigo}
+
+\texttt{staffComplete} indica si la lista de personal es completa. Una lista vacía y una lista que no se ha podido recuperar no significan lo mismo. Las tarjetas de administración solo presentan el contador de personal cuando esa información se considera completa.
+
+\guiasubapartado{4.4. Tareas y cuerpos de guardado}\label{guia:frontend:19}
+
+\texttt{AgendaTask} conserva identificador, fecha de asignación, orden, hora, duración, creador, estado y aula de origen opcional. La pareja tarea/fecha es necesaria para consultar o retirar asignaciones individuales.
+
+\texttt{TaskDraft} se construye desde los campos del editor. Un cuerpo básico enviado por el cliente tiene este formato:
+
+\begin{codigo}
+{
+  "task_title": "Preparar la mochila",
+  "task_date": "2026-11-11",
+  "task_start_hour": "09:00:00",
+  "task_duration": 15,
+  "alt_task_id_fk": null
+}
+\end{codigo}
+
+El borrador puede generar contenido en \texttt{steps} a partir de la descripción. \texttt{LiveRepository.saveTask()} elimina ese campo cuando la API no lo admite; el editor también oculta entonces la descripción. En la interfaz actual no se editan los pasos por separado.
+
+Las fechas se serializan con \texttt{isoDate()} como \texttt{AAAA-MM-DD}; las horas se envían como \texttt{HH:mm:ss}.
+
+\guiasubapartado{4.5. Validación y utilidades}\label{guia:frontend:20}
+
+\begin{tablaguia}{@{}L{2.58cm}L{13.42cm}@{}}
+\toprule
+\textbf{Archivo} & \textbf{Responsabilidad} \\
+\midrule
+\endhead
+\texttt{validation.dart} & Campos obligatorios, usuario, nombre, correo, contraseña, enteros y horario. \\
+\texttt{student\_search.dart} & Filtrado por nombre/usuario sin distinguir mayúsculas ni tildes. \\
+\texttt{task\_timer.dart} & Temporizador con pausa, reanudación y cálculo por tiempo transcurrido; sin pantalla activa en esta iteración. \\
+\bottomrule
+\end{tablaguia}
+
+\texttt{passwordError()} cuenta bytes UTF-8, con máximo de 72, sin recortar espacios de la contraseña. El editor de usuarios exige cifras \texttt{0–9} para contraseñas nuevas o modificadas de alumnos, por los modos de acceso numérico o con imágenes.
+
+\texttt{scheduleError()} valida la duración completa: personal entre 09:00 y 15:00; familia y alumnado fuera de ese intervalo o sin hora fija. Estas reglas se aplican también en fin de semana.
+
+\guiaapartado{5. Interfaz y componentes compartidos}\label{guia:frontend:21}
+
+\guiasubapartado{5.1. Tema y escalado}\label{guia:frontend:22}
+
+\href{../../src/frontend/lib/ui/theme.dart}{ui/theme.dart} concentra la identidad visual:
+
+\begin{itemize}
+  \item \texttt{Paleta}: colores de fondo, superficie, texto, estados y controles.
+  \item \texttt{Medidas}: tamaños, radios, trazos y ancho máximo del contenido.
+  \item \texttt{appTheme()}: configura Material 3, tipografía y estilos de formularios, botones, tarjetas, diálogos y listas.
+\end{itemize}
+
+El tema de alumno utiliza sus colores y contraste. \texttt{app.dart} aplica la escala de letra configurada en \texttt{AccessSettings} para todos los perfiles y conserva en \texttt{EscalaTextoPerfil} qué parte procede de AUTOVIDA. Los controles compartidos limitan su propio escalado para que no se deformen ni cambie la estructura de la pantalla. El zoom del sistema operativo se respeta y sí puede activar los diseños compactos.
+
+\begin{codigo}
+final factorDelPerfil = (state.display.number('fontsize') / 16).clamp(1.0, 2.5);
+\end{codigo}
+
+Este factor se multiplica por la escala del sistema en un \texttt{MediaQuery}. Consultar la agenda de un alumno desde personal conserva la identidad y los permisos de la sesión activa.
+
+\guiasubapartado{5.2. Estructura común de pantalla}\label{guia:frontend:23}
+
+\texttt{PageShell} construye una \texttt{Scaffold} con \texttt{SafeArea}, cabecera responsive y área de contenido. Las acciones de sesión pertenecen a la cabecera; \texttt{ScreenActions} y \texttt{FormActions} organizan las acciones de contenido al final de las pantallas que las necesiten. No hay un pie global ni un parámetro \texttt{footer}. Las pantallas densas adaptan rejillas y controles al espacio disponible; el desplazamiento se conserva como alternativa cuando el viewport o el zoom del sistema no permiten mostrar todo sin recortar contenido.
+
+Una pantalla de consulta suele seguir esta composición:
+
+\begin{codigo}
+PageShell(
+  title: 'Mis aulas',
+  child: LoadPanel<List<Classroom>>(
+    key: ValueKey(state.classroomVersion),
+    load: state.repository.classes,
+    builder: (aulas) => PagedItems<Classroom>(
+      items: aulas,
+      builder: (aula) => Text(aula.name),
+    ),
+  ),
+)
+\end{codigo}
+
+El ejemplo muestra el patrón de composición. Cada pantalla incorpora sus tarjetas, filtros y claves concretas.
+
+\guiasubapartado{5.3. Carga asíncrona: \texttt{LoadPanel}}\label{guia:frontend:24}
+
+\texttt{LoadPanel<T>} recibe una función \texttt{load} y una función \texttt{builder}. Conserva la petición en su estado:
+
+\begin{codigo}
+late Future<T> peticion;
+
+@override
+void initState() {
+  super.initState();
+  peticion = widget.load();
+}
+
+void reintentar() => setState(() => peticion = widget.load());
+\end{codigo}
+
+Un \texttt{FutureBuilder} presenta espera, error con reintento o el contenido. Mantener el \texttt{Future} evita repetir la consulta en cada reconstrucción. Como consecuencia, cambiar la función \texttt{load} sobre el mismo widget no repite automáticamente la petición: para una recarga se cambia su clave o se solicita reintento.
+
+\guiasubapartado{5.4. Paginación y búsqueda}\label{guia:frontend:25}
+
+\texttt{PagedItems<T>} pagina una colección ya cargada. Calcula el número de páginas, limita el índice si cambia el tamaño y dibuja lista o rejilla. No solicita páginas a la API. Aulas, alumnos y avatares reutilizan las mismas flechas, contador y marcadores de página.
+
+Las flechas se sitúan a los lados con ancho suficiente y se recolocan debajo en pantallas estrechas. Si solo existe una página, no se muestran controles ni indicador. Las rejillas reservan las posiciones vacías de la última página para que las tarjetas no se recentren ni cambien de columna; los breakpoints modifican la cuadrícula según el espacio útil.
+
+\texttt{StaffStudentsScreen} aplica \texttt{filterStudents()} antes de construir la lista y usa el texto de búsqueda como clave del contenedor. Cambiar el criterio vuelve a la primera página sin perder resultados que antes estuvieran en páginas posteriores.
+
+\guiasubapartado{5.5. Catálogo de componentes}\label{guia:frontend:26}
+
+\begin{tablaguia}{@{}L{2.25cm}L{13.75cm}@{}}
+\toprule
+\textbf{Archivo} & \textbf{Función} \\
+\midrule
+\endhead
+\texttt{action\_tile.dart} & Ficha navegable horizontal o vertical, con icono/foto y acción secundaria opcional. \\
+\texttt{app\_error\_dialog.dart} & Diálogo modal reutilizable para errores recuperables y acciones de salida o reintento. \\
+\texttt{bar\_action.dart} & Botón consistente de cabecera, con etiqueta accesible y variante compacta. \\
+\texttt{session\_actions.dart} & Acciones de inicio, ajustes permitidos y cierre de sesión. \\
+\texttt{brand.dart} & Marca visual compartida. \\
+\texttt{content\_picture.dart} & Imagen o icono decorativo de tarea; \texttt{taskIcon()} selecciona un icono provisional según el título. No existe aún proveedor ARASAAC ni clave de pictograma en la tarea. \\
+\texttt{form\_actions.dart} & Acciones guardar/cancelar y diálogo \texttt{confirmDelete()}. \\
+\texttt{icon\_action.dart} & Acción compacta con etiqueta accesible. \\
+\texttt{load\_panel.dart} & Resolución visual de una petición asíncrona. \\
+\texttt{notice.dart} & Aviso informativo/error con región semántica activa. \\
+\texttt{navigation\_arrow.dart} & Flecha reutilizable de paginación con estados habilitado/deshabilitado y etiqueta. \\
+\texttt{option\_picker.dart} & Selector de opciones con estados y foco coherentes. \\
+\texttt{page\_shell.dart} & Estructura de pantalla y banda de sincronización. \\
+\texttt{paged\_items.dart} & Lista o rejilla paginada localmente. \\
+\texttt{profile\_photo\_editor.dart} & Selección, validación, previsualización y guardado de foto personal. \\
+\texttt{screen\_actions.dart} & Acciones de contenido responsive; \texttt{FormActions} reutiliza este patrón en formularios. \\
+\texttt{section\_title.dart} & Encabezado de sección. \\
+\texttt{speech\_button.dart} & Lectura TTS en español y mensaje si la plataforma no ofrece voz. \\
+\texttt{status\_badge.dart} & Insignias de estado y rol. \\
+\texttt{student\_picker.dart} & Selector reutilizable preparado para búsqueda y selección; no se monta en la vista actual de personal. \\
+\texttt{task\_badges.dart} & Composición de insignias de tarea. \\
+\texttt{user\_avatar.dart} & Carga y representación de foto, SVG o silueta alternativa. \\
+\bottomrule
+\end{tablaguia}
+
+\texttt{ui/\allowbreak{}ui.dart} reexporta navegación, tema y componentes para simplificar las importaciones de las pantallas.
+
+\guiasubapartado{5.6. Ajustes, fotos y accesibilidad}\label{guia:frontend:27}
+
+\begin{tablaguia}{@{}L{3.59cm}L{12.41cm}@{}}
+\toprule
+\textbf{Ajuste \texttt{stud\_access\_*}} & \textbf{Aplicación en el cliente} \\
+\midrule
+\endhead
+\texttt{main\_col}, \texttt{sec\_col}, \texttt{contrast} & Colores y contraste de la sesión de alumno. \\
+\texttt{fontsize} & Escala de texto. \\
+\texttt{ntasks\_visible} & Cantidad de tareas por página; cero muestra todas. \\
+\texttt{ndays\_visible} & Selección de días; cero oculta el acceso a elegir día en la agenda propia. \\
+\texttt{pictograms} & Apoyos visuales de tareas. \\
+\texttt{filters} & Campo legado; no tiene un control activo propio en el editor actual. \\
+\texttt{talkback} & Botones de lectura de texto. \\
+\texttt{profile\_mod} & Acceso y edición de ajustes propios. \\
+\texttt{task\_mod} & Creación y eliminación de tareas propias. \\
+\texttt{prof\_mod} & Se puede modificar en Acciones administrativas; no tiene un comportamiento de interfaz asociado en este recorrido. \\
+\texttt{timebar} & Controla el temporizador numérico de la tarea en el detalle del alumno. \\
+\bottomrule
+\end{tablaguia}
+
+\texttt{AccessibilitySettingsMenuScreen} se reutiliza para el alumnado y para administración. Administración ve Personalización, Apoyos y Acciones; el alumno ve las dos primeras. Cada categoría reutiliza \texttt{AccessSettingsScreen} y \texttt{AccessEditor}, edita una copia local y guarda los cambios permitidos para el rol. Colores abre el selector existente y devuelve la configuración guardada.
+
+La categoría Acciones es exclusivamente administrativa. Cambiar el modo de contraseña habilita \textbf{Actualizar}. La nueva clave se introduce dos veces con el teclado reutilizado de cuatro elementos (dígitos o imágenes, con repetición permitida); al confirmar ambas entradas se guardan el ajuste y la contraseña en una operación. Si la confirmación no coincide, \texttt{AppErrorDialog} permite volver a la primera entrada. Intentar guardar el cambio de modo sin actualizar la clave muestra un diálogo explicativo.
+
+\texttt{UserAvatar} carga mediante el repositorio y conserva el \texttt{Future} de imagen. Comprueba \texttt{avatarVersion} en \texttt{didChangeDependencies()} y el usuario en \texttt{didUpdateWidget()}. Si falta la foto o falla su carga, representa una silueta. Las imágenes SVG se procesan con \texttt{flutter\_svg}.
+
+La subida de foto utiliza \texttt{file\_selector}, limita el archivo original a 5 MB, valida y prepara una copia PNG y envía el archivo con multipart. \texttt{StudentPhotoPickerScreen} muestra 24 avatares de demostración no seleccionables; todavía no hay catálogo de avatares predeterminados en el backend. \texttt{SpeechButton} utiliza \texttt{flutter\_tts}, selecciona español y detiene la lectura al destruirse.
+
+Los controles compartidos incorporan tamaños amplios, etiquetas, foco y estados con texto. Las comprobaciones automáticas de accesibilidad cubren casos concretos; la validación con dispositivos de apoyo sigue siendo una actividad separada.
+
+\guiasubapartado{5.7. Preparación y límites de ARASAAC}\label{guia:frontend:28}
+
+La API de ARASAAC no está conectada en esta versión. Los comentarios del código señalan puntos de sustitución, pero eso no implica que exista ya una petición, caché, configuración de API ni fuente de datos.
+
+\begin{tablaguia}{@{}L{4.82cm}L{11.18cm}@{}}
+\toprule
+\textbf{Pantalla o componente} & \textbf{Estado y punto de integración} \\
+\midrule
+\endhead
+Portada (\texttt{welcome\_screen.dart}) & \texttt{illustration} permite inyectar pictogramas en las tarjetas sin acoplar la consulta al diseño. \\
+Aulas (\texttt{student\_classes\_screen.dart}) & \texttt{\_pictogramaAulaProvisional} comparte el marco entre tarjeta y cabecera; \texttt{Classroom} aún no lleva un pictograma. \\
+Accesibilidad (\texttt{settings\_screen.dart}, \texttt{accessibility\_settings\_menu\_screen.dart}) & Las imágenes de las opciones se resuelven en widgets auxiliares y se pueden sustituir por un widget compartido de pictogramas. \\
+Tareas (\texttt{content\_picture.dart}) & No está preparada a nivel de datos: \texttt{taskIcon(title)} deduce un icono Material por palabras. Antes de usar ARASAAC hace falta una clave/recurso estable por tarea y un proveedor compartido. \\
+Fotos (\texttt{student\_photo\_picker\_screen.dart}, \texttt{user\_avatar.dart}) & Fotos y avatares son identidad del usuario; los placeholders no son pictogramas y necesitan un contrato de avatar independiente. \\
+Contraseña de imágenes (\texttt{student\_password\_pad.dart}) & Usa el catálogo de imágenes e identificadores del backend. Es un contrato de autenticación separado y no debe sustituirse por ARASAAC. \\
+\bottomrule
+\end{tablaguia}
+
+Al integrar la API, centralizar resolución, caché, carga/error y licencias en un servicio/proveedor compartido; conservar marcos, proporción, área táctil y semántica de cada pantalla. No añadir consultas individuales a cada tarjeta ni convertir nombres visibles en identificadores de recurso.
+
+\guiaapartado{6. Integración HTTP utilizada por el frontend}\label{guia:frontend:29}
+
+\guiasubapartado{6.1. Contrato del repositorio y cliente HTTP}\label{guia:frontend:30}
+
+\href{../../src/frontend/lib/services/repository.dart}{services/repository.dart} contiene \texttt{AutovidaRepository}, las acciones derivadas y \texttt{LiveRepository}. \href{../../src/frontend/lib/services/demo_repository.dart}{services/demo\_repository.dart} implementa el mismo contrato con datos en memoria.
+
+\texttt{LiveRepository} selecciona rutas, transforma respuestas en modelos y mantiene cachés. \href{../../src/frontend/lib/services/api_client.dart}{services/api\_client.dart} prepara peticiones, Bearer, JSON UTF-8, timeout de 20 segundos, respuestas binarias y subida multipart.
+
+La petición utiliza \texttt{Accept: application/\allowbreak{}json}; añade \texttt{Content-Type} cuando hay cuerpo JSON y \texttt{Authorization} cuando la operación es protegida y existe token. Los identificadores de ruta se codifican mediante \texttt{segment()}.
+
+La respuesta normal se interpreta mediante \texttt{errorCode} y \texttt{details}:
+
+\begin{codigo}
+{"errorCode":0,"details":"successful","classes":[]}
+\end{codigo}
+
+\texttt{ApiException} conserva mensaje, código y estado HTTP. El código 1002 elimina el token y activa \texttt{AppState.expire()}. El 1001 se presenta como error de credenciales en el login. Las imágenes se reciben como bytes; OpenAPI no utiliza esa envoltura JSON.
+
+\guiasubapartado{6.2. Sesión y detección de capacidades}\label{guia:frontend:31}
+
+El login encadena las siguientes operaciones:
+
+\begin{enumerate}
+  \item Obtener el token y el usuario básico.
+  \item Consultar OpenAPI con \texttt{discover()}.
+  \item Cargar el perfil completo cuando la capacidad está disponible.
+  \item Preparar la caché correspondiente a la sesión.
+\end{enumerate}
+
+\texttt{profile()} admite el formato plano actual y una respuesta con \texttt{user} anidado:
+
+\begin{codigo}
+final data = await api.request('GET', '/users/me');
+return _user = AppUser.fromJson(
+  Map<String, dynamic>.from(data['user'] as Map? ?? data),
+);
+\end{codigo}
+
+\texttt{supports()} comprueba método y ruta. \texttt{camposDelCuerpo()} revisa las propiedades admitidas por la petición. Las pantallas utilizan capacidades como \texttt{supportsTaskContent}, \texttt{canReadAgenda}, \texttt{canTrackProgress} o \texttt{canSetAvatarOf} para presentar acciones compatibles.
+
+\guiasubapartado{6.3. Endpoints de sesión y perfil}\label{guia:frontend:32}
+
+Las tablas siguientes relacionan las peticiones utilizadas con el método del cliente y el recorrido que las origina. No incluyen el catálogo administrativo completo de la API ni rutas sin uso en las pantallas actuales.
+
+\begin{tablaguia}{@{}L{4.57cm}L{2.09cm}L{9.34cm}@{}}
+\toprule
+\textbf{Método y ruta} & \textbf{Método del cliente} & \textbf{Uso} \\
+\midrule
+\endhead
+\texttt{POST /\allowbreak{}auth/\allowbreak{}login} & \texttt{login()} & Acceso por rol desde \texttt{LoginScreen}. \\
+\texttt{POST /\allowbreak{}auth/\allowbreak{}logout} & \texttt{logout()} & Salida desde \texttt{SessionActions}. \\
+\texttt{GET /\allowbreak{}openapi.json} & \texttt{discover()} & Detección de capacidades al autenticar. \\
+\texttt{GET /\allowbreak{}users/\allowbreak{}me} & \texttt{profile()} & Perfil tras el login y refresco de ajustes. \\
+\texttt{GET /\allowbreak{}auth/\allowbreak{}login-mode?username=…\&role=student} & \texttt{usesImagePassword()} & Elige modo numérico o visual antes del login de alumno. \\
+\texttt{GET /\allowbreak{}auth/\allowbreak{}password-images} & \texttt{passwordImages()} & Catálogo anónimo de bytes e IDs para el login y la creación/confirmación de contraseña visual. \\
+\texttt{GET /\allowbreak{}} & \texttt{\_synchronize()} & Comprobación de recuperación de conexión; también se utiliza en el diagnóstico del entorno. \\
+\bottomrule
+\end{tablaguia}
+
+El token permanece en memoria. Reiniciar la aplicación exige autenticar de nuevo. Un cambio de contraseña o de identificador de la cuenta propia puede invalidar la sesión.
+
+\guiasubapartado{6.4. Endpoints de usuarios y fotos}\label{guia:frontend:33}
+
+\begin{tablaguia}{@{}L{6.33cm}L{3.22cm}L{6.45cm}@{}}
+\toprule
+\textbf{Método y ruta} & \textbf{Método del cliente} & \textbf{Pantalla o componente} \\
+\midrule
+\endhead
+\texttt{GET /\allowbreak{}users} & \texttt{users()} & Lista administrativa y selección de asociaciones. \\
+\texttt{POST /\allowbreak{}users} & \texttt{saveUser()} sin \texttt{previous} & Alta desde \texttt{UserEditorScreen}. \\
+\texttt{PUT /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}} & \texttt{saveUser()} con \texttt{previous} & Edición administrativa y \texttt{SettingsScreen}. \\
+\texttt{DELETE /\allowbreak{}users/\allowbreak{}\{role\}/\allowbreak{}\{username\}} & \texttt{deleteUser()} & Eliminación desde \texttt{AdminScreen}. \\
+\texttt{PUT /\allowbreak{}users/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}avatar} & \texttt{uploadAvatarOf()} & Cambio de foto desde \texttt{UserEditorScreen}. \\
+\texttt{GET /\allowbreak{}users/\allowbreak{}students/\allowbreak{}me/\allowbreak{}avatar} & \texttt{avatar()} & Foto propia de la sesión de alumno. \\
+\texttt{GET /\allowbreak{}users/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}avatar-image} & \texttt{avatar()} & Fotos de selección de alumno o de alumnos consultados. \\
+\bottomrule
+\end{tablaguia}
+
+La administración usa las operaciones de cuentas y foto ajena. Los ajustes propios envían únicamente los campos permitidos para el usuario autenticado. La subida de foto utiliza \texttt{multipart/\allowbreak{}form-data} con campo \texttt{file}.
+
+La carga de fotos ajenas está sujeta a autorización. Una familia autenticada puede recibir un rechazo en esa ruta y el componente mostrará la silueta; esa representación no demuestra que la imagen no exista.
+
+\guiasubapartado{6.5. Endpoints de aulas y miembros}\label{guia:frontend:34}
+
+\begin{tablaguia}{@{}L{5.16cm}L{4.44cm}L{6.4cm}@{}}
+\toprule
+\textbf{Método y ruta} & \textbf{Método del cliente} & \textbf{Pantalla o recorrido} \\
+\midrule
+\endhead
+\texttt{GET /\allowbreak{}classes} & \texttt{directory()}, \texttt{classes()}, \texttt{unassignedStudents()} & Directorio previo al login, lista de aulas y candidatos administrativos. \\
+\texttt{GET /\allowbreak{}classes/\allowbreak{}\{class\_name\}} & \texttt{\_aulaPublica()}, \texttt{classDetail()} & Selección de alumno, consulta y edición de aula. \\
+\texttt{POST /\allowbreak{}classes} & \texttt{saveClass()} sin nombre anterior & Crear aula desde administración. \\
+\texttt{PUT /\allowbreak{}classes/\allowbreak{}\{current\_class\_name\}} & \texttt{saveClass()} con nombre anterior & Renombrar aula. \\
+\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}} & \texttt{deleteClass()} & Eliminar aula desde administración. \\
+\texttt{POST /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}staff/\allowbreak{}\{staff\_username\}} & \texttt{addStaff()} & Asignación desde editor de aula o asociaciones. \\
+\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}staff/\allowbreak{}\{staff\_username\}} & \texttt{removeStaff()} & Retirada desde editor de aula. \\
+\texttt{POST /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}students/\allowbreak{}\{student\_username\}} & \texttt{enroll()} & Alta de alumno desde administración. \\
+\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}students/\allowbreak{}\{student\_username\}} & \texttt{enroll(remove: true)} & Retirada desde administración o personal del aula. \\
+\bottomrule
+\end{tablaguia}
+
+\texttt{directory()} consulta aulas y alumnado sin Bearer para el acceso visual. \texttt{classes()} utiliza la sesión y obtiene las aulas que esta puede consultar.
+
+El cliente bloquea el alta desde personal antes de enviar la petición. La capacidad \texttt{canEnrollStudents} se utiliza también para mostrar la gestión de alumnos existentes; su nombre no debe interpretarse como autorización suficiente para crear una matrícula.
+
+\texttt{unassignedStudents()} combina las cuentas y las matrículas para excluir a los alumnos que ya tienen aula. El editor administrativo es su consumidor activo. El personal no utiliza ese selector en su recorrido actual.
+
+\guiasubapartado{6.6. Endpoints de asociaciones}\label{guia:frontend:35}
+
+\begin{tablaguia}{@{}L{6.84cm}L{3.2cm}L{5.96cm}@{}}
+\toprule
+\textbf{Método y ruta} & \textbf{Método del cliente} & \textbf{Uso} \\
+\midrule
+\endhead
+\texttt{GET /\allowbreak{}student-links/\allowbreak{}parents/\allowbreak{}\{parent\_username\}/\allowbreak{}students} & \texttt{linkedStudents()} & Alumnos de una familia. \\
+\texttt{GET /\allowbreak{}student-links/\allowbreak{}staff/\allowbreak{}\{staff\_username\}/\allowbreak{}students} & \texttt{linkedStudents()} & Alumnos del personal y consulta administrativa de sus asociaciones. \\
+\texttt{GET /\allowbreak{}student-links/\allowbreak{}students/\allowbreak{}\{student\_username\}} & \texttt{parents()}, \texttt{\_classroomWithStaff()} & Asociaciones del alumno y recuperación del personal del aula. \\
+\texttt{POST /\allowbreak{}student-links/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}parents/\allowbreak{}\{parent\_username\}} & \texttt{linkParent()} & Crear asociación familiar desde administración. \\
+\texttt{DELETE /\allowbreak{}student-links/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}parents/\allowbreak{}\{parent\_username\}} & \texttt{linkParent(remove: true)} & Retirar asociación familiar. \\
+\bottomrule
+\end{tablaguia}
+
+La pantalla de asociaciones del personal asigna un aula mediante \texttt{addStaff()}. Su lista de alumnos se obtiene después con \texttt{linkedStudents()}.
+
+\guiasubapartado{6.7. Endpoints de agenda y tareas}\label{guia:frontend:36}
+
+\begin{tablaguia}{@{}L{7.58cm}L{3.79cm}L{4.62cm}@{}}
+\toprule
+\textbf{Método y ruta} & \textbf{Método del cliente} & \textbf{Uso} \\
+\midrule
+\endhead
+\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}me?task\_date=AAAA-MM-DD} & \texttt{agenda()} & Agenda propia del alumno. \\
+\texttt{GET /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}?task\_date=AAAA-MM-DD} & \texttt{agenda()} & Agenda del alumno consultada por personal/familia. \\
+\texttt{POST /\allowbreak{}student-tasks/\allowbreak{}me} & \texttt{saveTask()} & Nueva tarea propia con permiso. \\
+\texttt{POST /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}} & \texttt{saveTask()} & Nueva tarea individual por personal/familia. \\
+\texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}?task\_date=AAAA-MM-DD} & \texttt{deleteTask()} & Eliminar tarea propia permitida. \\
+\texttt{DELETE /\allowbreak{}student-tasks/\allowbreak{}students/\allowbreak{}\{student\_username\}/\allowbreak{}\{task\_id\}?task\_date=AAAA-MM-DD} & \texttt{deleteTask()} & Retirar tarea individual del alumno asociado. \\
+\texttt{GET /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks} & \texttt{classTasks()} & Listado de tareas grupales. \\
+\texttt{POST /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks} & \texttt{saveTask(classroom: ...)} & Crear tarea grupal. \\
+\texttt{PUT /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}} & \texttt{saveTask(classroom: ..., previous: ...)} & Editar tarea grupal. \\
+\texttt{DELETE /\allowbreak{}classes/\allowbreak{}\{class\_name\}/\allowbreak{}tasks/\allowbreak{}\{task\_id\}} & \texttt{deleteTask(classroom: ...)} & Eliminar tarea grupal. \\
+\bottomrule
+\end{tablaguia}
+
+Las operaciones individuales incluyen la fecha de asignación cuando se indica. \texttt{saveTask()} decide el destino utilizando la sesión, la presencia de \texttt{classroom} y la tarea previa.
+
+La pantalla de detalle incorpora además una acción condicional de progreso:
+
+\begin{tablaguia}{@{}L{5.59cm}L{2.67cm}L{7.74cm}@{}}
+\toprule
+\textbf{Método y ruta} & \textbf{Método del cliente} & \textbf{Disponibilidad} \\
+\midrule
+\endhead
+\texttt{PATCH /\allowbreak{}student-tasks/\allowbreak{}me/\allowbreak{}\{task\_id\}/\allowbreak{}progress?task\_date=AAAA-MM-DD} & \texttt{completeTask()} $\rightarrow$ \texttt{progress()} & Solo se ofrece si la API anuncia la capacidad. No está disponible en la API de referencia. \\
+\bottomrule
+\end{tablaguia}
+
+Esta condición permite que una misma pantalla funcione con demostración o con una API que admita progreso, sin presentar esa acción en una conexión que no lo soporte.
+
+\guiaapartado{7. Navegación y flujo entre pantallas}\label{guia:frontend:37}
+
+\guiasubapartado{7.1. Navegación tipada por resultados}\label{guia:frontend:38}
+
+\href{../../src/frontend/lib/ui/routes.dart}{ui/routes.dart} utiliza \texttt{Navigator} y \texttt{MaterialPageRoute}:
+
+\begin{codigo}
+Future<T?> openPage<T>(BuildContext context, Widget page) =>
+    Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => page));
+
+void goHome(BuildContext context) =>
+    Navigator.of(context).popUntil((route) => route.isFirst);
+\end{codigo}
+
+Los parámetros entran por el constructor del widget. El resultado vuelve mediante \texttt{Navigator.pop(context, resultado)}. No se utiliza un router declarativo ni una variable global de alumno seleccionado.
+
+El patrón de apertura de un editor es:
+
+\begin{codigo}
+final guardada = await openPage<bool>(
+  context,
+  TaskEditorScreen(student: widget.student, date: dia),
+);
+if (mounted && guardada == true) {
+  _recargar(mensaje: 'La tarea se ha guardado.');
+}
+\end{codigo}
+
+El editor devuelve \texttt{true} después de guardar. El cierre mediante «Volver» o «Cancelar» suele devolver \texttt{null}. Algunas pantallas recargan con cualquier resultado porque pueden contener acciones ya guardadas antes de cerrarse.
+
+Los identificadores que comienzan por \texttt{\_} son privados a la biblioteca Dart. Los estados \texttt{\_...State} y los widgets auxiliares privados agrupan detalles de implementación de la pantalla; no son rutas adicionales.
+
+\guiasubapartado{7.2. Mapa de recorridos}\label{guia:frontend:39}
+
+\begin{codigo}
+flowchart TD
+    W[WelcomeScreen] --> SC[StudentClassesScreen]
+    SC --> SS[StudentSelectionScreen]
+    SS --> LS[LoginScreen con alumno]
+    W --> LC[LoginScreen del centro]
+    LS --> A[AgendaScreen]
+    LC --> ST[StaffClassesScreen]
+    LC --> F[FamilyStudentsScreen]
+    LC --> AD[AdminScreen]
+    ST --> CS[ClassStudentsScreen]
+    ST --> SA[StaffStudentsScreen]
+    CS --> A
+    SA --> A
+    F --> A
+    CS --> CT[ClassTasksScreen]
+    CT --> TE[TaskEditorScreen]
+    A --> DS[DaysScreen]
+    A --> TD[TaskDetailScreen]
+    A --> TE
+    AD --> UE[UserEditorScreen]
+    AD --> CE[ClassEditorScreen]
+    UE --> AS[AssociationsScreen]
+    UE --> AM[AccessibilitySettingsMenuScreen]
+    A --> SET[SettingsScreen]
+    SET --> AM
+    SET --> PH[StudentPhotoPickerScreen]
+    AM --> CAT[AccessSettingsScreen por categoría]
+    CAT --> CP[ColorSettingsScreen]
+    CAT --> PC[StudentPasswordChangeScreen, solo administración]
+\end{codigo}
+
+\texttt{SettingsScreen} se abre desde \texttt{SessionActions} cuando la sesión dispone de permiso. El menú \texttt{AccessibilitySettingsMenuScreen} se comparte entre el alumno y el administrador que edita el perfil de un alumno. Las conexiones representan recorridos de usuario; la pantalla inicial tras el login la selecciona \texttt{app.dart}.
+
+\guiasubapartado{7.3. Responsabilidad de cada archivo de pantallas}\label{guia:frontend:40}
+
+\begin{tablaguia}{@{}L{3.3cm}L{3.86cm}L{8.84cm}@{}}
+\toprule
+\textbf{Archivo} & \textbf{Clases principales} & \textbf{Entrada y resultado} \\
+\midrule
+\endhead
+\texttt{welcome\_screen.dart} & \texttt{WelcomeScreen} & Abre acceso del alumno o login del centro. \\
+\texttt{login\_screen.dart} & \texttt{LoginScreen} & Recibe roles permitidos y alumno opcional; autentica y vuelve al inicio. \\
+\texttt{student\_classes\_screen.dart} & \texttt{StudentClassesScreen}, \texttt{StudentSelectionScreen} & Carga el directorio y pasa el aula y alumno elegidos. \\
+\texttt{staff\_classes\_screen.dart} & \texttt{StaffClassesScreen} & Lista aulas de la sesión; pasa \texttt{className} al detalle. \\
+\texttt{staff\_students\_screen.dart} & \texttt{StaffStudentsScreen}, \texttt{FamilyStudentsScreen} & Obtienen alumnos asociados y los pasan a la agenda. \\
+\texttt{student\_grid.dart} & \texttt{StudentGrid} & Presenta alumnos en lista/rejilla y abre su agenda. \\
+\texttt{class\_students\_screen.dart} & \texttt{ClassStudentsScreen} & Consulta un aula y permite gestionar sus alumnos existentes. \\
+\texttt{class\_tasks\_screen.dart} & \texttt{ClassTasksScreen} & Recibe \texttt{Classroom}, lista tareas grupales y abre el editor. \\
+\texttt{agenda\_screen.dart} & \texttt{AgendaScreen} & Recibe \texttt{AppUser}; mantiene fecha, filtros y revisión de tareas. \\
+\texttt{days\_screen.dart} & \texttt{DaysScreen} & Recibe fecha y devuelve un \texttt{DateTime}. \\
+\texttt{task\_detail\_screen.dart} & \texttt{TaskDetailScreen} & Recibe alumno y tarea; consulta, elimina o registra progreso si está disponible. \\
+\texttt{task\_editor\_screen.dart} & \texttt{TaskEditorScreen} & Recibe alumno, fecha, tarea opcional y aula opcional; devuelve \texttt{true} al guardar/eliminar. \\
+\texttt{admin\_screen.dart} & \texttt{AdminScreen} & Alterna usuarios y aulas y abre sus editores. \\
+\texttt{user\_editor\_screen.dart} & \texttt{UserEditorScreen} & Recibe usuario opcional; crea/edita cuenta y abre accesibilidad y asociaciones. \\
+\texttt{class\_editor\_screen.dart} & \texttt{ClassEditorScreen} & Recibe aula opcional; crea/renombra y gestiona sus miembros. \\
+\texttt{associations\_screen.dart} & \texttt{AssociationsScreen} & Recibe usuario y guarda asociaciones familiares o asignación a aula. \\
+\texttt{settings\_screen.dart} & \texttt{SettingsScreen} & Edita los ajustes propios y actualiza el perfil compartido. \\
+\texttt{accessibility\_settings\_menu\_screen.dart} & \texttt{AccessibilitySettingsMenuScreen} & Menú común de accesibilidad; presenta dos categorías al alumno y tres a administración. \\
+\texttt{access\_settings\_screen.dart} & \texttt{AccessSettingsScreen} & Editor por categoría; recibe el usuario, rol/permisos, valores y devuelve una copia actualizada. \\
+\texttt{access\_editor.dart} & \texttt{AccessEditor} & Editor reutilizable de preferencias para Personalización, Apoyos y Acciones, condicionado por permisos. \\
+\texttt{color\_settings\_screen.dart} & \texttt{ColorSettingsScreen} & Selector y vista previa reutilizables de colores de agenda. \\
+\texttt{student\_photo\_picker\_screen.dart} & \texttt{StudentPhotoPickerScreen} & Permite seleccionar y subir una foto propia; los 24 avatares de la rejilla son placeholders no seleccionables. \\
+\texttt{student\_password\_change\_screen.dart} & \texttt{StudentPasswordChangeScreen} & Crea y confirma la contraseña de un alumno cuando administración cambia el modo. \\
+\texttt{ui/\allowbreak{}widgets/\allowbreak{}app\_error\_dialog.dart} & \texttt{showAppErrorDialog()} & Diálogo de error compartido por flujos que requieren confirmación o recuperación. \\
+\texttt{ui/\allowbreak{}widgets/\allowbreak{}student\_password\_pad.dart} & Teclados del alumno & Reutiliza el teclado numérico y el catálogo de imágenes para login y cambio de contraseña. \\
+\texttt{task\_steps\_screen.dart} & \texttt{TaskStepsScreen} & Consulta y gestión de pasos; también permite seleccionar un paso desde el detalle. \\
+\bottomrule
+\end{tablaguia}
+
+\guiasubapartado{7.4. Acceso del alumno con contraseña numérica o de imágenes}\label{guia:frontend:41}
+
+\begin{enumerate}
+  \item \texttt{StudentClassesScreen} llama a \texttt{directory()} y presenta aulas.
+  \item La selección pasa un \texttt{Classroom} a \texttt{StudentSelectionScreen}.
+  \item La foto pulsada pasa un \texttt{AppUser} a \texttt{LoginScreen(student: ...)}.
+  \item \texttt{LoginScreen} consulta al repositorio el modo configurado para ese alumno. En modo imagen solicita al backend el catálogo de imágenes e identificadores; en modo numérico presenta el teclado de cifras.
+  \item \texttt{AppState.login()} recibe el perfil completo del repositorio y notifica.
+  \item La agenda se convierte en inicio de sesión y \texttt{goHome()} retira las pantallas de acceso.
+\end{enumerate}
+
+Si no se carga el directorio de aulas o no hay conexión al iniciar el acceso, se muestra el diálogo accesible reutilizable y una acción para volver a la portada; el recorrido del alumno no ofrece acceso alternativo por nombre de usuario. El flujo numérico usa cifras; el gráfico utiliza imágenes y sus identificadores entregados por el backend. Ambos modos admiten exactamente cuatro selecciones y permiten repetir cifras o imágenes. El marcador tiene cuatro casillas y muestra cada selección (cifra o imagen, sin puntos de ocultación). Ante una credencial incorrecta las casillas muestran X temporalmente y se bloquea la entrada durante ese intervalo; otros errores usan el diálogo compartido.
+
+La pantalla comparte el flujo de entrada, borrado, validación y envío. La presentación del teclado y del marcador cambia según el modo. El modo gráfico carga bytes e identificadores mediante \texttt{passwordImages()}; la interfaz no muestra la asociación interna entre imagen e identificador. Las reglas viven en \texttt{models/\allowbreak{}validation.dart}; no se mantiene una tabla de dibujos codificada en el frontend.
+
+\guiasubapartado{7.5. Sesión autenticada y alumno consultado}\label{guia:frontend:42}
+
+\texttt{AppState.user} identifica a quien ha iniciado sesión. \texttt{widget.student} identifica al destinatario de una agenda. Un miembro del personal puede abrir \texttt{AgendaScreen(student: alumno)} manteniendo su propia sesión.
+
+El repositorio utiliza el rol autenticado para elegir entre agenda propia y agenda asociada. Esta distinción debe mantenerse en nuevas pantallas: el rol del destinatario no determina las credenciales de la petición.
+
+\texttt{StaffStudentsScreen} y \texttt{FamilyStudentsScreen} cargan \texttt{linkedStudents()}. \texttt{StudentGrid} abre la agenda del alumno pulsado y ejecuta su callback \texttt{onReturn} al regresar, cuando la pantalla superior necesita recargar la lista.
+
+\guiasubapartado{7.6. Agenda, fecha y tareas}\label{guia:frontend:43}
+
+\texttt{AgendaScreen} mantiene \texttt{dia}, \texttt{filtro} y \texttt{revision}. La clave de la consulta combina revisión y fecha. El filtro de estado se aplica a la colección recibida y el número de tareas por página depende de la accesibilidad.
+
+\texttt{DaysScreen} solo devuelve una fecha; no guarda información remota. La agenda actualiza \texttt{dia}, cambia la revisión y vuelve a cargar las tareas.
+
+Al crear una tarea se abre \texttt{TaskEditorScreen}. El formulario valida, prepara \texttt{TaskDraft} y llama al repositorio. Al volver con \texttt{true}, la agenda repite su consulta. Al abrir un detalle, la agenda se recarga al regresar con cualquier resultado, porque puede haberse guardado una acción sin cerrar inmediatamente la pantalla.
+
+\begin{codigo}
+sequenceDiagram
+    participant A as AgendaScreen
+    participant E as TaskEditorScreen
+    participant R as Repository
+    participant H as ApiClient
+    A->>E: alumno y fecha
+    E->>E: validar y crear TaskDraft
+    E->>R: saveTask
+    R->>H: petición con cuerpo compatible
+    H-->>R: respuesta confirmada
+    R-->>E: AgendaTask
+    E-->>A: Navigator.pop(true)
+    A->>R: agenda del alumno y fecha
+    R-->>A: lista actualizada
+\end{codigo}
+
+En \texttt{TaskDetailScreen}, la tarea recibida se copia a una variable de estado local. La pantalla puede actualizar esa copia tras una confirmación de progreso. La eliminación pide confirmación y devuelve \texttt{true} cuando termina correctamente.
+
+Las tareas individuales creadas por un alumno solo se ofrecen para eliminar si son suyas y tiene \texttt{task\_mod}. Las tareas de aula se gestionan desde el recorrido grupal.
+
+El indicador de aula de la agenda utiliza \texttt{classOf()}. Su \texttt{Future} se crea en el \texttt{build} del widget auxiliar \texttt{\_ClaseDelAlumno}; una reconstrucción puede volver a consultar el directorio. Si se amplía ese componente, conviene considerar esa frecuencia de carga.
+
+\guiasubapartado{7.7. Tareas de aula}\label{guia:frontend:44}
+
+\texttt{ClassStudentsScreen} pasa el aula cargada a \texttt{ClassTasksScreen}. Esta lista consulta las tareas grupales y abre el editor con \texttt{classroom} y un alumno de referencia.
+
+Ese alumno permite reutilizar el formulario, pero la escritura va a la ruta de tareas de aula. La operación no se convierte en una tarea individual del alumno de referencia. Si el aula está vacía, el recorrido no permite crear tareas.
+
+La edición grupal devuelve \texttt{true} y actualiza la revisión de la lista. El aula recibida por constructor es una instantánea; una ampliación que permita cambiar miembros desde esa pantalla tendrá que refrescar también ese contexto.
+
+\guiasubapartado{7.8. Administración y guardados independientes}\label{guia:frontend:45}
+
+\texttt{AdminScreen} mantiene búsqueda, filtro de rol, vista de usuarios/aulas y revisión. Los editores reciben el objeto seleccionado, o \texttt{null} para crear uno nuevo.
+
+\texttt{UserEditorScreen} guarda los campos del formulario mediante \texttt{saveUser()}. El cambio de foto y las asociaciones son operaciones independientes que se guardan cuando se pulsa su acción. El menú común de accesibilidad se abre desde la edición administrativa del alumno y devuelve una copia actualizada; cada categoría persiste únicamente sus claves modificadas. El modo de contraseña y su nueva contraseña se guardan juntos tras el flujo de doble entrada.
+
+\texttt{ClassEditorScreen} mantiene \texttt{nombreGuardado} para distinguir un aula existente. Al crearla, actualiza ese nombre y habilita la gestión de miembros. Las altas/bajas de miembros se guardan de inmediato y actualizan \texttt{classroomVersion}.
+
+Por tanto, «Cancelar» cierra un formulario, pero no deshace fotos, matrículas o asociaciones que ya se hayan confirmado. Administración vuelve a consultar sus listas al regresar de un editor incluso cuando este devuelve \texttt{null}.
+
+\guiasubapartado{7.9. Ajustes propios}\label{guia:frontend:46}
+
+\texttt{SettingsScreen} ofrece al alumno las rutas \textbf{Mi foto} y \textbf{Accesibilidad}. Personal y familia pueden actualizar su foto y contraseña según el contrato; administración modifica los perfiles desde \texttt{UserEditorScreen}. El acceso a los ajustes propios del alumno respeta su permiso \texttt{profile\_mod}.
+
+Cada categoría de accesibilidad parte de una copia local. Tras guardar, la pantalla vuelve el perfil actualizado por \texttt{refreshProfile()} cuando corresponde y devuelve los valores actualizados a la navegación. La interfaz y los permisos usan el mismo menú y editor para el alumno y administración, con las opciones administrativas ocultas para el alumno.
+
+\guiaapartado{8. Actualización de datos y persistencia}\label{guia:frontend:47}
+
+\guiasubapartado{8.1. Invalidación de consultas}\label{guia:frontend:48}
+
+Las claves de widgets identifican el estado que Flutter conserva. En una consulta, variar la clave de \texttt{LoadPanel} crea otra instancia de su estado y ejecuta de nuevo \texttt{load}.
+
+Ejemplo de la lista administrativa:
+
+\begin{codigo}
+key: ValueKey('aulas/$revision/${state.classroomVersion}'),
+\end{codigo}
+
+\texttt{revision} cubre cambios locales y \texttt{classroomVersion} comunica modificaciones compartidas. El resultado de una operación se confirma antes de invalidar la lista.
+
+\begin{tablaguia}{@{}L{5.73cm}L{10.27cm}@{}}
+\toprule
+\textbf{Cambio} & \textbf{Actualización utilizada} \\
+\midrule
+\endhead
+Guardado o borrado de tarea & Revisión de agenda o tareas de aula. \\
+Fecha seleccionada & Fecha y revisión en la clave del cargador. \\
+Matrícula o personal asignado & \texttt{classroomsChanged()} y revisión del editor/detalle. \\
+Regreso a aulas del personal & Nueva revisión local. \\
+Regreso a administración & Nueva consulta de listas. \\
+Foto guardada & \texttt{photoChanged()} y \texttt{avatarVersion}. \\
+Preferencias propias & \texttt{refreshProfile()} y notificación global. \\
+\bottomrule
+\end{tablaguia}
+
+El total se obtiene de \texttt{Classroom}, no se incrementa visualmente antes de guardar. Las notificaciones son internas a la aplicación; no constituyen una suscripción a cambios de otros dispositivos.
+
+\guiasubapartado{8.2. Información derivada del repositorio}\label{guia:frontend:49}
+
+\texttt{classOf()} busca el aula de un alumno en el directorio. \texttt{unassignedStudents()} prepara candidatos administrativos restando los alumnos ya matriculados. Ambas son composiciones de lecturas existentes y no requieren un endpoint específico nuevo.
+
+\texttt{\_classroomWithStaff()} completa la información del personal cuando no viene en la respuesta de aula. En administración puede obtenerla a través de las asociaciones de uno de sus alumnos. En aulas vacías solo conserva operaciones confirmadas durante la sesión, marca la lista incompleta y la interfaz muestra un aviso.
+
+Los mapas \texttt{\_knownUsers} y \texttt{\_knownClassStaff} viven en memoria. Sus datos se limpian al cambiar de sesión y no representan persistencia independiente.
+
+\guiasubapartado{8.3. Caché y cola}\label{guia:frontend:50}
+
+\texttt{LiveRepository} mantiene \texttt{\_agendaCache} por alumno/fecha y \texttt{\_pending} para confirmaciones de progreso. En sesiones de alumno, \texttt{shared\_preferences} conserva esos datos bajo una clave que incluye servidor y usuario.
+
+La lectura de agenda intenta sincronizar primero. Puede devolver una entrada ya cargada ante errores sin código ni estado HTTP; un rechazo de permisos no se reemplaza por caché.
+
+\texttt{synchronize()} comparte el \texttt{Future} en curso mediante \texttt{\_syncing} para evitar envíos simultáneos. Las operaciones confirmadas se retiran de la cola y la persistencia se actualiza después de cada envío. El temporizador global intenta enviar pendientes cada 15 segundos y \texttt{SyncBanner} ofrece un reintento manual.
+
+Logout intenta enviar pendientes antes de eliminar la sesión. Si no puede, conserva la sesión y presenta el error. Al cerrar correctamente elimina la caché correspondiente. El token no se persiste, de modo que tras reiniciar sigue siendo necesario autenticar.
+
+El progreso solo se utiliza si la conexión admite esa capacidad. Su presencia en la implementación y en pruebas simuladas no habilita el completado en la API de referencia.
+
+\guiasubapartado{8.4. Demostración}\label{guia:frontend:51}
+
+\texttt{DemoRepository} contiene mapas de usuarios, contraseñas, matrículas, personal, familias, tareas y fotos. Implementa las operaciones del contrato sin HTTP y mantiene la política de impedir nuevas matrículas al personal.
+
+Los cambios permanecen mientras viva esa instancia. Logout solo cierra la sesión; reiniciar o sustituir el repositorio vuelve a crear los datos. La demostración se activa con \texttt{DEMO=true} o por inyección en pruebas y se identifica con una banda visible.
+
+Una pérdida de conexión en modo real no activa demo. Tampoco equivale a demo conectarse a una base de datos con un nombre que contenga esa palabra.
+
+\guiaapartado{9. Pruebas y mantenimiento}\label{guia:frontend:52}
+
+\guiasubapartado{9.1. Organización de pruebas}\label{guia:frontend:53}
+
+\begin{tablaguia}{@{}L{4.1cm}L{11.9cm}@{}}
+\toprule
+\textbf{Archivo en \texttt{test/\allowbreak{}}} & \textbf{Cobertura principal} \\
+\midrule
+\endhead
+\texttt{domain\_test.dart} & Recuentos, formato de tareas, contraseñas, horario y temporizador. \\
+\texttt{api\_client\_test.dart} & HTTP simulado, Bearer, URI, errores, caché y cola. \\
+\texttt{main\_contract\_test.dart} & Contratos consumidos, perfil, ajustes, gestión administrativa y bloqueo del alta de personal. \\
+\texttt{screen\_flow\_test.dart} & Acceso por roles y recorridos de pantalla con demo. \\
+\texttt{staff\_student\_search\_test.dart} & Búsqueda, paginación y gestión de alumnos existentes con actualización del total. \\
+\texttt{limited\_server\_test.dart} & Presentación cuando se anuncian capacidades reducidas. \\
+\texttt{sin\_scroll\_test.dart} & Ajuste de recorridos objetivo a 1280 $\times$ 900. \\
+\texttt{accessibility\_test.dart} & Contraste, semántica, tamaño de controles y texto ampliado en los casos cubiertos. \\
+\texttt{ajustes\_del\_alumno\_test.dart} & Conversión de preferencias desde la respuesta de perfil. \\
+\texttt{acceso\_por\_dibujos\_test.dart} & Acceso de alumno con imágenes y secuencia gráfica. \\
+\bottomrule
+\end{tablaguia}
+
+Las pruebas de widgets construyen \texttt{AppState} con un repositorio controlado y lo inyectan en \texttt{AutovidaApp}. Al terminar, desmontan el árbol y liberan el estado para cancelar temporizadores y otros recursos.
+
+Las pruebas HTTP utilizan \texttt{MockClient}; no necesitan un servicio real. Las respuestas de prueba con texto acentuado deben declarar JSON UTF-8 de forma coherente con el decodificador.
+
+\guiasubapartado{9.2. Comandos}\label{guia:frontend:54}
+
+Desde \texttt{src/\allowbreak{}frontend}:
+
+\begin{codigo}
+flutter analyze
+flutter test
+flutter test test/main_contract_test.dart
+flutter test test/staff_student_search_test.dart
+\end{codigo}
+
+Compilaciones:
+
+\begin{codigo}
+flutter build web
+flutter build linux
+\end{codigo}
+
+La salida web está en \texttt{build/\allowbreak{}web}. Para Linux se utiliza la carpeta \texttt{bundle} con sus recursos. Una compilación no arranca el servicio ni modifica las condiciones de conexión del destino.
+
+Esta guía describe el árbol revisado el 01/12/2026. La evidencia de ejecuciones anteriores es histórica y no se debe tomar como resultado de la revisión actual.
+
+\guiasubapartado{9.3. Criterio para una modificación}\label{guia:frontend:55}
+
+Una modificación visual suele afectar a \texttt{screens}, \texttt{ui} o ambos. Una modificación de datos puede afectar también al modelo y al contrato del repositorio. Para mantener el reciclado de pantallas y funcionalidades, el recorrido recomendado es:
+
+\begin{enumerate}
+  \item Identificar la pantalla y la acción que cambian.
+  \item Revisar el modelo y el método de repositorio utilizados.
+  \item Mantener coherentes las implementaciones real y de demostración.
+  \item Resolver espera, error y resultado de navegación.
+  \item Actualizar la consulta o la versión compartida después de confirmar la operación.
+  \item Al volver de una ruta de edición, devolver un resultado tipado o invalidar/recargar la consulta; no confiar en una copia antigua recibida por constructor si los datos pudieron cambiar.
+  \item Extraer controles o comportamientos repetidos a \texttt{ui/\allowbreak{}widgets} o funciones de dominio cuando compartan la misma regla; parametrizar las diferencias explícitas (rol, modo de acceso, permisos) en vez de duplicar pantallas.
+  \item Tras confirmar que no hay diferencias sin guardar, ejecutar la prueba del recorrido, \texttt{flutter analyze} y las comprobaciones que correspondan.
+\end{enumerate}
+
+\textbf{Límites de esta revisión (01/12/2026):} no se ejecutaron pruebas automatizadas ni recorridos manuales de interfaz. El último \texttt{flutter analyze} observado devolvió 88 hallazgos informativos de deprecación de Flutter, sin errores ni avisos de nivel warning; no se pudo repetir en esta pasada porque \texttt{flutter} no está disponible en el PATH de PowerShell ni en WSL. La compilación Linux ya había finalizado correctamente en una ejecución anterior, pero no se repitió para esta revisión. La contraseña de alumno está fijada en cuatro elementos en frontend y backend y admite repetición. No se validó la subida contra un backend vivo, el uso en tablets físicas ni con TalkBack/alumnado real.
+
+La revisión de código confirma que los flujos principales tienen tratamiento de espera/error, permisos por rol, persistencia mediante repositorio y refresco al volver de editores. Esto no sustituye pruebas de integración ni comprobación visual en los tamaños objetivo. ARASAAC sigue sin implementarse; los puntos y límites concretos están en §5.7.
+
+\begin{tablaguia}{@{}L{5.67cm}L{10.33cm}@{}}
+\toprule
+\textbf{Tipo de cambio} & \textbf{Archivos de referencia} \\
+\midrule
+\endhead
+Identidad visual común & \texttt{ui/\allowbreak{}theme.dart}. \\
+Acceso y teclado visual & \texttt{login\_screen.dart}, \texttt{student\_classes\_screen.dart}. \\
+Presentación de agenda & \texttt{agenda\_screen.dart}, \texttt{days\_screen.dart}, \texttt{student\_grid.dart}. \\
+Formato o validación de tarea & \texttt{domain.dart}, \texttt{validation.dart}, \texttt{task\_editor\_screen.dart}. \\
+Sesión y notificaciones & \texttt{state/\allowbreak{}app\_state.dart}. \\
+Comunicación y errores & \texttt{api\_client.dart}, \texttt{repository.dart}. \\
+Datos de demo & \texttt{demo\_repository.dart}. \\
+Contadores o fotos desactualizados & Claves de carga, \texttt{classroomVersion}, \texttt{avatarVersion}. \\
+\bottomrule
+\end{tablaguia}
+
+La guía y las pruebas deben actualizarse cuando cambie un contrato consumido o un recorrido. El README conserva referencias históricas; para el comportamiento actual se deben utilizar los archivos y relaciones descritos aquí.
+
+

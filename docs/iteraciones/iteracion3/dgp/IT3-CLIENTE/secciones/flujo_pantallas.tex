@@ -1,0 +1,317 @@
+% ==============================================================================
+% GUÍA VISUAL DE PANTALLAS, PERMISOS Y NAVEGACIÓN (AUTOVIDA)
+% Basada en las capturas reales de la carpeta images/ (pantalla_01 .. pantalla_28).
+% ==============================================================================
+
+\newcommand{\fichapantalla}[6]{%
+  \par\addvspace{8pt}%
+  \noindent\begin{tcolorbox}[
+    colback=bgGray,
+    colframe=borderGray,
+    coltitle=white,
+    colbacktitle=clenchCyanDark,
+    fonttitle=\sffamily\bfseries\normalsize,
+    title={#1},
+    enhanced,
+    sharp corners,
+    boxrule=0.7pt,
+    top=3mm, bottom=3mm, left=3mm, right=3mm,
+    nobeforeafter,
+    breakable=false
+  ]
+  \begin{minipage}[t]{0.43\linewidth}
+    \vspace{0pt}
+    \centering
+    \figuraenmarcada{borderGray}{\includegraphics[width=\linewidth]{#2}}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.54\linewidth}
+    \vspace{0pt}
+    \small
+    \setlength{\parskip}{4pt}
+    {\color{clenchCyanDark}\textbf{Quién la ve:}} #3\par
+    {\color{clenchCyanDark}\textbf{Qué se puede hacer:}} #4\par
+    {\color{clenchMagenta}\textbf{Qué NO se puede hacer:}} #5\par
+    {\color{clenchCyanDark}\textbf{A dónde lleva:}} #6
+  \end{minipage}
+  \end{tcolorbox}%
+  \par\addvspace{4pt}%
+}
+
+\section{Flujo de pantallas, acciones permitidas y navegación}
+
+Este apartado describe pantalla por pantalla cómo funciona la aplicación \textbf{AUTOVIDA} desde el punto de vista de los cuatro tipos de usuario del centro (\textbf{Alumno}, \textbf{Personal del centro}, \textbf{Tutor familiar} y \textbf{Administrador}). Para cada pantalla se indica quién puede verla, qué acciones están permitidas, qué restricciones existen y a qué pantalla conduce cada acción.
+
+\subsection{Resumen rápido por tipo de usuario}
+
+\begin{tabularx}{\textwidth}{@{}L{2.8cm} L{3.0cm} Y Y@{}}
+\toprule
+\rowcolor{tableHeader}
+\textbf{Rol} & \textbf{Pantalla inicial} & \textbf{Qué puede hacer} & \textbf{Qué NO puede hacer} \\
+\midrule
+\textbf{Alumno} &
+  \textit{Mis tareas} (o vista de días si está activada) &
+  Elegir aula y perfil, iniciar sesión (PIN o pictogramas), ver sus tareas, ejecutarlas paso a paso, marcar \textit{Hoy no he podido} y cambiar su foto o accesibilidad si tiene permiso. &
+  No puede crear, editar ni borrar tareas; no ve datos ni agendas de otros alumnos; no puede cambiar su contraseña, aula ni permisos de acciones. \\
+\addlinespace[4pt]
+\textbf{Tutor familiar} &
+  \textit{Mis alumnos asociados} &
+  Consultar la agenda y detalles de los alumnos que tiene asociados; crear y editar tareas individuales fuera del horario escolar; ajustar la accesibilidad visual permitida. &
+  No ve alumnos sin asociar ni pantallas de aulas del centro; no puede crear ni editar tareas en horario escolar ni modificar tareas creadas por el personal del centro. \\
+\addlinespace[4pt]
+\textbf{Personal del centro} &
+  \textit{Mis aulas} &
+  Consultar sus aulas y todos sus alumnos; consultar agendas individuales; crear, editar y borrar tareas individuales y de toda el aula; configurar accesibilidad y retirar matrículas de un aula. &
+  No puede crear ni borrar aulas ni cuentas de usuario; no puede matricular alumnos nuevos en un aula ni acceder a aulas que no tiene asignadas. \\
+\addlinespace[4pt]
+\textbf{Administrador} &
+  \textit{Gestión de usuarios y aulas} &
+  Crear, editar y eliminar usuarios y aulas; fijar el rol al crear cuenta; cambiar aulas, fotos, contraseñas, asociaciones y accesibilidad de cualquier usuario. &
+  No cambia el rol de un usuario una vez creado; no gestiona tareas diarias ni agendas pedagógicas desde el panel de administración. \\
+\bottomrule
+\end{tabularx}
+
+\vspace{8pt}
+\begin{infobox}[title={Barra superior común en toda la aplicación}]
+\small
+Según la pantalla y los permisos del usuario activo, en la esquina superior aparecen botones fijos de navegación:
+\begin{listacuadrada}
+  \item \textbf{Volver} (flecha arriba a la izquierda): regresa a la pantalla anterior descartando cambios no guardados.
+  \item \textbf{Avatar de perfil} (icono de persona arriba a la derecha): abre \textit{Mis ajustes} o \textit{Ajustes}. En alumnos solo funciona si tienen activo el permiso \textit{Editar sus ajustes}.
+  \item \textbf{Inicio} (icono de casita): devuelve directamente a la pantalla inicial del rol conectado (\textit{Mis tareas}, \textit{Mis aulas}, \textit{Mis alumnos} o \textit{Panel de administración}).
+  \item \textbf{Salir} (icono de puerta): cierra la sesión activa y devuelve al flujo de inicio de sesión.
+\end{listacuadrada}
+\end{infobox}
+
+% ------------------------------------------------------------------------------
+\subsection{Recorrido 1: Acceso e inicio de sesión}
+% ------------------------------------------------------------------------------
+
+\noindent\textbf{Flujo habitual:} \textit{Pantalla 01} $\rightarrow$ (\textbf{Alumno}) \textit{Pantalla 03} $\rightarrow$ \textit{Pantalla 02} $\rightarrow$ \textit{Pantalla 26 o 27} $\rightarrow$ \textit{Pantalla 17}. \quad|\quad (\textbf{Personal / Tutor / Admin}) \textit{Pantalla 01} $\rightarrow$ \textit{Pantalla 04} $\rightarrow$ \textit{Pantalla 12, 14 o 05}.
+
+\fichapantalla{Pantalla 01 --- Selección de tipo de usuario}{images/pantalla_01_tipo_usuario.png}
+{Cualquier persona al entrar en la aplicación sin sesión iniciada.}
+{Elegir si se accede como \textbf{Alumno} (acceso visual por aula y foto) o como \textbf{Personal o Familia} (acceso con usuario y contraseña para personal, tutores y administradores).}
+{No se muestran tareas, aulas ni datos personales antes de identificarse. Tampoco permite registrarse ni crear cuentas nuevas.}
+{\textbf{Alumno} $\rightarrow$ Pantalla 03 (elección de aula) o Pantalla 02 si solo hay un aula.\\
+\textbf{Personal o Familia} $\rightarrow$ Pantalla 04 (inicio de sesión).}
+
+\fichapantalla{Pantalla 03 --- Elección de aula (acceso de alumnado)}{images/pantalla_03_eleccion_aula.png}
+{Alumnado al identificarse en la aplicación (también accesible como pantalla de arranque para alumnado en tableta compartida).}
+{Seleccionar el aula a la que pertenece el alumno (por ejemplo, \textit{Aula de la autonomía} o \textit{Taller de reprografía}). Desde la cabecera también se puede cambiar al acceso de personal y familia.}
+{No permite crear, editar ni eliminar aulas, ni ver tareas o datos del alumnado antes de elegir alumno y autenticarse.}
+{\textbf{Tarjeta de un aula} $\rightarrow$ Pantalla 02 (listado de alumnos de esa aula).\\
+\textbf{Personal o Familia} (cabecera) $\rightarrow$ Pantalla 04.}
+
+\fichapantalla{Pantalla 02 --- Selección de perfil de alumno («Encuéntrate»)}{images/pantalla_02_perfil_alumno.png}
+{Alumnado tras seleccionar su aula.}
+{Tocar la tarjeta con su foto y su nombre para identificarse. Si se equivocó de aula, puede volver atrás con la flecha superior.}
+{No permite añadir alumnos al aula ni modificar fotos o nombres desde aquí. Un alumno no matriculado en ese aula no aparecerá en esta lista.}
+{\textbf{Alumno con PIN numérico} $\rightarrow$ Pantalla 26.\\
+\textbf{Alumno con pictogramas} $\rightarrow$ Pantalla 27.}
+
+\fichapantalla{Pantalla 26 --- Contraseña numérica del alumno (4 dígitos)}{images/pantalla_26_login_numerico.png}
+{Alumnado cuya cuenta está configurada con acceso mediante PIN numérico.}
+{Introducir la clave de 4 números en el teclado grande, borrar el último dígito con \textbf{Borrar} y pulsar \textbf{Iniciar sesión} al completar los 4 números.}
+{No admite letras ni claves de longitud distinta a 4 cifras. El alumno no puede restablecer un PIN olvidado por sí mismo.}
+{\textbf{PIN correcto} $\rightarrow$ Pantalla 17 (\textit{Mis tareas}) o selección de días si está activada.\\
+\textbf{Volver} $\rightarrow$ Pantalla 02.}
+
+\fichapantalla{Pantalla 27 --- Contraseña por pictogramas del alumno (4 imágenes)}{images/pantalla_27_login_pictogramas.png}
+{Alumnado cuya cuenta está configurada con acceso adaptado mediante pictogramas.}
+{Seleccionar en orden la secuencia de 4 pictogramas, corregir con \textbf{Borrar} y confirmar con \textbf{Iniciar sesión}.}
+{No permite cambiar los pictogramas mostrados ni omitir la comprobación de acceso; una secuencia errónea muestra aviso e impide entrar.}
+{\textbf{Secuencia correcta} $\rightarrow$ Pantalla 17 (\textit{Mis tareas}) o selección de días.\\
+\textbf{Volver} $\rightarrow$ Pantalla 02.}
+
+\fichapantalla{Pantalla 04 --- Inicio de sesión (Personal, Tutores y Administración)}{images/pantalla_04_inicio_sesion.png}
+{Personal del centro, tutores familiares y administradores.}
+{Introducir \textbf{Usuario} y \textbf{Contraseña} (con botón para mostrar u ocultar la clave) y pulsar \textbf{Iniciar sesión}. La opción \textit{¿Has olvidado tu contraseña?} muestra un aviso informativo para solicitar ayuda a administración.}
+{No permite darse de alta ni cambiar la contraseña olvidada de forma autónoma sin un administrador. No sirve para abrir sesión de alumno.}
+{\textbf{Personal del centro} $\rightarrow$ Pantalla 12 (\textit{Mis aulas}).\\
+\textbf{Tutor familiar} $\rightarrow$ \textit{Mis alumnos asociados} (vista equivalente a Pantalla 14).\\
+\textbf{Administrador} $\rightarrow$ Pantalla 05 (\textit{Panel de gestión}).}
+
+% ------------------------------------------------------------------------------
+\subsection{Recorrido 2: Agenda y realización de tareas del Alumno}
+% ------------------------------------------------------------------------------
+
+\noindent\textbf{Flujo habitual:} \textit{Pantalla 17} (\textit{Mis tareas}) $\rightarrow$ \textit{Pantalla 18} (\textit{Detalle de tarea}) $\rightarrow$ ejecución paso a paso y cierre $\rightarrow$ \textit{Pantalla 17}.
+
+\fichapantalla{Pantalla 17 --- «Mis tareas» (Agenda del alumno)}{images/pantalla_17_tareas_alumno.png}
+{El propio alumno tras iniciar sesión, o el personal y tutores al consultar la agenda de un alumno.}
+{\textbf{Alumno:} ver sus tareas paginadas según su configuración, abrir una tarea para hacerla y entrar en \textit{Mis ajustes} desde su avatar (si tiene permiso).\\
+\textbf{Personal / Tutor:} ver las tareas del alumno, añadir una tarea con el botón \textbf{$+$}, editar tareas individuales permitidas y abrir la accesibilidad del alumno.}
+{El \textbf{alumno} no tiene botones para crear, modificar ni eliminar tareas. El \textbf{tutor} no puede crear ni editar tareas dentro del horario escolar ni tocar tareas del personal. Las tareas de \textit{Aula} tampoco se editan ni borran desde aquí.}
+{\textbf{Tarjeta de tarea} $\rightarrow$ Pantalla 18 (detalle de tarea).\\
+\textbf{Botón $+$} (solo personal/tutor) $\rightarrow$ Pantalla 16.\\
+\textbf{Avatar / Accesibilidad} $\rightarrow$ Pantalla 20 (alumno) o Pantalla 19/22 (personal/tutor).}
+
+\fichapantalla{Pantalla 18 --- Detalle de una tarea}{images/pantalla_18_detalle_tarea.png}
+{Alumnado al pulsar una tarea de su agenda, y personal o tutores al consultarla.}
+{Ver el pictograma, el origen (\textit{Aula} o individual), el estado (\textit{Pendiente}, \textit{Completada}, \textit{No realizada}) y el progreso de pasos. El \textbf{alumno} puede pulsar \textbf{Empezar tarea} (inicia los pasos guiados) o \textbf{Hoy no he podido}.}
+{En las tareas de \textbf{toda el aula}, el propio aviso indica que no se modifican ni eliminan desde esta ficha individual. El personal y los tutores no ejecutan los botones de respuesta del alumno.}
+{\textbf{Empezar tarea} (alumno) $\rightarrow$ guía paso a paso y pantalla de tarea completada $\rightarrow$ Pantalla 17.\\
+\textbf{Hoy no he podido} (alumno) $\rightarrow$ registra el estado y vuelve a Pantalla 17.\\
+\textbf{Volver / Inicio} $\rightarrow$ Pantalla 17.}
+
+% ------------------------------------------------------------------------------
+\subsection{Recorrido 3: Gestión de aulas y tareas (Personal del centro y Tutor familiar)}
+% ------------------------------------------------------------------------------
+
+\noindent\textbf{Flujo habitual (Personal):} \textit{Pantalla 12} $\rightarrow$ \textit{Pantalla 13} $\rightarrow$ \textit{Pantalla 15}, \textit{Pantalla 17} o \textit{Tareas del aula} $\rightarrow$ \textit{Pantalla 16} $\rightarrow$ \textit{Pantalla 28}.\\
+\noindent\textbf{Flujo habitual (Tutor familiar):} \textit{Pantalla 14} (\textit{Mis alumnos asociados}) $\rightarrow$ \textit{Pantalla 17} $\rightarrow$ \textit{Pantalla 16} $\rightarrow$ \textit{Pantalla 28}.
+
+\fichapantalla{Pantalla 12 --- «Mis aulas» (Inicio del personal del centro)}{images/pantalla_12_aulas_personal.png}
+{Personal del centro al iniciar sesión.}
+{Buscar por nombre entre sus aulas asignadas, ver cuántos alumnos tiene cada aula, entrar en un aula concreta o pulsar \textbf{Ver todos mis alumnos}.}
+{El personal no puede crear aulas nuevas ni eliminar aulas existentes (exclusivo de Administración). Tampoco ve aulas donde no esté asignado.}
+{\textbf{Tarjeta de aula} $\rightarrow$ Pantalla 13 (alumnado del aula).\\
+\textbf{Ver todos mis alumnos} $\rightarrow$ Pantalla 14 (listado global de sus alumnos).}
+
+\fichapantalla{Pantalla 13 --- Alumnado y opciones de un aula}{images/pantalla_13_alumnado_aula.png}
+{Personal del centro tras entrar en un aula desde \textit{Mis aulas}.}
+{Consultar la lista de alumnos del aula, abrir la agenda de cualquier alumno, pulsar \textbf{Tareas de toda el aula} para gestionar tareas grupales o abrir \textbf{Gestionar matrículas}.}
+{No permite matricular alumnos nuevos en el aula ni editar cuentas, roles o contraseñas de usuarios.}
+{\textbf{Tarjeta de alumno} $\rightarrow$ Pantalla 17 (agenda del alumno).\\
+\textbf{Gestionar matrículas} $\rightarrow$ Pantalla 15.\\
+\textbf{Tareas de toda el aula} $\rightarrow$ listado de tareas del aula (con creación en Pantalla 16).}
+
+\fichapantalla{Pantalla 15 --- Matrículas del aula (retirada de alumnos)}{images/pantalla_15_gestion_aula.png}
+{Personal del centro tras pulsar \textit{Gestionar matrículas} dentro de un aula.}
+{Consultar los alumnos ya matriculados en ese aula y retirar a un alumno del aula mediante el botón de baja. Pulsar \textbf{Cerrar matrículas} para replegar el panel.}
+{No permite añadir ni matricular alumnos nuevos en el aula (solo consultar y retirar matrículas existentes). Retirar a un alumno no borra su cuenta del sistema.}
+{\textbf{Cerrar matrículas} $\rightarrow$ regresa a la vista normal de la Pantalla 13.\\
+\textbf{Inicio} $\rightarrow$ Pantalla 12.}
+
+\fichapantalla{Pantalla 14 --- «Mis alumnos» (Personal o Tutor familiar)}{images/pantalla_14_alumnado_personal.png}
+{Personal del centro al elegir \textit{Ver todos mis alumnos}, y vista principal del Tutor familiar con sus alumnos asociados.}
+{Buscar alumnos por nombre o usuario y acceder a la agenda individual de cualquiera de los alumnos mostrados.}
+{El tutor familiar solo ve a los alumnos que un administrador le haya asociado; tampoco puede modificar asociaciones, datos personales ni aulas desde aquí.}
+{\textbf{Tarjeta de alumno} $\rightarrow$ Pantalla 17 (agenda del alumno).\\
+\textbf{Inicio} $\rightarrow$ Pantalla 12 (si es personal) o esta misma vista (si es tutor).}
+
+\fichapantalla{Pantalla 16 --- Crear o modificar tarea (Paso 1 de 2)}{images/pantalla_16_crear_tarea.png}
+{Personal del centro (para un alumno o toda el aula) y tutor familiar (para un alumno asociado).}
+{Elegir pictograma (\textbf{Elegir dibujo}), indicar nombre de tarea, fecha, hora de inicio y duración en minutos. Puede guardar directamente con \textbf{Crear sin pasos} o continuar a \textbf{Siguiente: pasos} para definir pasos guiados e imágenes de apoyo.}
+{No guarda datos incompletos o inválidos. El \textbf{tutor familiar} no puede crear ni editar tareas dentro del horario escolar (p. ej. 09:00--15:00 de lunes a viernes, indicado en el aviso), ni modificar tareas creadas por el personal.}
+{\textbf{Elegir dibujo} $\rightarrow$ Pantalla 28 (catálogo ARASAAC).\\
+\textbf{Siguiente: pasos} $\rightarrow$ paso 2 (editor de pasos de la tarea).\\
+\textbf{Crear sin pasos / Cancelar} $\rightarrow$ Pantalla 17 o tareas del aula.}
+
+\fichapantalla{Pantalla 28 --- Buscador de pictogramas ARASAAC}{images/pantalla_28_catalogo_pictogramas.png}
+{Personal del centro o tutores al pulsar \textit{Elegir dibujo} o \textit{Elegir pictograma} en una tarea o paso.}
+{Escribir una palabra clave, pulsar \textbf{Buscar} y seleccionar cualquiera de los pictogramas devueltos por el catálogo ARASAAC.}
+{No permite crear tareas completas desde aquí ni subir dibujos al catálogo público de ARASAAC; solo sirve para elegir la imagen del formulario en curso.}
+{\textbf{Pulsar un pictograma} $\rightarrow$ vuelve a Pantalla 16 (o al editor de pasos) con el dibujo seleccionado.\\
+\textbf{Volver} $\rightarrow$ regresa al formulario sin aplicar cambios.}
+
+% ------------------------------------------------------------------------------
+\subsection{Recorrido 4: Administración de usuarios y aulas}
+% ------------------------------------------------------------------------------
+
+\noindent\textbf{Flujo habitual:} \textit{Pantalla 05} (Usuarios) $\leftrightarrow$ \textit{Pantalla 06} (Aulas) $\rightarrow$ \textit{Pantalla 07 / 08} (Aulas) o \textit{Pantalla 09 / 10 / 11} (Usuarios).
+
+\fichapantalla{Pantalla 05 --- Panel de administración (Pestaña «Usuarios»)}{images/pantalla_05_panel_gestion.png}
+{Exclusivamente el usuario con rol Administrador.}
+{Cambiar entre \textbf{Usuarios} y \textbf{Aulas}, buscar usuarios, filtrar por aula o por rol, paginar resultados, entrar a editar cualquier usuario, borrar usuarios con el icono de papelera o crear una cuenta nueva.}
+{No permite gestionar ni editar tareas diarias de los alumnos desde el panel. Tampoco deja crear aulas sin cambiar antes a la pestaña \textit{Aulas}.}
+{\textbf{Tarjeta de usuario} $\rightarrow$ Pantalla 10 (editar usuario).\\
+\textbf{Crear usuario} $\rightarrow$ Pantalla 09.\\
+\textbf{Pestaña Aulas} $\rightarrow$ Pantalla 06.}
+
+\fichapantalla{Pantalla 06 --- Panel de administración (Pestaña «Aulas»)}{images/pantalla_06_gestion_aulas.png}
+{Exclusivamente el usuario con rol Administrador.}
+{Buscar aulas por nombre, ver el recuento de alumnos y personal de cada aula, abrir la edición de un aula, eliminar aulas o pulsar \textbf{$+$ Crear aula}.}
+{No gestiona las tareas grupales del aula ni permite editar datos de cuentas individuales desde esta lista.}
+{\textbf{Tarjeta de aula} $\rightarrow$ Pantalla 08 (modificar aula).\\
+\textbf{$+$ Crear aula} $\rightarrow$ Pantalla 07.\\
+\textbf{Pestaña Usuarios} $\rightarrow$ Pantalla 05.}
+
+\fichapantalla{Pantalla 07 --- Crear aula}{images/pantalla_07_crear_aula.png}
+{Administrador tras pulsar \textit{$+$ Crear aula} en la Pantalla 06.}
+{Escribir el \textbf{Nombre del aula} (obligatorio, hasta 50 caracteres) y pulsar \textbf{Guardar aula} o volver atrás.}
+{No admite nombres vacíos ni duplicados. No permite asignar alumnos ni personal durante la creación inicial (se hace después en la Pantalla 08).}
+{\textbf{Guardar aula / Volver} $\rightarrow$ Pantalla 06 (listado de aulas).}
+
+\fichapantalla{Pantalla 08 --- Modificar aula y gestionar sus miembros}{images/pantalla_08_editar_aula.png}
+{Administrador al seleccionar un aula en la Pantalla 06.}
+{Cambiar el nombre del aula, añadir o quitar \textbf{Personal asociado al aula}, matricular \textbf{Alumnos sin aula} con un toque y retirar \textbf{Alumnos del aula} con la flecha de retirada.}
+{Un alumno matriculado en otra aula no aparece en \textit{Alumnos sin aula} hasta que salga de su aula anterior o se cambie desde su propia ficha (Pantalla 10). No borra usuarios del sistema.}
+{\textbf{Guardar / Volver} $\rightarrow$ Pantalla 06 (pestaña Aulas).}
+
+\fichapantalla{Pantalla 09 --- Crear usuario}{images/pantalla_09_crear_usuario.png}
+{Administrador tras pulsar \textit{Crear usuario} en la Pantalla 05.}
+{Elegir foto, escribir \textbf{Nombre de usuario}, escoger el \textbf{Rol}, introducir nombre, apellidos y contraseña con confirmación (PIN de 4 dígitos o pictogramas si es alumno; contraseña de texto en otros roles).}
+{Como avisa el banner superior, \textbf{no se puede asignar aula, accesibilidad ni asociaciones antes de guardar la cuenta}. Además, el rol elegido ya no podrá modificarse después.}
+{\textbf{Elegir foto} $\rightarrow$ Pantalla 21.\\
+\textbf{Guardar} $\rightarrow$ crea el usuario y vuelve a Pantalla 05 (o permite abrir Pantalla 10).\\
+\textbf{Cancelar} $\rightarrow$ Pantalla 05.}
+
+\fichapantalla{Pantalla 10 --- Modificar usuario (cabecera, aula y accesos)}{images/pantalla_10_editar_usuario.png}
+{Administrador al entrar en la ficha de un usuario desde la Pantalla 05 (parte superior).}
+{Cambiar de aula al usuario, abrir \textbf{Permisos y accesibilidad}, abrir \textbf{Gestionar asociaciones} (alumno--personal/tutor), pulsar \textbf{Cambiar la foto} y editar usuario, nombre y apellidos.}
+{\textbf{No permite cambiar el Rol}: el selector aparece bloqueado con el mensaje \textit{«El rol se fija al crear la cuenta y no se puede cambiar»}.}
+{\textbf{Permisos y accesibilidad} $\rightarrow$ Pantalla 19/22 o permisos de rol.\\
+\textbf{Gestionar asociaciones} $\rightarrow$ pantalla de asociaciones.\\
+\textbf{Cambiar la foto} $\rightarrow$ Pantalla 21.\\
+\textbf{Bajar en la ficha} $\rightarrow$ Pantalla 11.}
+
+\fichapantalla{Pantalla 11 --- Modificar usuario (datos de cuenta, contraseña y guardado)}{images/pantalla_11_datos_personales.png}
+{Administrador al desplazarse a la parte inferior de \textit{Modificar usuario}.}
+{Completar la edición de datos de la cuenta, introducir opcionalmente una \textbf{Nueva contraseña} con su confirmación y pulsar \textbf{Guardar usuario} o \textbf{Cancelar}.}
+{Si la nueva contraseña y su confirmación no coinciden o no cumplen el formato del rol, impide guardar. No elimina cuentas desde esta pantalla.}
+{\textbf{Guardar usuario / Cancelar} $\rightarrow$ Pantalla 05 (panel de gestión).}
+
+% ------------------------------------------------------------------------------
+\subsection{Recorrido 5: Ajustes de perfil y accesibilidad}
+% ------------------------------------------------------------------------------
+
+\noindent\textbf{Flujo habitual:} \textit{Avatar superior} $\rightarrow$ \textit{Pantalla 20} (si es alumno) o \textit{Botón Accesibilidad} $\rightarrow$ \textit{Pantalla 19 / 22} $\rightarrow$ \textit{Pantalla 23 / 24 / 25} o \textit{Pantalla 21}.
+
+\fichapantalla{Pantalla 20 --- «Mis ajustes» (Menú de perfil del alumno)}{images/pantalla_20_ajustes_perfil.png}
+{El alumno tras pulsar su avatar en la cabecera (solo si tiene activo el permiso \textit{Editar sus ajustes}).}
+{Elegir entre cambiar su avatar en \textbf{Mi foto} o adaptar la apariencia en \textbf{Accesibilidad}.}
+{No permite cambiar contraseña, nombre, aula ni permisos de acceso. Si el permiso \textit{Editar sus ajustes} está desactivado, el alumno no puede entrar aquí.}
+{\textbf{Mi foto} $\rightarrow$ Pantalla 21.\\
+\textbf{Accesibilidad} $\rightarrow$ Pantalla 22 / Pantalla 25.\\
+\textbf{Volver / Inicio} $\rightarrow$ Pantalla 17.}
+
+\fichapantalla{Pantalla 21 --- Selector de foto de perfil («Mi foto»)}{images/pantalla_21_foto_perfil.png}
+{Un alumno desde \textit{Mis ajustes}, o el administrador y personal autorizado desde la edición o creación de usuarios.}
+{Explorar las páginas de avatares por defecto con \textbf{$<$} y \textbf{$>$}, escoger una imagen propia con el icono de cámara si está disponible y confirmar con \textbf{Guardar foto} o descartar con \textbf{Cancelar}.}
+{El botón \textbf{Guardar foto} permanece deshabilitado mientras no se seleccione una nueva imagen. No modifica ningún otro dato de la cuenta.}
+{\textbf{Guardar foto / Cancelar} $\rightarrow$ Pantalla 20 (alumno) o Pantalla 09 / 10 (administración).}
+
+\fichapantalla{Pantalla 19 --- Menú completo de Accesibilidad (Personalización, Apoyos y Acciones)}{images/pantalla_19_accesos_rapidos.png}
+{Administrador, personal responsable o tutor autorizado al abrir la accesibilidad de un alumno.}
+{Acceder a tres apartados independientes: \textbf{Personalización} (tamaño, colores, tareas y días), \textbf{Apoyos} (apoyos visuales, audio, contraste y tiempo) y \textbf{Acciones} (qué ajustes puede modificar el alumno por sí mismo).}
+{No modifica tareas ni datos personales desde este menú; cada bloque guarda sus propios cambios dentro de su pantalla.}
+{\textbf{Personalización} $\rightarrow$ Pantalla 24.\\
+\textbf{Apoyos} $\rightarrow$ Pantalla 23.\\
+\textbf{Acciones} $\rightarrow$ selector de permisos del alumno.}
+
+\fichapantalla{Pantalla 22 --- Menú simplificado de Accesibilidad (Personalización y Apoyos)}{images/pantalla_22_menu_accesibilidad.png}
+{Alumno o perfil autorizado en modo simplificado (sin el bloque de configuración de permisos \textit{Acciones}).}
+{Acceder a \textbf{Personalización} o a \textbf{Apoyos} del alumno mostrado en la cabecera.}
+{No permite habilitar ni deshabilitar los permisos propios de \textit{Acciones}.}
+{\textbf{Personalización} $\rightarrow$ Pantalla 24 / 25.\\
+\textbf{Apoyos} $\rightarrow$ Pantalla 23.}
+
+\fichapantalla{Pantalla 23 --- «Accesibilidad: Apoyos»}{images/pantalla_23_apoyos_visuales.png}
+{Administrador, personal responsable o usuario autorizado al entrar en \textit{Apoyos}.}
+{Activar o desactivar los cuatro interruptores de apoyo: \textbf{Apoyos visuales}, \textbf{Botones para escuchar}, \textbf{Alto contraste} y \textbf{Tiempo en números}. Pulsar \textbf{Guardar} para aplicar o \textbf{Cancelar} para descartar.}
+{Salir sin pulsar \textbf{Guardar} no conserva los cambios. No ajusta tamaño de letra ni paleta de colores (se hace en Personalización).}
+{\textbf{Guardar / Cancelar} $\rightarrow$ regresa a la Pantalla 19 o 22.}
+
+\fichapantalla{Pantalla 24 --- «Accesibilidad: Personalización» (gestión por personal/admin)}{images/pantalla_24_tamano_contraste.png}
+{Personal, tutor con permiso o administrador al configurar la vista de un alumno.}
+{Seleccionar \textbf{Tamaño de letra} (\textit{Normal}, \textit{Grande}, \textit{Muy grande}, \textit{Enorme}), \textbf{Tareas a la vez} (\textit{Una}, \textit{Dos}, \textit{Tres}, \textit{Todas}), \textbf{Días que puede ver} (\textit{Hoy}, \textit{Tres días}, \textit{Lun. a vie.}, \textit{Semana}) y \textbf{Colores}. Confirmar con \textbf{Guardar}.}
+{Los cambios no se aplican si se cancela; no edita permisos de \textit{Acciones} ni interruptores de \textit{Apoyos}.}
+{\textbf{Guardar / Cancelar} $\rightarrow$ regresa a la Pantalla 19 o 22.}
+
+\fichapantalla{Pantalla 25 --- «Accesibilidad: Personalización» (desde vista con perfil de alumno)}{images/pantalla_25_ajustes_vista_alumno.png}
+{Vista de personalización visual cuando se accede desde el entorno del alumno (incluye el botón directo de perfil en la barra superior).}
+{Ajustar \textbf{Tamaño de letra}, \textbf{Tareas a la vez}, \textbf{Días que puede ver} y \textbf{Colores}, y confirmar con \textbf{Guardar} o descartar con \textbf{Cancelar}.}
+{No permite alterar contraseña, aula, tareas ni asociaciones familiares.}
+{\textbf{Guardar / Cancelar} $\rightarrow$ vuelve a Pantalla 20 (\textit{Mis ajustes}) o Pantalla 22.\\
+\textbf{Inicio} $\rightarrow$ Pantalla 17 (\textit{Mis tareas}) ya actualizada con los nuevos ajustes.}
