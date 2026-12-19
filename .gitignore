@@ -178,3 +178,4 @@ scratch/
 **/linux/flutter/generated_plugins.cmake
 **/flutter/ephemeral/
 
+*.md#
