@@ -133,3 +133,10 @@ def test_admin_consulta_una_cuenta_concreta(client):
     r = client.get("/users/parent/madre", headers=as_user("admin"))
     assert r.status_code == 200
     assert r.json()["username"] == "madre"
+
+@pytest.mark.parametrize("rol,usuario", [("staff", "lucia"), ("parent", "madre")])
+def test_personal_y_tutor_cambian_su_propia_contrasena(client, rol, usuario):
+    r = client.put(f"/users/{rol}/{usuario}", json={"password": "Nueva1234"}, headers=as_user(usuario))
+    assert r.status_code == 200
+    r = client.post("/auth/login", json={"username": usuario, "password": "Nueva1234", "role": rol})
+    assert r.status_code == 200
