@@ -403,10 +403,9 @@ class UsersManagementDB:
                 return _error(ErrorCode.INVALID_REQUEST)
             if actor_role is not None and actor_role.lower() != "admin":
                 actor = actor_role.lower()
-                if actor in {"parent", "staff"}:
+                if actor in {"parent", "staff"} and source_role == "student":
                     if (
-                        source_role != "student"
-                        or not access_settings
+                        not access_settings
                         or passwd_plain is not None
                         or new_username is not None
                         or new_role is not None

@@ -1,0 +1,104 @@
+% ==============================================================================
+% SECCIÓN 3: DOCUMENTOS GENERADOS DURANTE EL DESARROLLO
+% ==============================================================================
+\newpage
+\section{Documentos generados durante el desarrollo}
+
+\subsection{Documentos generados en el backend}
+
+\subsubsection{Diagrama Entidad Relación de la Base de Datos}
+
+\begin{center}
+  \includegraphics[width=\textwidth]{images/diagrama_er.png}
+\end{center}
+
+\noindent\textbf{Novedades respecto a la iteración 1.} El modelo incorpora la ejecución de tareas
+por el alumnado: la relación \texttt{stud\_task} guarda ahora, por alumno y día, el estado de la
+tarea (pendiente, en curso, en pausa, completada o no completada), el tiempo restante del
+temporizador y el día de origen cuando una tarea no completada pasa al día siguiente. Se añaden la
+tabla \texttt{stud\_step}, para que cada alumno marque sus propios pasos;
+\texttt{task\_notifications}, para avisar a familias y personal; y \texttt{passwords}, el catálogo
+de imágenes para la contraseña gráfica, que se activa con \texttt{stud\_access\_img\_pwd}. Tareas y
+pasos admiten un pictograma de ARASAAC, y la foto de perfil pasa a ser común a todas las cuentas.
+Se eliminan los correos de administración, personal y familias.
+
+\newpage
+\subsubsection{Guía para iniciar el backend}
+
+\input{secciones/03a_guia_iniciar_backend.tex}
+
+\newpage
+\subsubsection{Guía de uso del backend}
+
+\input{secciones/03b_guia_uso_backend.tex}
+
+\newpage
+\subsubsection{Guía de errores del backend}
+
+\input{secciones/03c_guia_errores_backend.tex}
+
+\newpage
+\subsection{Documentos generados en el frontend}
+
+\subsubsection{Flujo de pantallas del frontend}
+
+El flujo de pantallas del frontend es demasiado grande para visualizarlo correctamente en este pdf.
+Se puede encontrar en el repositorio de GitHub, en el archivo
+\texttt{docs/Pantallas/flujo-pantallas-sprint2.png}. Se recomienda descargar el archivo para
+visualizarlo a resolución completa.
+
+\subsubsection{Pantallas del frontend}
+
+\filadecapturas{images/pantalla_01_tipo_usuario.png}{Selección del tipo de usuario: alumno o personal y familia.}
+               {images/pantalla_02_perfil_alumno.png}{Selección del perfil de alumno.}
+
+\filadecapturas{images/pantalla_03_eleccion_aula.png}{Selección del aula a la que se desea acceder.}
+               {images/pantalla_04_inicio_sesion.png}{Inicio de sesión en la aplicación.}
+
+\filadecapturas{images/pantalla_05_panel_gestion.png}{Panel general de gestión de usuarios y aulas.}
+               {images/pantalla_06_gestion_aulas.png}{Gestión de las aulas creadas.}
+
+\filadecapturas{images/pantalla_07_crear_aula.png}{Formulario para crear un aula.}
+               {images/pantalla_08_editar_aula.png}{Edición de los datos y miembros del aula.}
+
+\filadecapturas{images/pantalla_09_crear_usuario.png}{Formulario para crear una cuenta de usuario.}
+               {images/pantalla_10_editar_usuario.png}{Edición de la cuenta y preferencias de accesibilidad.}
+
+\filadecapturas{images/pantalla_11_datos_personales.png}{Edición de datos personales y contraseña.}
+               {images/pantalla_12_aulas_personal.png}{Aulas asignadas al personal.}
+
+\filadecapturas{images/pantalla_13_alumnado_aula.png}{Alumnado inscrito en un aula.}
+               {images/pantalla_14_alumnado_personal.png}{Listado del alumnado del personal.}
+
+\filadecapturas{images/pantalla_15_gestion_aula.png}{Gestión del aula y asignación de alumnado.}
+               {images/pantalla_16_crear_tarea.png}{Creación de una tarea con pasos y temporizador.}
+
+\filadecapturas{images/pantalla_17_tareas_alumno.png}{Listado de tareas asignadas al alumno.}
+               {images/pantalla_18_detalle_tarea.png}{Detalle de la tarea e inicio de la actividad.}
+
+\filadecapturas{images/pantalla_19_accesos_rapidos.png}{Accesos rápidos a las opciones de accesibilidad.}
+               {images/pantalla_20_ajustes_perfil.png}{Ajustes del perfil del alumno.}
+
+\filadecapturas{images/pantalla_21_foto_perfil.png}{Selección de la foto de perfil.}
+               {images/pantalla_22_menu_accesibilidad.png}{Menú de opciones de accesibilidad.}
+
+\filadecapturas{images/pantalla_23_apoyos_visuales.png}{Configuración de apoyos visuales y auditivos.}
+               {images/pantalla_24_tamano_contraste.png}{Configuración del tamaño, contraste y colores.}
+
+\filadecapturas{images/pantalla_25_ajustes_vista_alumno.png}{Ajustes de accesibilidad en la vista del alumno.}
+               {images/pantalla_26_login_numerico.png}{Inicio de sesión con contraseña numérica.}
+
+\filadecapturas{images/pantalla_27_login_pictogramas.png}{Inicio de sesión con contraseña de pictogramas.}
+               {images/pantalla_28_catalogo_pictogramas.png}{Selección de pictogramas para tareas y pasos.}
+
+\newpage
+\subsubsection{Guía del frontend}
+
+\input{secciones/03d_guia_frontend.tex}
+
+\newpage
+\subsection{Documentos comunes al frontend y backend}
+
+\subsubsection{Guía para lanzar el sistema (backend + frontend)}
+
+\input{secciones/03e_guia_lanzar_sistema.tex}

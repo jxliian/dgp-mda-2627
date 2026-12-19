@@ -1,0 +1,180 @@
+% ==============================================================================
+% SECCIÓN 3: INFORME DE PRUEBAS Y GESTIÓN DE CALIDAD (DC-03)
+% ==============================================================================
+\newpage
+\section{Informe de Pruebas y Gestión de Calidad (DC-03)}
+
+Este informe registra las pruebas de integración del backend de AUTOVIDA realizadas durante el
+\textbf{sprint 2}.
+
+\subsection{Identificación}
+
+\begin{listacuadrada}
+  \item \textbf{Proyecto:} AUTOVIDA.
+  \item \textbf{Referencia documental:} DC-03, Informes de pruebas y gestión de calidad.
+  \item \textbf{Iteración evaluada:} Sprint 2.
+  \item \textbf{Fecha del informe y de la última ejecución:} 02/12/2026.
+  \item \textbf{Responsable de calidad:} Gestor de calidad --- Yeray Rodríguez Navas.
+  \item \textbf{Resultado global:} 447 casos correctos y 0 fallos.
+\end{listacuadrada}
+
+\subsection{Alcance y criterios de aceptación}
+
+\textbf{Funcionalidades incluidas:} Pruebas de integración HTTP del backend que comprueban la
+respuesta de la API y el estado persistido en PostgreSQL. El alcance cubre autenticación y sesiones;
+cuentas y permisos; asociaciones de alumnado, familias, personal y clases; tareas individuales y de
+clase; agendas; pasos de tareas; pausa, reanudación y reprogramación; imágenes para contraseñas
+gráficas; pictogramas ARASAAC; inicio de tareas con su primer paso y temporizador; marcado de tareas
+como completadas o no completadas y progreso de sus pasos; formato de la contraseña del alumnado; y
+el resto de funcionalidades del sprint 1 recogidas en la suite.
+
+\textbf{Requisitos e historias de usuario:} HU-02, HU-03, HU-05, HU-07, HU-08, HU-12, HU-13 y HU-15;
+SCRUM-707 a SCRUM-710; SCRUM-50; consulta de agenda y gestión de pasos; pausa y reanudación de
+tareas; pictogramas ARASAAC; y funcionalidades restantes del sprint 1. Las tareas alternativas
+(\texttt{PUT /student-tasks/\{task\_id\}/alternative}) quedan fuera del alcance.
+
+\textbf{Criterios de aceptación comprobados:} Se verifica el control de sesión y permisos por rol, la
+validación de entradas, la consulta y persistencia de datos, las restricciones de horario escolar, la
+gestión de tareas y pasos, y el tratamiento de conflictos al reanudar tareas. También se comprueba
+que los avisos de conflicto se dirigen al personal creador o a los tutores que correspondan. Los
+casos parametrizados cuentan cada combinación como un caso independiente.
+
+\subsection{Entorno y método de prueba}
+
+\begin{listacuadrada}
+  \item \textbf{Tipo de prueba:} Integración HTTP contra la API real, con comprobaciones de
+        persistencia en PostgreSQL.
+  \item \textbf{Base de datos:} Se utiliza \texttt{autovida\_test}, independiente de la base de
+        desarrollo \texttt{autovida\_db}. Se elimina y crea de nuevo en cada ejecución con el script
+        oficial \texttt{docs/diseno\_arquitectura/modelado\_datos/CreacionTablas.sqlscript}.
+  \item \textbf{Preparación de datos:} Antes de cada caso se vacían las tablas y se cargan datos
+        ficticios; las pruebas no usan datos de alumnado real. Cada caso prepara mediante la API las
+        tareas y pasos que necesita.
+  \item \textbf{Requisitos:} Contenedor \texttt{autovida\_postgres} en marcha, variable
+        \texttt{DB\_PASSWORD} en \texttt{src/backend/proyectFastAPI/.env} y uv instalado.
+  \item \textbf{Comando de ejecución:} \texttt{uv run -{}-with pytest python -m pytest
+        ../../../tests/integration -v}, desde \texttt{src/backend/proyectFastAPI}.
+\end{listacuadrada}
+
+Se emplea PostgreSQL porque el backend utiliza instrucciones como \texttt{FOR UPDATE} y
+\texttt{LOCK TABLE}, que no están disponibles en algunos motores más ligeros.
+
+\subsection{Resultados de las pruebas}
+
+La última ejecución de la suite completa se realizó el 02/12/2026. Finalizaron correctamente los 447
+casos, incluidos los 33 casos de pictogramas ARASAAC.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{3.4cm}|>{\centering\arraybackslash}p{1.4cm}|>{\raggedright\arraybackslash}X|}
+\hline
+Resultado & Casos & Observaciones / referencia a evidencias \\
+\hline
+Correctas & 447 & Todos los casos de la suite de integración finalizaron correctamente. \\
+\hline
+Fallidas & 0 & No se registraron fallos. \\
+\hline
+Bloqueadas & 0 & No se informaron casos bloqueados. \\
+\hline
+Total ejecutado & 447 & El total incluye las combinaciones parametrizadas y los 33 casos ARASAAC. \\
+\hline
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{2.6cm}|}
+\hline
+\rowcolor{tableHeader}
+\textbf{Área} & \textbf{Comprobaciones y requisitos asociados} & \textbf{Resultado / evidencia} \\
+\hline
+\textbf{Autenticación y cuentas} & Inicio y cierre de sesión, tokens, consultas y eliminación de cuentas; HU-02, HU-03 y HU-05. & Correcto. \\
+\hline
+\textbf{Asociaciones y clases} & Vínculos entre alumnado, familias, personal y clases; HU-07 y HU-08. & Correcto. \\
+\hline
+\textbf{Tareas y agenda} & Creación, consulta, eliminación y reglas de horario; HU-12, HU-13 y HU-15. & Correcto. \\
+\hline
+\textbf{Pasos, pausa y reanudación} & Ciclo de vida de pasos, persistencia del tiempo restante, reprogramación, solapamientos y avisos al responsable. & Correcto. \\
+\hline
+\textbf{Inicio y cierre de tareas} & Primer paso y temporizador al iniciar; marcado como completada o no completada, traslado al día siguiente y progreso de pasos; SCRUM-50. & Correcto. \\
+\hline
+\textbf{Contraseñas gráficas y pictogramas} & Gestión de imágenes de acceso, SCRUM-707 a SCRUM-710, formato fijo de la contraseña del alumnado, y persistencia/validación de 33 casos ARASAAC. & Correcto. \\
+\hline
+\textbf{Resto de funcionalidades} & Pruebas de regresión de funcionalidades del sprint 1, incluidos usuarios, tareas de clase y fotos de perfil. & Correcto. \\
+\hline
+\end{tabularx}
+\end{center}
+
+\subsection{Incidencias detectadas}
+
+En la última ejecución no se registraron incidencias: los 447 casos finalizaron correctamente y no
+hubo fallos. La suite comprueba respuestas HTTP y persistencia; sus datos son ficticios y se aíslan
+de la base de desarrollo.
+
+\subsection{Valoración de la calidad del producto}
+
+La suite completa de integración se ejecutó y sus 447 casos finalizaron correctamente. La valoración
+se limita a las funcionalidades cubiertas por esas pruebas.
+
+\begin{listacuadrada}
+  \item \textbf{Funcionalidad:} Correcta para el alcance automatizado; 447 casos superados y ninguno
+        fallido.
+  \item \textbf{Seguridad y permisos:} Se verifican sesiones, roles y acceso a datos propios o
+        ajenos.
+  \item \textbf{Validación e integridad de datos:} Se comprueban datos inválidos, persistencia y
+        reglas de negocio en PostgreSQL.
+  \item \textbf{Accesibilidad y rendimiento:} No evaluados en esta suite; no constan pruebas
+        especializadas ni métricas de carga.
+\end{listacuadrada}
+
+\textbf{Valoración global:} Apta para el alcance funcional cubierto por la suite de integración del
+sprint 2. Esta conclusión se limita a los 447 casos ejecutados; no sustituye evaluaciones de
+accesibilidad, rendimiento ni una revisión de seguridad independiente.
+
+\subsection{Calidad del proceso}
+
+\begin{listacuadrada}
+  \item \textbf{Independencia de los casos:} La base de pruebas se reinicia y se cargan datos
+        ficticios antes de cada caso; ninguna prueba depende del resultado de otra.
+  \item \textbf{Regresión:} Se ejecutó la suite completa, incluidos los casos del sprint 1,
+        pausa/reanudación, inicio y cierre de tareas, imágenes de contraseñas gráficas y pictogramas
+        ARASAAC.
+  \item \textbf{Validación de la suite:} En una copia del código se introdujeron deliberadamente
+        ocho fallos, que fueron detectados por las pruebas iniciales. Además, las pruebas de
+        \texttt{test\_sprint1.py} detectaron dos defectos reales del backend, ya corregidos:
+        referencias incorrectas a campos de accesibilidad y rechazo de imágenes PNG.
+  \item \textbf{Decisiones de calidad:} La ejecución se considera válida para el alcance probado; no
+        quedan pruebas marcadas como \texttt{xfail}.
+\end{listacuadrada}
+
+\subsection{Limitaciones y riesgos}
+
+\begin{listacuadrada}
+  \item \textbf{Limitaciones de la revisión:} La evaluación cubre pruebas automatizadas de
+        integración del backend. No constan pruebas especializadas de accesibilidad, rendimiento,
+        compatibilidad entre navegadores ni revisión de seguridad independiente.
+  \item \textbf{Fuera de alcance:} Las tareas alternativas no forman parte de este ciclo de pruebas.
+  \item \textbf{Decisiones pendientes:} El tratamiento de los festivos requiere el calendario del
+        centro. Por ahora, las tareas familiares durante la mañana del fin de semana no se permiten.
+  \item \textbf{Dependencias del entorno:} Para reproducir la suite se requieren PostgreSQL,
+        \texttt{DB\_PASSWORD} en \texttt{src/backend/proyectFastAPI/.env} y uv.
+\end{listacuadrada}
+
+\subsection{Conclusión y acciones siguientes}
+
+\textbf{Conclusión:} La suite de integración del sprint 2, ejecutada el 02/12/2026, finalizó con 447
+casos correctos y 0 fallos. Los resultados respaldan la valoración de apta para el alcance
+automatizado descrito. La accesibilidad, el rendimiento y las tareas alternativas no se evaluaron.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{4.4cm}|>{\raggedright\arraybackslash}X|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{2.2cm}|}
+\hline
+Acción siguiente & Resultado esperado / criterio de cierre & Responsable & Fecha objetivo \\
+\hline
+Definir el tratamiento horario de los festivos cuando esté disponible el calendario del centro. & Incorporar las reglas acordadas y sus casos de prueba a la suite. & Equipo del proyecto & Pendiente del calendario \\
+\hline
+Planificar evaluaciones de accesibilidad y rendimiento. & Registrar herramientas, criterios, escenarios, métricas y resultados en un informe posterior. & Gestor de calidad & Próxima revisión \\
+\hline
+\end{tabularx}
+\end{center}
