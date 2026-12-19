@@ -29,8 +29,14 @@ enum UserRole {
 }
 
 class AccessSettings {
-  AccessSettings([Json? source]) : values = {...defaults, ...?source};
+  AccessSettings([Json? source])
+    : values = {...defaults, ...?source},
+      knownKeys = {...(source?.keys ?? defaults.keys)};
   final Json values;
+
+  /// Campos recibidos o elegidos explícitamente; las asociaciones pueden
+  /// devolver solo la identidad. Los demás valores son propuestas locales.
+  final Set<String> knownKeys;
 
   /// Todo nace apagado, apoyos y permisos: se activan uno a uno con la familia
   /// y el tutor, según lo que cada alumno necesite. En particular, de base un
@@ -54,12 +60,16 @@ class AccessSettings {
     // día. El servidor lo crea en `true`, igual que aquí.
     'stud_access_mainpage_tasks': true,
     'stud_access_npwd_imgs_visible': 10,
+    'stud_access_notifications': true,
+    'stud_access_notice_minutes': 5,
   };
   bool flag(String key) => values['stud_access_$key'] == true;
   int number(String key) => (values['stud_access_$key'] as num).toInt();
   String color(String key) => values['stud_access_$key'] as String;
   Json toJson() => {for (final key in defaults.keys) key: values[key]};
-  AccessSettings copy() => AccessSettings(toJson());
+  AccessSettings copy() => AccessSettings(toJson())
+    ..knownKeys.clear()
+    ..knownKeys.addAll(knownKeys);
 }
 
 class AppUser {
@@ -83,7 +93,9 @@ class AppUser {
     avatarUrl: json['avatar_url'] as String?,
     access: AccessSettings({
       for (final key in AccessSettings.defaults.keys)
-        if (json[key] != null) key: json[key],
+        if ((json['accessibility'] as Map?)?[key] ?? json[key]
+            case final Object value)
+          key: value,
     }),
   );
   Json toJson() => {

@@ -80,7 +80,13 @@ abstract class AutovidaRepository {
   Future<void> addStaff(String classroom, String username);
   Future<void> removeStaff(String classroom, String username);
   Future<void> enroll(String classroom, String username, {bool remove = false});
-  Future<List<AppUser>> linkedStudents(AppUser user);
+
+  /// El listado normal devuelve identidad. La edición solicita también los
+  /// valores actuales, protegidos por la asociación de la cuenta autenticada.
+  Future<List<AppUser>> linkedStudents(
+    AppUser user, {
+    bool includeAccessibility = false,
+  });
   Future<List<AppUser>> parents(String student);
   Future<void> linkParent(String student, String parent, {bool remove = false});
   Future<List<AgendaTask>> agenda(
@@ -617,6 +623,24 @@ class LiveRepository implements AutovidaRepository {
 
   @override
   Future<void> saveUser(Json payload, {AppUser? previous}) async {
+    final noticeError = studentNoticeSettingsError(
+      payload,
+      isAdmin: _user?.role == UserRole.admin,
+    );
+    if (noticeError != null) throw ApiException(noticeError);
+    if (previous?.role == UserRole.student &&
+        (_user?.role == UserRole.parent || _user?.role == UserRole.staff)) {
+      if (payload.isEmpty ||
+          payload.keys.any(
+            (key) => !AccessSettings.defaults.containsKey(key),
+          )) {
+        throw const ApiException('Solo puedes modificar la accesibilidad.');
+      }
+      final linked = await linkedStudents(_user!);
+      if (!linked.any((student) => student.username == previous!.username)) {
+        throw const ApiException('No tienes acceso a este alumno.');
+      }
+    }
     final credentialError = studentCredentialChangesError(
       payload,
       previous: previous,
@@ -770,12 +794,16 @@ class LiveRepository implements AutovidaRepository {
   }
 
   @override
-  Future<List<AppUser>> linkedStudents(AppUser user) async {
+  Future<List<AppUser>> linkedStudents(
+    AppUser user, {
+    bool includeAccessibility = false,
+  }) async {
     final type = user.role == UserRole.parent ? 'parents' : 'staff';
     return _userList(
       await api.request(
         'GET',
         '/student-links/$type/${segment(user.username)}/students',
+        query: {if (includeAccessibility) 'include_accessibility': 'true'},
       ),
       'students',
       role: UserRole.student,

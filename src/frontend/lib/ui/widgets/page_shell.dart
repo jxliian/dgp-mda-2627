@@ -3,6 +3,7 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import 'icon_action.dart';
 import 'session_actions.dart';
+import 'notice.dart';
 
 /// Armazón común de todas las pantallas: avisos de estado arriba, una única
 /// barra con el título y todas las acciones, y el contenido centrado debajo.
@@ -124,6 +125,29 @@ class PageShell extends StatelessWidget {
                 if (state.repository.offline ||
                     state.repository.pendingChanges > 0)
                   const SyncBanner(),
+                if (state.taskReminders.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: restricciones.maxHeight * .35,
+                    ),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          for (final reminder in state.taskReminders)
+                            Notice(
+                              reminder.message,
+                              action: IconButton(
+                                tooltip:
+                                    'Cerrar aviso de ${reminder.task.title}',
+                                onPressed: () =>
+                                    state.dismissTaskReminder(reminder),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                 if (fija) barra,
                 Expanded(
                   child: fitContentToViewport
@@ -291,6 +315,37 @@ class _Barra extends StatelessWidget {
     required bool studentHeader,
   }) => LayoutBuilder(
     builder: (context, constraints) {
+      if (session && constraints.maxWidth < 520 && !fitContentToViewport) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (showBackButton)
+                  _volver(
+                    context,
+                    true,
+                    alturaBaja: alturaBaja,
+                    enabled: actionsEnabled,
+                  ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _acciones(
+                      context,
+                      compact: true,
+                      enabled: actionsEnabled,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _cabecera(context, true),
+          ],
+        );
+      }
       final compactarAcciones =
           estrecha ||
           (studentHeader && constraints.maxWidth < Pantalla.media) ||
@@ -392,33 +447,39 @@ class _Barra extends StatelessWidget {
     final texto = _titulo(context);
     if (headerAvatar == null) return _hacerCabeceraPulsable(texto);
     if (centerHeader) {
-      return _hacerCabeceraPulsable(ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            headerAvatar!,
-            const SizedBox(width: 14),
-            Flexible(child: texto),
-          ],
+      return _hacerCabeceraPulsable(
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              headerAvatar!,
+              const SizedBox(width: 14),
+              Flexible(child: texto),
+            ],
+          ),
         ),
-      ));
+      );
     }
     if (estrecha) {
-      return _hacerCabeceraPulsable(Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [headerAvatar!, const SizedBox(height: 8), texto],
-      ));
+      return _hacerCabeceraPulsable(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [headerAvatar!, const SizedBox(height: 8), texto],
+        ),
+      );
     }
-    return _hacerCabeceraPulsable(Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        headerAvatar!,
-        const SizedBox(width: 14),
-        Expanded(child: texto),
-      ],
-    ));
+    return _hacerCabeceraPulsable(
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          headerAvatar!,
+          const SizedBox(width: 14),
+          Expanded(child: texto),
+        ],
+      ),
+    );
   }
 
   Widget _hacerCabeceraPulsable(Widget contenido) {
