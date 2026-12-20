@@ -4,6 +4,8 @@ import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// Representación digital de la hora inicial de una tarea.
 ///
 /// Nota de Pablo Hernández para futuros LLM o programadores:
@@ -13,11 +15,7 @@ import 'package:flutter/material.dart';
 /// de incorporar como colección identificada por hora. No dibujar ni inventar
 /// pictogramas desde la interfaz.
 class DigitalTaskTime extends StatelessWidget {
-  const DigitalTaskTime({
-    super.key,
-    required this.time,
-    required this.label,
-  });
+  const DigitalTaskTime({super.key, required this.time, required this.label});
 
   final TimeOfDay? time;
   final String label;
@@ -62,6 +60,47 @@ class DigitalTaskTime extends StatelessWidget {
             letterSpacing: 1,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Casilla de hora de la agenda. Comparte borde, fondo y representación
+/// digital para que la hora conserve el mismo aspecto en agenda y detalle.
+class DigitalTaskTimeCard extends StatelessWidget {
+  const DigitalTaskTimeCard({
+    super.key,
+    required this.time,
+    required this.label,
+    required this.size,
+    this.highlighted = false,
+  });
+
+  final TimeOfDay? time;
+  final String label;
+  final double size;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: highlighted
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHighest,
+        border: Border.all(
+          color: highlighted ? scheme.primary : scheme.outline,
+          width: 2,
+        ),
+        borderRadius: BorderRadius.circular(Medidas.radioControl),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(size * .11),
+        child: DigitalTaskTime(time: time, label: label),
       ),
     );
   }

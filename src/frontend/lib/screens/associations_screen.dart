@@ -143,6 +143,7 @@ class _AssociationsScreenState extends State<AssociationsScreen> {
     title: persona.displayName,
     subtitle: persona.username,
     icon: Icons.person_outline,
+    showEdge: false,
     onTap: null,
     trailing: esPersonal
         ? null
@@ -162,9 +163,7 @@ class _AssociationsScreenState extends State<AssociationsScreen> {
     child: FilledButton.icon(
       onPressed: ocupado ? null : () => _elegirYAsociar(yaAsociados),
       icon: const Icon(Icons.add),
-      label: Text(
-        esAlumno ? 'Asociar un tutor familiar' : 'Asociar un alumno',
-      ),
+      label: Text(esAlumno ? 'Asociar un tutor familiar' : 'Asociar un alumno'),
     ),
   );
 

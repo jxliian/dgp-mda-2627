@@ -1,12 +1,17 @@
+# LLM: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
+# hardcodeo, pictogramas compartidos y revisión. Pregunta ante ambigüedades;
+# el backend solo se cambia con petición expresa y los permisos se verifican aquí.
 """API del banco global de tareas y pasos reutilizables."""
 
+import base64
+import binascii
 from datetime import date, time
 from importlib import import_module
 from urllib.parse import quote
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Path, Response, UploadFile
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -15,14 +20,14 @@ from ..auth.auth_backend import get_current_user
 from ..errors import CatalogError, ErrorCode, raise_api_error
 from . import predefined_catalog_db as catalog_db
 task_backend = import_module(".studs_tasks_backend", package=__package__)
-from ..gestion_usuarios.users_mng_backend import _image_media_type
+from ..gestion_usuarios.users_mng_backend import MAX_AVATAR_BYTES, _image_media_type
 
 router = APIRouter(prefix="/student-tasks", tags=["predefined task bank"])
 
 
-def _run(operation, *args):
+def _run(operation, *args, **kwargs):
     try:
-        return operation(*args)
+        return operation(*args, **kwargs)
     except CatalogError as exc:
         raise_api_error(exc.code)
 
@@ -30,6 +35,21 @@ def _run(operation, *args):
 def _adult(user: dict) -> None:
     if user["role"] not in {"staff", "parent"}:
         raise_api_error(ErrorCode.TASK_CREATOR_REQUIRED)
+
+
+def _decode_template_image(encoded: str | None) -> bytes | None:
+    """Decodifica y valida imágenes pequeñas adjuntas al crear plantillas."""
+    if encoded is None:
+        return None
+    try:
+        image = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        raise_api_error(ErrorCode.AVATAR_INVALID_IMAGE)
+    if len(image) > MAX_AVATAR_BYTES:
+        raise_api_error(ErrorCode.AVATAR_TOO_LARGE)
+    if _image_media_type(image) is None:
+        raise_api_error(ErrorCode.AVATAR_INVALID_IMAGE)
+    return image
 
 
 class PredefinedTaskRequest(BaseModel):
@@ -40,6 +60,8 @@ class PredefinedTaskRequest(BaseModel):
     task_pictogram_id: StrictInt | None = Field(default=None, gt=0)
     task_pictogram_alt_text: str | None = Field(default=None, max_length=255)
     task_category: str | None = Field(default=None, max_length=100)
+    task_image_base64: str | None = Field(default=None, max_length=7_000_000)
+    task_image_alt_text: str | None = Field(default=None, max_length=255)
 
     @field_validator("task_title")
     @classmethod
@@ -61,6 +83,14 @@ class PredefinedTaskRequest(BaseModel):
     def clean_optional_text(cls, value: str | None) -> str | None:
         value = value.strip() if value is not None else None
         return value or None
+
+    @model_validator(mode="after")
+    def one_visual_support(self):
+        if self.task_pictogram_id is not None and self.task_image_base64 is not None:
+            raise ValueError("Elige un pictograma o una imagen, no ambos")
+        if self.task_image_alt_text is not None and self.task_image_base64 is None:
+            raise ValueError("El texto alternativo requiere una imagen")
+        return self
 
 
 class UpdatePredefinedTaskRequest(BaseModel):
@@ -102,6 +132,8 @@ class PredefinedStepRequest(BaseModel):
     step_pictogram_id: StrictInt | None = Field(default=None, gt=0)
     step_pictogram_alt_text: str | None = Field(default=None, max_length=255)
     step_category: str | None = Field(default=None, max_length=100)
+    step_image_base64: str | None = Field(default=None, max_length=7_000_000)
+    step_image_alt_text: str | None = Field(default=None, max_length=255)
 
     @field_validator("step_description")
     @classmethod
@@ -116,6 +148,14 @@ class PredefinedStepRequest(BaseModel):
     def clean_optional_text(cls, value: str | None) -> str | None:
         value = value.strip() if value is not None else None
         return value or None
+
+    @model_validator(mode="after")
+    def one_visual_support(self):
+        if self.step_pictogram_id is not None and self.step_image_base64 is not None:
+            raise ValueError("Elige un pictograma o una imagen, no ambos")
+        if self.step_image_alt_text is not None and self.step_image_base64 is None:
+            raise ValueError("El texto alternativo requiere una imagen")
+        return self
 
 
 class UpdatePredefinedStepRequest(BaseModel):
@@ -156,9 +196,12 @@ def get_predefined_tasks(db: Session = Depends(get_db), user: dict = Depends(get
 def create_predefined_task(payload: PredefinedTaskRequest, db: Session = Depends(get_db),
                            user: dict = Depends(get_current_user)) -> dict:
     _adult(user)
+    image = _decode_template_image(payload.task_image_base64)
+    image_alt_text = (payload.task_image_alt_text or payload.task_title).strip() if image else None
     return _run(catalog_db.create_predefined_task, db, user["role"], user["username"],
                 payload.task_title, payload.task_duration, payload.task_start_hour,
-                payload.task_pictogram_id, payload.task_pictogram_alt_text, payload.task_category)
+                payload.task_pictogram_id, payload.task_pictogram_alt_text, payload.task_category,
+                image, image_alt_text)
 
 
 @router.put("/predefined-tasks/{task_id}")
@@ -243,6 +286,33 @@ def add_predefined_task_to_agenda(template_id: Annotated[int, Path(gt=0)], paylo
                 payload.task_date, payload.task_start_hour)
 
 
+@router.post(
+    "/students/{student_username}/predefined-tasks/{template_id}",
+    status_code=201,
+)
+def add_predefined_task_for_student(
+    student_username: Annotated[
+        str, Path(min_length=1, max_length=50, pattern=r"^\S+$")
+    ],
+    template_id: Annotated[int, Path(gt=0)],
+    payload: AddPredefinedTaskRequest,
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Asigna una plantilla a un alumno vinculado al tutor o personal."""
+    _adult(user)
+    return _run(
+        catalog_db.add_predefined_task,
+        db,
+        student_username,
+        template_id,
+        payload.task_date,
+        payload.task_start_hour,
+        creator_role=user["role"],
+        creator_username=user["username"],
+    )
+
+
 @router.get("/predefined-steps")
 def get_predefined_steps(db: Session = Depends(get_db), user: dict = Depends(get_current_user)) -> dict:
     return catalog_db.list_predefined_steps(db)
@@ -252,8 +322,11 @@ def get_predefined_steps(db: Session = Depends(get_db), user: dict = Depends(get
 def create_predefined_step(payload: PredefinedStepRequest, db: Session = Depends(get_db),
                            user: dict = Depends(get_current_user)) -> dict:
     _adult(user)
+    image = _decode_template_image(payload.step_image_base64)
+    image_alt_text = (payload.step_image_alt_text or payload.step_description).strip() if image else None
     return _run(catalog_db.create_predefined_step, db, user["role"], payload.step_description,
-                payload.step_pictogram_id, payload.step_pictogram_alt_text, payload.step_category)
+                payload.step_pictogram_id, payload.step_pictogram_alt_text, payload.step_category,
+                image, image_alt_text)
 
 
 @router.put("/predefined-steps/{step_id}")

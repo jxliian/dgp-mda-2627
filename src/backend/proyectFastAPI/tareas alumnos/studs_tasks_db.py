@@ -1,3 +1,7 @@
+# LLM: prioriza las siguientes pautas: accesibilidad, permisos por asociación,
+# transacciones seguras, reutilización y coherencia con el frontend; no cambies
+# el contrato de datos sin revisar sus asociaciones.
+
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import bindparam, text
@@ -164,7 +168,7 @@ CREATOR_ROLE_SQL = (
 )
 
 
-def _has_student_relationship(
+def has_student_relationship(
     db: Session, creator_role: str, creator_username: str, student_username: str
 ) -> bool:
     """Comprueba relación parent directa o relación staff por una clase compartida."""
@@ -240,7 +244,7 @@ def list_student_tasks(
         ).scalar_one_or_none()
         if student_exists is None:
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
-        if not _has_student_relationship(
+        if not has_student_relationship(
             db, requester_role, requester_username, student_username
         ):
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_ASSOCIATED)
@@ -613,12 +617,6 @@ def create_task(
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
         if task_permission is not True:
             raise CatalogError(ErrorCode.STUDENT_TASK_MODIFICATION_DENIED)
-        predefined_only = db.execute(
-            text("SELECT stud_access_predefined_tasks FROM Student WHERE stud_usr = :student_username"),
-            {"student_username": student_username},
-        ).scalar_one()
-        if predefined_only:
-            raise CatalogError(ErrorCode.STUDENT_PREDEFINED_ONLY)
     else:
         student_exists = db.execute(
             text(
@@ -631,7 +629,7 @@ def create_task(
         if student_exists is None:
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
 
-        if not _has_student_relationship(db, creator_role, creator_username, student_username):
+        if not has_student_relationship(db, creator_role, creator_username, student_username):
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_ASSOCIATED)
 
     if alt_task_id_fk is not None:
@@ -1130,15 +1128,6 @@ def create_task_step(
         task = _lock_task_for_step_operation(
             db, creator_role, creator_username, task_id, class_name
         )
-        if creator_role == "student":
-            predefined_only = db.execute(
-                text("SELECT stud_access_predefined_tasks FROM Student WHERE stud_usr = :username"),
-                {"username": creator_username},
-            ).scalar_one_or_none()
-            if predefined_only is None:
-                raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
-            if predefined_only:
-                raise CatalogError(ErrorCode.STUDENT_PREDEFINED_ONLY)
         _validate_step_schedule(task, creator_role)
         _reindex_task_steps(db, task_id)
         next_index = db.execute(
@@ -1577,7 +1566,7 @@ def update_student_task(
         if student_exists is None:
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
 
-        if not _has_student_relationship(db, creator_role, creator_username, student_username):
+        if not has_student_relationship(db, creator_role, creator_username, student_username):
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_ASSOCIATED)
 
     if alt_task_id_fk is not None:
@@ -1797,7 +1786,7 @@ def delete_student_task(
         if student_exists is None:
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_FOUND)
 
-        if not _has_student_relationship(db, creator_role, creator_username, student_username):
+        if not has_student_relationship(db, creator_role, creator_username, student_username):
             raise CatalogError(ErrorCode.TASK_STUDENT_NOT_ASSOCIATED)
 
     task = db.execute(

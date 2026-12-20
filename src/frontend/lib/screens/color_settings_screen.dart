@@ -141,7 +141,6 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
   Widget _vistaPrevia() {
     final fondo = colorDesdeHex(widget.settings.color('main_col'));
     final acento = colorDesdeHex(widget.settings.color('sec_col'));
-    final claro = fondo.computeLuminance() > .45;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -158,7 +157,7 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
             style: TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w700,
-              color: claro ? Paleta.tinta : Colors.white,
+              color: colorDeContraste(fondo),
             ),
           ),
           const SizedBox(height: 10),
@@ -168,10 +167,10 @@ class _ColorSettingsScreenState extends State<ColorSettingsScreen> {
               color: acento,
               borderRadius: BorderRadius.circular(Medidas.radioControl),
             ),
-            child: const Text(
+            child: Text(
               'He terminado la tarea',
               style: TextStyle(
-                color: Colors.white,
+                color: colorDeContraste(acento),
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
               ),

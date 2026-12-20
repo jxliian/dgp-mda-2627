@@ -1,7 +1,7 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
-// controles amplios, diseño responsive para tablets, evitar scroll evitable,
-// mantener consistencia, reutilizar opciones y resolver pictogramas mediante
-// el catálogo ARASAAC compartido.
+// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para
+// tablets, evitar scroll evitable y desplazamientos, coherencia visual,
+// reutilización, hardcodeo mínimo, pictogramas ARASAAC compartidos y revisión
+// tras cada cambio; preguntar ante ambigüedades y no tocar backend sin petición.
 // Criterios de calidad: controles táctiles amplios, texto accesible, diseño
 // adaptable a tablets, estados estables y lógica común para cada perfil.
 // Cada interruptor lleva el pictograma de ARASAAC de su ajuste, resuelto por
@@ -30,12 +30,12 @@ enum AccessSettingsSection {
     'contrast',
     'talkback',
     'timebar',
-    'npwd_imgs_visible',
   }),
   actions('Acciones', Icons.rule_folder_outlined, 'acciones', {
     'prof_mod',
     'profile_mod',
     'task_mod',
+    'predefined_tasks',
     'img_pwd',
     'mainpage_tasks',
     'npwd_imgs_visible',
@@ -103,14 +103,44 @@ class _AccessEditorState extends State<AccessEditor> {
       'Puede cambiar sus ajustes',
       Icons.manage_accounts_outlined,
     ),
-    'task_mod': ('Puede crear y borrar tareas', Icons.add_task),
+    'task_mod': (
+      'Puede crear y modificar tareas',
+      Icons.add_task,
+    ),
+    'predefined_tasks': (
+      'Bloquear tareas y pasos del banco',
+      Icons.collections_bookmark_outlined,
+    ),
     'img_pwd': ('Acceso con contraseña de imágenes', Icons.key_outlined),
     'mainpage_tasks': ('Pantalla principal: tareas', Icons.checklist_outlined),
   };
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !widget.enabled ||
+          widget.section != AccessSettingsSection.actions ||
+          !widget.settings.flag('task_mod') ||
+          !widget.settings.flag('predefined_tasks')) {
+        return;
+      }
+      setState(() {
+        widget.settings.values['stud_access_predefined_tasks'] = false;
+        widget.settings.knownKeys.add('stud_access_predefined_tasks');
+      });
+      widget.onChange?.call();
+    });
+  }
+
   void _guardar(String clave, Object valor) {
     widget.settings.values['stud_access_$clave'] = valor;
     widget.settings.knownKeys.add('stud_access_$clave');
+    if (clave == 'task_mod' && valor == true) {
+      widget.settings.values['stud_access_predefined_tasks'] = false;
+      widget.settings.knownKeys.add('stud_access_predefined_tasks');
+    }
     widget.onChange?.call();
   }
 
@@ -294,7 +324,10 @@ class _AccessEditorState extends State<AccessEditor> {
           ? null
           : const Text('Propuesta sin guardar'),
       value: widget.settings.flag(clave),
-      onChanged: widget.enabled
+      onChanged:
+          widget.enabled &&
+                  !(clave == 'predefined_tasks' &&
+                      widget.settings.flag('task_mod'))
           ? (valor) => setState(() => _guardar(clave, valor))
           : null,
     );

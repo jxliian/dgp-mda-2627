@@ -1,10 +1,12 @@
-// LLM: prioriza las siguientes pautas: mantener el repositorio de demostración
-// coherente con la API, centralizar conversiones y evitar duplicar lógica de UI.
+// LLM: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
+// coherencia, reutilización, hardcodeo mínimo, ARASAAC compartido y revisión.
+// Preguntar ante ambigüedades; no modificar backend sin petición expresa.
 import 'dart:typed_data';
 import '../models/domain.dart';
 import '../models/student_login_settings.dart';
 import '../models/validation.dart';
 import 'api_client.dart';
+import 'content_images.dart';
 import 'repository.dart';
 
 /// A separate, explicitly labelled sandbox. Never used as a network fallback.
@@ -20,6 +22,35 @@ class DemoRepository implements AutovidaRepository {
   bool get supportsProfileRead => true;
   @override
   bool get canReadAgenda => true;
+  @override
+  bool get canReadPredefinedTasks => true;
+  @override
+  bool get canCreatePredefinedTasks =>
+      switch (_current?.role) {
+        UserRole.parent || UserRole.staff => true,
+        _ => false,
+      };
+  @override
+  bool get canManagePredefinedTasks => canCreatePredefinedTasks;
+  @override
+  bool get canAddPredefinedTasks =>
+      (_current?.role == UserRole.student &&
+          (_current!.access.flag('task_mod') ||
+              !_current!.access.flag('predefined_tasks'))) ||
+      _current?.role == UserRole.parent ||
+      _current?.role == UserRole.staff;
+  @override
+  bool get canReadPredefinedSteps => true;
+  @override
+  bool get canCreatePredefinedSteps =>
+      _current?.role == UserRole.parent || _current?.role == UserRole.staff;
+  @override
+  bool get canManagePredefinedSteps => canCreatePredefinedSteps;
+  @override
+  bool get canAddPredefinedSteps =>
+      _current?.role == UserRole.student &&
+      (_current!.access.flag('task_mod') ||
+          !_current!.access.flag('predefined_tasks'));
   @override
   bool get canTrackProgress => true;
   @override
@@ -91,6 +122,40 @@ class DemoRepository implements AutovidaRepository {
   int _nextTask = 100;
   int _nextStep = 1;
   final _stepRecords = <int, List<TaskStep>>{};
+
+  final _predefinedTaskBank = <PredefinedTaskTemplate>[
+    PredefinedTaskTemplate(
+      id: 1,
+      title: 'Preparar la mochila',
+      duration: 10,
+      category: 'Casa',
+    ),
+    PredefinedTaskTemplate(
+      id: 2,
+      title: 'Regar las plantas',
+      duration: 15,
+      category: 'Casa',
+    ),
+    PredefinedTaskTemplate(
+      id: 3,
+      title: 'Leer mi cuento',
+      duration: 20,
+      category: 'Tarde',
+    ),
+  ];
+  final _predefinedStepBank = <PredefinedStepTemplate>[
+    PredefinedStepTemplate(
+      id: 1,
+      title: 'Preparar los materiales',
+      category: 'Organización',
+    ),
+    PredefinedStepTemplate(id: 2, title: 'Pedir ayuda', category: 'Apoyo'),
+    PredefinedStepTemplate(
+      id: 3,
+      title: 'Guardar lo que he usado',
+      category: 'Organización',
+    ),
+  ];
 
   void _seed() {
     for (final user in [
@@ -164,7 +229,6 @@ class DemoRepository implements AutovidaRepository {
             duration: 15,
             creator: 'lucia',
             startHour: '10:30:00',
-            index: 1,
           ),
           _demoTask(
             title: 'Leer mi cuento',
@@ -174,7 +238,6 @@ class DemoRepository implements AutovidaRepository {
             duration: 20,
             creator: 'familia',
             startHour: '17:00:00',
-            index: 2,
           ),
         ],
       ];
@@ -188,7 +251,6 @@ class DemoRepository implements AutovidaRepository {
     required int duration,
     required String creator,
     required String startHour,
-    int index = 0,
   }) => AgendaTask(
     id: _nextTask++,
     title: title,
@@ -197,7 +259,6 @@ class DemoRepository implements AutovidaRepository {
     creator: creator,
     creatorRole: _users[creator]?.role,
     startHour: startHour,
-    index: index,
     steps: [
       TaskStep(
         id: 1,
@@ -565,14 +626,15 @@ class DemoRepository implements AutovidaRepository {
     AgendaFilters filters = const AgendaFilters(),
   }) async {
     _canAccess(student);
-    final tasks = filters.apply(
-      (_tasks[student] ?? [])
-          .where((t) => sameDay(t.date, date))
-          .map(_withRecordedSteps)
-          .toList(),
-    )..sort(
-      (a, b) => (a.startHour ?? '99:99').compareTo(b.startHour ?? '99:99'),
-    );
+    final tasks =
+        filters.apply(
+          (_tasks[student] ?? [])
+              .where((t) => sameDay(t.date, date))
+              .map(_withRecordedSteps)
+              .toList(),
+        )..sort(
+          (a, b) => (a.startHour ?? '99:99').compareTo(b.startHour ?? '99:99'),
+        );
     final classroom = _students.entries
         .where((entry) => entry.value.contains(student))
         .map((entry) => entry.key)
@@ -593,6 +655,272 @@ class DemoRepository implements AutovidaRepository {
           if (t.className == name)
             '${t.id}/${t.dateKey}': _withRecordedSteps(t),
     }.values.toList();
+  }
+
+  @override
+  Future<List<PredefinedTaskTemplate>> predefinedTasks() async =>
+      List.unmodifiable(_predefinedTaskBank);
+
+  @override
+  Future<int> createPredefinedTask({
+    required String title,
+    required int duration,
+    required String startHour,
+    String? category,
+    int? pictogramId,
+    Uint8List? image,
+    String? imageAltText,
+  }) async {
+    if (!canCreatePredefinedTasks) {
+      throw const ApiException(
+        'No tienes permiso para crear plantillas.',
+        status: 403,
+      );
+    }
+    final id = 10000 + _predefinedTaskBank.length;
+    final imageUrl = image == null ? null : '/demo/predefined-tasks/$id/image';
+    if (image != null) _contentImages[imageUrl!] = image;
+    _predefinedTaskBank.add(
+      PredefinedTaskTemplate(
+        id: id,
+        title: title.trim(),
+        duration: duration,
+        startHour: startHour,
+        category: category?.trim(),
+        pictogramId: pictogramId,
+        imageUrl: imageUrl,
+        imageAlt: imageAltText?.trim().isNotEmpty == true
+            ? imageAltText!.trim()
+            : title.trim(),
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> updatePredefinedTask({
+    required PredefinedTaskTemplate previous,
+    required String title,
+    required int duration,
+    required String startHour,
+    String? category,
+    int? pictogramId,
+    required bool useImage,
+    Uint8List? image,
+    String? imageAltText,
+    String? imageFilename,
+  }) async {
+    if (!canManagePredefinedTasks) {
+      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+    }
+    final index = _predefinedTaskBank.indexWhere((item) => item.id == previous.id);
+    if (index < 0) throw const ApiException('La tarea ya no está en el banco.', status: 404);
+    final key = '/demo/predefined-tasks/${previous.id}/image';
+    final hasImage = useImage && (image != null || previous.imageUrl != null);
+    if (image != null) {
+      _contentImages[key] = image;
+      ContentImages.compartido.olvidarUna(key);
+    } else if (!hasImage) {
+      _contentImages.remove(key);
+      ContentImages.compartido.olvidarUna(key);
+    }
+    _predefinedTaskBank[index] = PredefinedTaskTemplate(
+      id: previous.id,
+      title: title.trim(),
+      duration: duration,
+      startHour: startHour,
+      category: category?.trim(),
+      pictogramId: useImage ? null : pictogramId,
+      imageUrl: hasImage ? key : null,
+      imageAlt: hasImage
+          ? (imageAltText?.trim().isNotEmpty == true
+                ? imageAltText!.trim()
+                : title.trim())
+          : null,
+    );
+  }
+
+  @override
+  Future<void> deletePredefinedTask(PredefinedTaskTemplate template) async {
+    if (!canManagePredefinedTasks) {
+      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+    }
+    _predefinedTaskBank.removeWhere((item) => item.id == template.id);
+    final imagePath = '/demo/predefined-tasks/${template.id}/image';
+    _contentImages.remove(imagePath);
+    ContentImages.compartido.olvidarUna(imagePath);
+  }
+
+  @override
+  Future<AgendaTask> addPredefinedTask(
+    String student,
+    PredefinedTaskTemplate template,
+    DateTime date, {
+    required String startHour,
+  }) async {
+    _canAccess(student);
+    final propio =
+        _current!.role == UserRole.student && _current!.username == student;
+    if (propio &&
+        !_current!.access.flag('task_mod') &&
+        _current!.access.flag('predefined_tasks')) {
+      throw const ApiException(
+        'No tienes permiso para añadir tareas del banco a tu agenda.',
+        status: 403,
+      );
+    }
+    if (!propio &&
+        _current!.role != UserRole.parent &&
+        _current!.role != UserRole.staff) {
+      throw const ApiException(
+        'No puedes añadir una tarea del banco a esta agenda.',
+        status: 403,
+      );
+    }
+    final creatorRole = propio ? UserRole.student : _current!.role;
+    final error = scheduleError(creatorRole, startHour, template.duration);
+    if (error != null) throw ApiException(error);
+    final task = AgendaTask(
+      id: _nextTask++,
+      title: template.title,
+      date: date,
+      duration: template.duration,
+      creator: _current!.username,
+      creatorRole: creatorRole,
+      startHour: startHour,
+      pictogramId: template.pictogramId,
+      imageUrl: template.imageUrl,
+      imageAlt: template.imageAlt,
+    );
+    _tasks.putIfAbsent(student, () => []).add(task);
+    return task;
+  }
+
+  @override
+  Future<List<PredefinedStepTemplate>> predefinedSteps() async =>
+      List.unmodifiable(_predefinedStepBank);
+
+  @override
+  Future<int> createPredefinedStep({
+    required String description,
+    String? category,
+    int? pictogramId,
+    Uint8List? image,
+    String? imageAltText,
+  }) async {
+    if (!canCreatePredefinedSteps) {
+      throw const ApiException(
+        'No tienes permiso para crear plantillas.',
+        status: 403,
+      );
+    }
+    final id = 10000 + _predefinedStepBank.length;
+    final imageUrl = image == null ? null : '/demo/predefined-steps/$id/image';
+    if (image != null) _contentImages[imageUrl!] = image;
+    _predefinedStepBank.add(
+      PredefinedStepTemplate(
+        id: id,
+        title: description.trim(),
+        category: category?.trim(),
+        pictogramId: pictogramId,
+        imageUrl: imageUrl,
+        imageAlt: imageAltText?.trim().isNotEmpty == true
+            ? imageAltText!.trim()
+            : description.trim(),
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> updatePredefinedStep({
+    required PredefinedStepTemplate previous,
+    required String description,
+    String? category,
+    int? pictogramId,
+    required bool useImage,
+    Uint8List? image,
+    String? imageAltText,
+    String? imageFilename,
+  }) async {
+    if (!canManagePredefinedSteps) {
+      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+    }
+    final index = _predefinedStepBank.indexWhere((item) => item.id == previous.id);
+    if (index < 0) throw const ApiException('El paso ya no está en el banco.', status: 404);
+    final key = '/demo/predefined-steps/${previous.id}/image';
+    final hasImage = useImage && (image != null || previous.imageUrl != null);
+    if (image != null) {
+      _contentImages[key] = image;
+      ContentImages.compartido.olvidarUna(key);
+    } else if (!hasImage) {
+      _contentImages.remove(key);
+      ContentImages.compartido.olvidarUna(key);
+    }
+    _predefinedStepBank[index] = PredefinedStepTemplate(
+      id: previous.id,
+      title: description.trim(),
+      category: category?.trim(),
+      pictogramId: useImage ? null : pictogramId,
+      imageUrl: hasImage ? key : null,
+      imageAlt: hasImage
+          ? (imageAltText?.trim().isNotEmpty == true
+                ? imageAltText!.trim()
+                : description.trim())
+          : null,
+    );
+  }
+
+  @override
+  Future<void> deletePredefinedStep(PredefinedStepTemplate template) async {
+    if (!canManagePredefinedSteps) {
+      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+    }
+    _predefinedStepBank.removeWhere((item) => item.id == template.id);
+    final imagePath = '/demo/predefined-steps/${template.id}/image';
+    _contentImages.remove(imagePath);
+    ContentImages.compartido.olvidarUna(imagePath);
+  }
+
+  @override
+  Future<AgendaTask> addPredefinedStep(
+    String student,
+    AgendaTask task,
+    PredefinedStepTemplate step,
+  ) async {
+    _canAccess(student);
+    if (_current!.role != UserRole.student || _current!.username != student) {
+      throw const ApiException(
+        'Solo puedes añadir pasos a tu propia agenda.',
+        status: 403,
+      );
+    }
+    if (!_current!.access.flag('task_mod') &&
+        _current!.access.flag('predefined_tasks')) {
+      throw const ApiException(
+        'No tienes permiso para añadir pasos del banco a tus tareas.',
+        status: 403,
+      );
+    }
+    final stored = (_tasks[student] ?? const <AgendaTask>[])
+        .where((item) => item.id == task.id && sameDay(item.date, task.date))
+        .firstOrNull;
+    if (stored == null) {
+      throw const ApiException('Tarea no encontrada.', status: 404);
+    }
+    final rows = _stepRecords.putIfAbsent(task.id, () => []);
+    rows.add(
+      TaskStep(
+        id: _nextStep++,
+        title: step.title,
+        description: step.title,
+        index: rows.length,
+        pictogramId: step.pictogramId,
+        imageUrl: step.imageUrl,
+        imageAlt: step.imageAlt,
+      ),
+    );
+    return taskWithSteps(stored, student: student);
   }
 
   @override

@@ -56,7 +56,7 @@ Las respuestas correctas usan `errorCode: 0` y `details: "successful"`. Los cód
 | 1037 |  La imagen no puede superar los 5 MB |  413 |  El archivo de foto supera el tamaño máximo permitido. |  
 | 1038 |  No se permite cambiar el rol de un usuario |  403 |  Un administrador intentó cambiar el rol de una cuenta. Los usuarios no administradores reciben `PROFILE_UPDATE_DENIED` si intentan enviar un rol. |  
 | 1039 |  El alumno no tiene permiso para modificar sus tareas |  403 |  `stud_access_task_mod` está desactivado para el alumno que intenta crear o eliminar una tarea propia. |  
-| 1040 |  La tarea del alumno no puede solaparse con el horario escolar |  400 |  El intervalo de una tarea de estudiante se solapa con el horario `[09:00, 15:00)`. |  
+| 1040 |  La tarea del alumno no puede solaparse con el horario escolar |  400 |  El intervalo de una tarea de estudiante se solapa con el horario `[09:00, 15:00)`. |
 | 1041 |  Un tutor no puede modificar una tarea creada por el personal del centro |  403 |  El tutor intenta editar una tarea individual cuyo autor es personal del centro. |
 | 1042 |  El catálogo ya contiene el máximo de 10 imágenes de contraseña |  409 |  Se intentó crear una imagen adicional cuando el catálogo ya alcanzó su límite. |
 | 1043 |  El personal solo puede modificar las tareas que él mismo ha asignado |  403 |  El miembro del personal intenta modificar una tarea individual creada por otra cuenta, incluida una tarea de clase mediante la ruta de edición individual. |

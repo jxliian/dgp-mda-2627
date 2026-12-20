@@ -53,6 +53,7 @@ class StudentGrid extends StatelessWidget {
           : '${alumno.username} · Consultar su agenda',
       icon: Icons.person_outline,
       vertical: grid,
+      showEdge: false,
       edge: Paleta.terracota,
       leading: UserAvatar(user: alumno, size: grid ? 150 : 64),
       onTap: () async {

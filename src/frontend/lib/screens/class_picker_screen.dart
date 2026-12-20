@@ -74,6 +74,7 @@ class _ClassPickerScreenState extends State<ClassPickerScreen> {
       title: aula.name,
       subtitle: '${aula.studentCount} alumnos',
       icon: Icons.school_outlined,
+      showEdge: false,
       edge: esLaSuya ? Paleta.bosque : Paleta.terracota,
       badges: [
         if (esLaSuya)

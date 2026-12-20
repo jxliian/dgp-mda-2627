@@ -1,4 +1,10 @@
+// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas y controles
+// táctiles amplios, diseño responsive, eliminar scroll evitable, centrar el
+// concepto de cabecera, retirar subtítulos grises redundantes, reutilizar
+// componentes y mantener el backend intacto salvo petición expresa.
+
 import 'package:flutter/material.dart';
+import '../../models/domain.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
 import 'icon_action.dart';
@@ -84,9 +90,13 @@ class PageShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final encabezadoAlumno = session && state.student && state.user != null;
+    final encabezadoAcompanante =
+        session &&
+        (state.user?.role == UserRole.parent ||
+            state.user?.role == UserRole.staff);
     final barra = _Barra(
       title: title,
-      subtitle: subtitle,
+      subtitle: encabezadoAcompanante ? null : subtitle,
       headerAvatar:
           headerAvatar ??
           (encabezadoAlumno
@@ -94,7 +104,7 @@ class PageShell extends StatelessWidget {
               : null),
       onHeaderPressed: onHeaderPressed,
       headerActionLabel: headerActionLabel,
-      centerHeader: centerHeader || encabezadoAlumno,
+      centerHeader: centerHeader || encabezadoAlumno || encabezadoAcompanante,
       actions: actions,
       session: session && state.user != null,
       actionsEnabled: actionsEnabled,
@@ -318,7 +328,7 @@ class _Barra extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            _cabecera(context, true),
+            Center(child: _cabecera(context, true)),
           ],
         );
       }

@@ -61,6 +61,8 @@ class AccessSettings {
     'stud_access_talkback': false,
     'stud_access_profile_mod': false,
     'stud_access_task_mod': false,
+    // El alumno solo puede crear tareas desde el banco predefinido.
+    'stud_access_predefined_tasks': false,
     'stud_access_img_pwd': false,
     // Qué ve el alumno nada más entrar: sus tareas de hoy o el selector de
     // día. El servidor lo crea en `true`, igual que aquí.
@@ -155,11 +157,7 @@ class Classroom {
 
 /// Tareas del día y metadatos de la clase que enmarcan la agenda del alumno.
 class AgendaDay {
-  const AgendaDay({
-    required this.tasks,
-    this.className,
-    this.breakTime,
-  });
+  const AgendaDay({required this.tasks, this.className, this.breakTime});
 
   final List<AgendaTask> tasks;
   final String? className;
@@ -201,6 +199,22 @@ class TaskStep {
 
   /// Pictograma de ARASAAC del paso; el servidor solo guarda el número.
   final int? pictogramId;
+
+  /// Texto breve para identificar visualmente el paso.
+  /// La API actual solo envía `step_description`, no `step_title`; por eso se
+  /// usa la descripción como título visible en vez del marcador «Paso N».
+  String get displayTitle {
+    final visible = title.trim();
+    final descripcion = description.trim();
+    final esMarcador = RegExp(
+      r'^Paso\s+\d+$',
+      caseSensitive: false,
+    ).hasMatch(visible);
+    if (visible.isNotEmpty && !esMarcador) return visible;
+    if (descripcion.isNotEmpty) return descripcion;
+    return visible;
+  }
+
   factory TaskStep.fromJson(Json json) => TaskStep(
     id: json['step_id'] as int,
     genericTaskId: json['generic_task_id_fk'] as int?,
@@ -300,8 +314,8 @@ class AgendaTask {
     required this.creator,
     this.creatorRole,
     this.startHour,
-    this.index = 0,
     this.finished = false,
+    this.visibleToStudent = true,
     this.status = TaskStatus.pending,
     this.remainingSeconds,
     this.startedAt,
@@ -325,8 +339,15 @@ class AgendaTask {
   final String creator;
   final UserRole? creatorRole;
   final String? startHour;
-  final int index;
   final bool finished;
+
+  /// Unifica el booleano histórico con el estado efectivo del backend.
+  /// Algunas respuestas de progreso solo actualizan `task_status`.
+  bool get completed => finished || status == TaskStatus.completed;
+
+  /// La asignación puede seguir en la agenda adulta aunque el servidor la
+  /// haya ocultado al alumno por falta de tiempo.
+  final bool visibleToStudent;
   final TaskStatus status;
   final int? remainingSeconds;
   final DateTime? startedAt;
@@ -386,8 +407,11 @@ class AgendaTask {
         .where((role) => role.name == json['creator_role'])
         .firstOrNull,
     startHour: json['task_start_hour'] as String?,
-    index: json['task_index'] as int? ?? 0,
-    finished: json['task_finished'] == true,
+    // Algunas respuestas exponen `task_status` como estado efectivo y omiten
+    // el booleano histórico; la tarjeta de agenda usa `finished` para el tick.
+    finished:
+        json['task_finished'] == true || json['task_status'] == 'completed',
+    visibleToStudent: json['task_visible'] as bool? ?? true,
     status: switch (json['task_status']) {
       'in_progress' => TaskStatus.inProgress,
       'paused' => TaskStatus.paused,
@@ -446,8 +470,8 @@ class AgendaTask {
       creator: creator,
       creatorRole: creatorRole,
       startHour: startHour,
-      index: index,
       finished: done ?? (finished && todos),
+      visibleToStudent: visibleToStudent,
       status: switch (done) {
         true => TaskStatus.completed,
         false => TaskStatus.notCompleted,
@@ -487,8 +511,8 @@ class AgendaTask {
     creator: creator,
     creatorRole: creatorRole,
     startHour: startHour,
-    index: index,
     finished: finished,
+    visibleToStudent: visibleToStudent,
     status: status,
     remainingSeconds: remainingSeconds ?? this.remainingSeconds,
     startedAt: startedAt,
@@ -516,7 +540,7 @@ class AgendaTask {
     creator: creator,
     creatorRole: creatorRole,
     startHour: startHour,
-    index: index,
+    visibleToStudent: visibleToStudent,
     alternativeId: alternativeId,
     className: className,
     steps: steps.map((step) => step.complete(false)).toList(),
@@ -538,8 +562,8 @@ class AgendaTask {
     'task_creator': creator,
     if (creatorRole != null) 'creator_role': creatorRole!.name,
     'task_start_hour': startHour,
-    'task_index': index,
     'task_finished': finished,
+    'task_visible': visibleToStudent,
     'task_status': switch (status) {
       TaskStatus.pending => 'pending',
       TaskStatus.inProgress => 'in_progress',
@@ -621,6 +645,74 @@ class TaskDraft {
         )
         .toList(),
   };
+}
+
+/// Elementos del catálogo que el alumno puede añadir a su agenda.
+/// Las imágenes y pictogramas se muestran con el componente común y el
+/// proveedor compartido de contenido visual.
+abstract class PredefinedCatalogItem {
+  const PredefinedCatalogItem({
+    required this.id,
+    required this.title,
+    this.category,
+    this.pictogramId,
+    this.imageUrl,
+    this.imageAlt,
+  });
+
+  final int id;
+  final String title;
+  final String? category;
+  final int? pictogramId;
+  final String? imageUrl;
+  final String? imageAlt;
+}
+
+class PredefinedTaskTemplate extends PredefinedCatalogItem {
+  const PredefinedTaskTemplate({
+    required super.id,
+    required super.title,
+    required this.duration,
+    this.startHour,
+    super.category,
+    super.pictogramId,
+    super.imageUrl,
+    super.imageAlt,
+  });
+
+  final int duration;
+  final String? startHour;
+
+  factory PredefinedTaskTemplate.fromJson(Json json) => PredefinedTaskTemplate(
+    id: json['task_id'] as int,
+    title: json['task_title'] as String? ?? 'Tarea',
+    duration: (json['task_duration'] as num?)?.toInt() ?? 0,
+    startHour: json['task_start_hour'] as String?,
+    category: json['task_category'] as String?,
+    pictogramId: json['task_pictogram_id'] as int?,
+    imageUrl: json['image_url'] as String?,
+    imageAlt: json['task_image_alt_text'] as String?,
+  );
+}
+
+class PredefinedStepTemplate extends PredefinedCatalogItem {
+  const PredefinedStepTemplate({
+    required super.id,
+    required super.title,
+    super.category,
+    super.pictogramId,
+    super.imageUrl,
+    super.imageAlt,
+  });
+
+  factory PredefinedStepTemplate.fromJson(Json json) => PredefinedStepTemplate(
+    id: json['step_id'] as int,
+    title: json['step_description'] as String? ?? 'Paso',
+    category: json['step_category'] as String?,
+    pictogramId: json['step_pictogram_id'] as int?,
+    imageUrl: json['image_url'] as String?,
+    imageAlt: json['step_image_alt_text'] as String?,
+  );
 }
 
 String isoDate(DateTime date) =>

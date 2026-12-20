@@ -1,9 +1,11 @@
+// LLM: prioriza accesibilidad, diseño responsive para tablets, evitar scroll
+// evitable, coherencia, reutilización y pocos valores hardcodeados. Mantén una
+// única acción de foto propia; los avatares de catálogo no forman parte del flujo.
 // Criterios de calidad para esta pantalla:
-// - Adaptar la cuadrícula y las acciones a tablets, manteniendo el scroll solo
+// - Adaptar la acción y las medidas a tablets, manteniendo el scroll solo
 //   como alternativa cuando el espacio o la ampliación de texto lo requieran.
 // - Mantener objetivos táctiles grandes, contraste y nombres accesibles.
-// - Reutilizar PageShell, PagedItems, FormActions y ProfilePhotoEditor.
-// - Los avatares de catálogo se conectarán en el futuro a una fuente compartida.
+// - Reutilizar PageShell, FormActions y ProfilePhotoEditor.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -93,32 +95,12 @@ class _StudentPhotoPickerScreenState extends State<StudentPhotoPickerScreen> {
     final interaccionesHabilitadas =
         !fallo && !guardando && !seleccionando;
     final viewport = MediaQuery.sizeOf(context);
-    final escalaTexto = Pantalla.escalaDeTexto(context);
-    // Se mantienen seis elementos por página: tres columnas y dos filas como
-    // máximo. El paginador reduce esa cantidad si se amplía mucho el texto.
-    final elementosPorPagina = Medidas.marcadoresPorPagina;
-    final filasPorPagina = (elementosPorPagina / 3).ceil();
-    final reservaCabecera = viewport.width >= Pantalla.media ? 150.0 : 190.0;
-    final anchoContenido = math.min(viewport.width, 1300.0) -
-        (viewport.width < Pantalla.compacta ? 36.0 : 96.0);
-    final anchoRejilla = math.max(
-      0.0,
-      anchoContenido -
-          (anchoContenido >= Pantalla.compacta
-              ? PagedItems.lateralNavigationSlotWidth * 2
-              : 0),
-    );
-    final diametroPorAncho =
-        ((anchoRejilla - 36) / 3).clamp(48.0, Medidas.avatarMarcador);
-    // Reserva espacio para título, cámara, rótulo, paginación y acciones.
-    // Así los círculos se reducen antes de que la pantalla necesite scroll.
-    final diametroPorAlto =
-        ((viewport.height - reservaCabecera - 36 - 205 * escalaTexto) /
-                (filasPorPagina + 1.15))
-            .clamp(48.0, Medidas.avatarMarcador);
-    final diametro = math.min(diametroPorAncho, diametroPorAlto).toDouble();
     final diametroCamara = math
-        .min(Medidas.avatarCamara, diametro * 1.15)
+        .min(
+          Medidas.avatarCamara,
+          math.min(viewport.width * .42, viewport.height * .36),
+        )
+        .clamp(112.0, Medidas.avatarCamara)
         .toDouble();
     return PopScope(
       canPop: interaccionesHabilitadas,
@@ -162,38 +144,13 @@ class _StudentPhotoPickerScreenState extends State<StudentPhotoPickerScreen> {
                 });
               },
             ),
-            const SizedBox(height: 8),
-            if (!puedeCambiar)
+            if (!puedeCambiar) ...[
+              const SizedBox(height: 8),
               const Text(
                 'No tienes permiso para cambiar tu foto.',
                 textAlign: TextAlign.center,
-              )
-            else
-              Semantics(
-                header: true,
-                child: Text(
-                  'Avatares por defecto',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
               ),
-            const SizedBox(height: 8),
-            PagedItems<int>(
-              items: _avataresProvisionales,
-              builder: (indice) => _avatarProvisional(indice, diametro),
-              pageSize: elementosPorPagina,
-              adaptPageSizeToTextScale: false,
-              grid: true,
-              maxColumns: 3,
-              minCardWidth: diametro,
-              fillGridWidth: true,
-              gridItemHeight: diametro,
-              hideNavigationWhenSinglePage: true,
-              compactPageIndicator: true,
-              showPageDots: true,
-              sideNavigationBreakpoint: Pantalla.compacta,
-              navigationEnabled: interaccionesHabilitadas,
-            ),
+            ],
             FormActions(
               busy: guardando || seleccionando || fallo,
               canSave: fotoPendiente != null && puedeCambiar,
@@ -208,37 +165,4 @@ class _StudentPhotoPickerScreenState extends State<StudentPhotoPickerScreen> {
     );
   }
 
-  Widget _avatarProvisional(int _, double diametro) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: ExcludeSemantics(
-        child: Container(
-          width: diametro,
-          height: diametro,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            shape: BoxShape.circle,
-            border: Border.all(color: scheme.outline, width: Medidas.trazo),
-          ),
-          child: Icon(
-            Icons.person_outline,
-            size: diametro * .58,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ========================================================================
-  // PLACEHOLDERS TEMPORALES: estos 24 círculos repetidos NO son avatares
-  // seleccionables ni representan recursos reales. Sustituirlos por el
-  // catálogo de avatares que proporcione la aplicación (desde un proveedor
-  // compartido) y activar selección/guardado cuando exista ese contrato.
-  // No son pictogramas ARASAAC: los avatares de identidad necesitan un
-  // catálogo/contrato propio, separado del futuro proveedor de pictogramas.
-  // ========================================================================
-  static final List<int> _avataresProvisionales = List<int>.unmodifiable(
-    List<int>.generate(24, (index) => index),
-  );
 }

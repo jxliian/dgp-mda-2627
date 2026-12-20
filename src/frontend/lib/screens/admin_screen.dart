@@ -260,6 +260,7 @@ class _AdminScreenState extends State<AdminScreen> {
     title: aula.name,
     subtitle: 'Toca para editar el aula',
     icon: Icons.school_outlined,
+    showEdge: false,
     badges: [
       const StatusBadge(
         'Aula',
@@ -287,6 +288,7 @@ class _AdminScreenState extends State<AdminScreen> {
       title: usuario.displayName,
       subtitle: usuario.username,
       icon: roleIcon(usuario.role),
+      showEdge: false,
       edge: esAlumno ? Paleta.terracota : Paleta.bosque,
       badges: [
         StatusBadge(

@@ -75,6 +75,7 @@ class _StaffClassesScreenState extends State<StaffClassesScreen> {
     title: aula.name,
     subtitle: 'Alumnos y tareas del aula',
     icon: Icons.school_outlined,
+    showEdge: false,
     badges: [
       const StatusBadge(
         'Aula',

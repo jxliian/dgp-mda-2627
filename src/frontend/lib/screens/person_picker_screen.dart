@@ -93,6 +93,7 @@ class _PersonPickerScreenState extends State<PersonPickerScreen> {
                 title: cuenta.displayName,
                 subtitle: cuenta.username,
                 icon: roleIcon(cuenta.role),
+                showEdge: false,
                 edge: Paleta.terracota,
                 leading: cuenta.role == UserRole.student
                     ? UserAvatar(user: cuenta, size: 64)

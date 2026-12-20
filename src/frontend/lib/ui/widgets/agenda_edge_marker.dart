@@ -18,6 +18,7 @@ class AgendaEdgeMarker extends StatelessWidget {
     required this.leading,
     required this.height,
     required this.onTap,
+    this.isNow = false,
   });
 
   final AgendaBoundary boundary;
@@ -25,9 +26,10 @@ class AgendaEdgeMarker extends StatelessWidget {
   final bool leading;
   final double height;
   final VoidCallback onTap;
+  final bool isNow;
 
   static double responsiveWidth(double screenWidth) =>
-      (screenWidth * .06).clamp(88.0, 112.0).toDouble();
+      (screenWidth * .07).clamp(96.0, 132.0).toDouble();
 
   String get _concept => switch (boundary) {
     AgendaBoundary.schoolStart => 'inicio_clases',
@@ -72,12 +74,24 @@ class AgendaEdgeMarker extends StatelessWidget {
         : 'Ir al tramo de dormir o a la última página.',
   };
 
+  String get _shortLabel => switch (boundary) {
+    AgendaBoundary.schoolStart => 'Inicio',
+    AgendaBoundary.recess => 'Recreo',
+    AgendaBoundary.schoolEnd => leading ? 'Colegio' : 'Salida',
+    AgendaBoundary.bedtime => 'Dormir',
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hora = time.length >= 5 ? time.substring(0, 5) : time;
     final ancho = responsiveWidth(MediaQuery.sizeOf(context).width);
-    final tamanoPictograma = math.min(ancho * .72, height * .7);
+    final tamanoPictograma = math
+        .max(0.0, math.min(ancho * .92, height - (isNow ? 68 : 48)))
+        .toDouble();
+    final colorBorde = isNow
+        ? theme.colorScheme.primary
+        : theme.colorScheme.outline;
 
     final borderRadius = BorderRadius.horizontal(
       left: Radius.circular(leading ? 0 : 20),
@@ -87,7 +101,7 @@ class AgendaEdgeMarker extends StatelessWidget {
       container: true,
       button: true,
       enabled: true,
-      label: _description(hora),
+      label: '${_description(hora)}${isNow ? ' Ahora.' : ''}',
       hint: _interactionHint,
       onTap: onTap,
       child: ExcludeSemantics(
@@ -101,18 +115,64 @@ class AgendaEdgeMarker extends StatelessWidget {
               height: height,
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: theme.colorScheme.secondaryContainer,
-                border: Border.all(color: theme.colorScheme.outline, width: 2),
+                color: isNow
+                    ? theme.colorScheme.primaryContainer
+                    : theme.colorScheme.secondaryContainer,
+                border: Border.all(
+                  color: colorBorde,
+                  width: isNow ? 4 : 2,
+                ),
                 borderRadius: borderRadius,
               ),
-              child: Center(
-                child: PictogramIcon(
-                  // Inicio, fin y dormir usan pictogramas del catálogo
-                  // compartido; esta vista solo solicita el concepto.
-                  concept: _concept,
-                  icon: _fallback,
-                  size: tamanoPictograma,
-                ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (isNow) ...[
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primary,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          'Ahora',
+                          style: TextStyle(
+                            color: theme.colorScheme.onPrimary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                  ],
+                  PictogramIcon(
+                    // Inicio, fin y dormir usan pictogramas del catálogo
+                    // compartido; esta vista solo solicita el concepto.
+                    concept: _concept,
+                    icon: _fallback,
+                    size: tamanoPictograma,
+                  ),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _shortLabel,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: isNow
+                            ? theme.colorScheme.onPrimaryContainer
+                            : theme.colorScheme.onSecondaryContainer,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
