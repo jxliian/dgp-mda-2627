@@ -1,4 +1,4 @@
-// LLM: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
+// Pautas de calidad: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
 // coherencia, reutilización, hardcodeo mínimo, ARASAAC compartido y revisión.
 // Preguntar ante ambigüedades; no modificar backend sin petición expresa.
 import 'dart:typed_data';
@@ -25,11 +25,10 @@ class DemoRepository implements AutovidaRepository {
   @override
   bool get canReadPredefinedTasks => true;
   @override
-  bool get canCreatePredefinedTasks =>
-      switch (_current?.role) {
-        UserRole.parent || UserRole.staff => true,
-        _ => false,
-      };
+  bool get canCreatePredefinedTasks => switch (_current?.role) {
+    UserRole.parent || UserRole.staff => true,
+    _ => false,
+  };
   @override
   bool get canManagePredefinedTasks => canCreatePredefinedTasks;
   @override
@@ -702,7 +701,7 @@ class DemoRepository implements AutovidaRepository {
     required PredefinedTaskTemplate previous,
     required String title,
     required int duration,
-    required String startHour,
+    String? startHour,
     String? category,
     int? pictogramId,
     required bool useImage,
@@ -711,10 +710,16 @@ class DemoRepository implements AutovidaRepository {
     String? imageFilename,
   }) async {
     if (!canManagePredefinedTasks) {
-      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para modificar plantillas.',
+        status: 403,
+      );
     }
-    final index = _predefinedTaskBank.indexWhere((item) => item.id == previous.id);
-    if (index < 0) throw const ApiException('La tarea ya no está en el banco.', status: 404);
+    final index = _predefinedTaskBank.indexWhere(
+      (item) => item.id == previous.id,
+    );
+    if (index < 0)
+      throw const ApiException('La tarea ya no está en el banco.', status: 404);
     final key = '/demo/predefined-tasks/${previous.id}/image';
     final hasImage = useImage && (image != null || previous.imageUrl != null);
     if (image != null) {
@@ -728,7 +733,7 @@ class DemoRepository implements AutovidaRepository {
       id: previous.id,
       title: title.trim(),
       duration: duration,
-      startHour: startHour,
+      startHour: startHour ?? previous.startHour,
       category: category?.trim(),
       pictogramId: useImage ? null : pictogramId,
       imageUrl: hasImage ? key : null,
@@ -743,7 +748,10 @@ class DemoRepository implements AutovidaRepository {
   @override
   Future<void> deletePredefinedTask(PredefinedTaskTemplate template) async {
     if (!canManagePredefinedTasks) {
-      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para eliminar plantillas.',
+        status: 403,
+      );
     }
     _predefinedTaskBank.removeWhere((item) => item.id == template.id);
     final imagePath = '/demo/predefined-tasks/${template.id}/image';
@@ -844,10 +852,16 @@ class DemoRepository implements AutovidaRepository {
     String? imageFilename,
   }) async {
     if (!canManagePredefinedSteps) {
-      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para modificar plantillas.',
+        status: 403,
+      );
     }
-    final index = _predefinedStepBank.indexWhere((item) => item.id == previous.id);
-    if (index < 0) throw const ApiException('El paso ya no está en el banco.', status: 404);
+    final index = _predefinedStepBank.indexWhere(
+      (item) => item.id == previous.id,
+    );
+    if (index < 0)
+      throw const ApiException('El paso ya no está en el banco.', status: 404);
     final key = '/demo/predefined-steps/${previous.id}/image';
     final hasImage = useImage && (image != null || previous.imageUrl != null);
     if (image != null) {
@@ -874,7 +888,10 @@ class DemoRepository implements AutovidaRepository {
   @override
   Future<void> deletePredefinedStep(PredefinedStepTemplate template) async {
     if (!canManagePredefinedSteps) {
-      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para eliminar plantillas.',
+        status: 403,
+      );
     }
     _predefinedStepBank.removeWhere((item) => item.id == template.id);
     final imagePath = '/demo/predefined-steps/${template.id}/image';

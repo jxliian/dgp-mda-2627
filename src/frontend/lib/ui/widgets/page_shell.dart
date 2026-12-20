@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas y controles
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas y controles
 // táctiles amplios, diseño responsive, eliminar scroll evitable, centrar el
 // concepto de cabecera, retirar subtítulos grises redundantes, reutilizar
 // componentes y mantener el backend intacto salvo petición expresa.
@@ -102,6 +102,8 @@ class PageShell extends StatelessWidget {
           headerAvatar ??
           (encabezadoAlumno
               ? const SessionAvatar(size: Medidas.avatarCabeceraAlumno)
+              : encabezadoAcompanante
+              ? const SessionAvatar(size: Medidas.avatarCabeceraAlumno)
               : null),
       onHeaderPressed: onHeaderPressed,
       headerActionLabel: headerActionLabel,
@@ -109,7 +111,6 @@ class PageShell extends StatelessWidget {
       actions: actions,
       session: session && state.user != null,
       actionsEnabled: actionsEnabled,
-      studentHeader: encabezadoAlumno,
       showBackButton: showBackButton,
       backButtonHeight: backButtonHeight,
       backButtonIconSize: backButtonIconSize,
@@ -204,7 +205,6 @@ class _Barra extends StatelessWidget {
     this.onHeaderPressed,
     this.headerActionLabel = 'Ir a la portada de acceso',
     this.centerHeader = false,
-    this.studentHeader = false,
     this.actions = const [],
     this.actionsEnabled = true,
     required this.showBackButton,
@@ -220,7 +220,6 @@ class _Barra extends StatelessWidget {
   final VoidCallback? onHeaderPressed;
   final String headerActionLabel;
   final bool centerHeader;
-  final bool studentHeader;
   final List<Widget> actions;
   final bool actionsEnabled;
   final bool showBackButton;
@@ -282,7 +281,6 @@ class _Barra extends StatelessWidget {
                     context,
                     estrecha,
                     alturaBaja: alturaBaja,
-                    studentHeader: studentHeader,
                   ),
                 )
               else ...[
@@ -303,11 +301,7 @@ class _Barra extends StatelessWidget {
                   flex: 6,
                   child: Align(
                     alignment: Alignment.centerRight,
-                    child: _acciones(
-                      context,
-                      compact: estrecha,
-                      enabled: actionsEnabled,
-                    ),
+                    child: _acciones(enabled: actionsEnabled),
                   ),
                 ),
               ],
@@ -322,44 +316,8 @@ class _Barra extends StatelessWidget {
     BuildContext context,
     bool estrecha, {
     required bool alturaBaja,
-    required bool studentHeader,
   }) => LayoutBuilder(
     builder: (context, constraints) {
-      if (session && constraints.maxWidth < 520 && !fitContentToViewport) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                if (showBackButton)
-                  _volver(
-                    context,
-                    true,
-                    alturaBaja: alturaBaja,
-                    enabled: actionsEnabled,
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: _acciones(
-                      context,
-                      compact: true,
-                      enabled: actionsEnabled,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Center(child: _cabecera(context, true)),
-          ],
-        );
-      }
-      final compactarAcciones =
-          estrecha ||
-          (studentHeader && constraints.maxWidth < Pantalla.media) ||
-          (!studentHeader && alturaBaja);
       final compactarVolver = estrecha || alturaBaja;
       final hayAccionesDerecha = session || actions.isNotEmpty;
       // Los anchos de abajo son los cómodos en una tablet. En un móvil, y más
@@ -373,15 +331,45 @@ class _Barra extends StatelessWidget {
             );
       final anchoAcciones = !hayAccionesDerecha
           ? 0.0
-          : (compactarAcciones
-                    ? (actions.isEmpty
-                          ? (studentHeader ? 144.0 : 220.0)
-                          : 320.0)
-                    : (actions.isEmpty
-                          ? (studentHeader ? 260.0 : 360.0)
-                          : 460.0))
-                .clamp(0.0, constraints.maxWidth * .62);
+          : _anchoNecesarioAcciones(context).clamp(0.0, constraints.maxWidth);
       final desplazarAlCentro = (anchoAcciones - anchoVolver) / 2;
+      final choqueConTitulo =
+          hayAccionesDerecha &&
+          _anchoNecesarioCabecera(context) +
+                  anchoVolver +
+                  anchoAcciones +
+                  (showBackButton ? 16.0 : 0.0) >
+              constraints.maxWidth;
+      if (choqueConTitulo) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                if (showBackButton)
+                  SizedBox(
+                    width: anchoVolver,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _volver(
+                        context,
+                        compactarVolver,
+                        alturaBaja: alturaBaja,
+                        enabled: actionsEnabled,
+                      ),
+                    ),
+                  ),
+                Expanded(child: Center(child: _cabecera(context, estrecha))),
+              ],
+            ),
+            if (hayAccionesDerecha)
+              Align(
+                alignment: Alignment.centerRight,
+                child: _acciones(enabled: actionsEnabled),
+              ),
+          ],
+        );
+      }
       final alturaMinima = fitContentToViewport && alturaBaja
           ? 48.0
           : compactarVolver
@@ -419,11 +407,7 @@ class _Barra extends StatelessWidget {
               width: anchoAcciones,
               child: Align(
                 alignment: Alignment.centerRight,
-                child: _acciones(
-                  context,
-                  compact: compactarAcciones,
-                  enabled: actionsEnabled,
-                ),
+                child: _acciones(enabled: actionsEnabled),
               ),
             ),
         ],
@@ -431,21 +415,82 @@ class _Barra extends StatelessWidget {
     },
   );
 
-  Widget _acciones(
-    BuildContext context, {
-    required bool compact,
-    required bool enabled,
-  }) => Wrap(
-    spacing: 12,
-    runSpacing: 8,
-    alignment: WrapAlignment.end,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      if (session && !studentHeader) SessionAvatar(openSettings: enabled),
-      ...actions,
-      if (session) SessionActions(compact: compact, enabled: enabled),
-    ],
-  );
+  Widget _acciones({required bool enabled}) => session
+      ? SessionActions(enabled: enabled, extraActions: actions)
+      : _filasAcciones(actions, spacing: 12, runSpacing: 8);
+
+  int _cantidadAcciones(BuildContext context) {
+    if (!session) return actions.length;
+    final state = AppScope.of(context);
+    final user = state.user;
+    if (user == null) return actions.length;
+    var cantidad = actions.length + 2; // Inicio y salir.
+    if (user.role == UserRole.parent || user.role == UserRole.staff) {
+      if (state.repository.canReadPredefinedTasks) cantidad++;
+      if (state.repository.canReadPredefinedSteps) cantidad++;
+    }
+    return cantidad;
+  }
+
+  double _anchoNecesarioAcciones(BuildContext context) {
+    final cantidad = _cantidadAcciones(context);
+    if (cantidad <= 0) return 0;
+    final cantidadPorFila = cantidad <= 5 ? cantidad : (cantidad / 2).ceil();
+    final separacion = session ? 6.0 : 12.0;
+    return cantidadPorFila * Medidas.alturaBotonMenor +
+        (cantidadPorFila - 1) * separacion;
+  }
+
+  double _anchoNecesarioCabecera(BuildContext context) {
+    final estilo = Theme.of(context).textTheme.headlineMedium;
+    final pintor = TextPainter(
+      text: TextSpan(text: title, style: estilo),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout(maxWidth: 900);
+    final anchoAvatar = headerAvatar == null ? 0.0 : 72.0 + 14.0;
+    return pintor.width + anchoAvatar;
+  }
+
+  Widget _filasAcciones(
+    List<Widget> items, {
+    required double spacing,
+    required double runSpacing,
+  }) {
+    if (items.length <= 5) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) SizedBox(width: spacing),
+            items[i],
+          ],
+        ],
+      );
+    }
+    final porFila = (items.length / 2).ceil();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var inicio = 0; inicio < items.length; inicio += porFila)
+          Padding(
+            padding: EdgeInsets.only(top: inicio == 0 ? 0 : runSpacing),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (
+                  var i = inicio;
+                  i < (inicio + porFila).clamp(0, items.length);
+                  i++
+                ) ...[if (i > inicio) SizedBox(width: spacing), items[i]],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 
   double _alturaVolver(bool compactar) {
     if (!compactar) return backButtonHeight;

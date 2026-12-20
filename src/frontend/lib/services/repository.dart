@@ -1,4 +1,4 @@
-// LLM: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
+// Pautas de calidad: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
 // coherencia, reutilización, hardcodeo mínimo, ARASAAC compartido y revisión.
 // Preguntar ante ambigüedades; no modificar backend sin petición expresa.
 import 'dart:typed_data';
@@ -126,7 +126,7 @@ abstract class AutovidaRepository {
     required PredefinedTaskTemplate previous,
     required String title,
     required int duration,
-    required String startHour,
+    String? startHour,
     String? category,
     int? pictogramId,
     required bool useImage,
@@ -1102,7 +1102,7 @@ class LiveRepository implements AutovidaRepository {
     required PredefinedTaskTemplate previous,
     required String title,
     required int duration,
-    required String startHour,
+    String? startHour,
     String? category,
     int? pictogramId,
     required bool useImage,
@@ -1158,7 +1158,7 @@ class LiveRepository implements AutovidaRepository {
       body: {
         'task_title': title.trim(),
         'task_duration': duration,
-        'task_start_hour': startHour,
+        if (startHour != null) 'task_start_hour': startHour,
         'task_category': category?.trim().isNotEmpty == true
             ? category!.trim()
             : null,

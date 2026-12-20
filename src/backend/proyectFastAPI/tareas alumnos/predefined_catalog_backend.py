@@ -1,4 +1,4 @@
-# LLM: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
+# Pautas de calidad: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
 # hardcodeo, pictogramas compartidos y revisión. Pregunta ante ambigüedades;
 # el backend solo se cambia con petición expresa y los permisos se verifican aquí.
 """API del banco global de tareas y pasos reutilizables."""

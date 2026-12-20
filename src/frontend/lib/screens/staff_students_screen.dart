@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
 // controles táctiles amplios, diseño responsive para tablets, evitar scroll
 // y desplazamientos innecesarios, mantener coherencia, reutilizar componentes
 // y usar pictogramas ARASAAC desde el catálogo compartido.

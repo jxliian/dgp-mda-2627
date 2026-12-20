@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: centralizar las reglas compartidas,
+// Pautas de calidad: prioriza las siguientes pautas: centralizar las reglas compartidas,
 // mantener consistencia entre agenda y formularios, reducir hardcodeo y no
 // duplicar cálculos de horario.
 /// Reglas compartidas para interpretar el recreo en la agenda y en el editor.

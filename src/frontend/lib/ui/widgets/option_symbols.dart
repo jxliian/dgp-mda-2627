@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: conservar símbolos comprensibles,
+// Pautas de calidad: prioriza las siguientes pautas: conservar símbolos comprensibles,
 // accesibles y consistentes; adaptar el contenido al espacio disponible.
 import 'package:flutter/material.dart';
 import '../../models/domain.dart';

@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad, diseño responsive para
 // tablets, evitar scroll y desplazamientos innecesarios, reutilizar recursos
 // compartidos y centralizar las reglas para reducir hardcodeo.
 

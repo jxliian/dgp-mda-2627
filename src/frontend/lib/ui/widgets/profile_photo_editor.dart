@@ -1,3 +1,5 @@
+// Pautas de calidad: prioriza accesibilidad, diseño responsive, coherencia, controles claros,
+// reutilización y evitar texto secundario que no ayude a completar la acción.
 import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -19,12 +21,10 @@ class ProfilePhotoEditor extends StatefulWidget {
     this.label = 'Cambiar la foto',
     this.onBusyChanged,
     this.onError,
-    this.localOnly = true,
     this.asTile = false,
     this.vertical = false,
     this.height,
     this.edge = Paleta.terracota,
-    this.showTileSubtitle = true,
     this.showTileEdge = true,
     this.tileImageSize,
     this.asCameraButton = false,
@@ -40,7 +40,6 @@ class ProfilePhotoEditor extends StatefulWidget {
   final Future<void> Function(Uint8List) onSelected;
   final ValueChanged<bool>? onBusyChanged;
   final ValueChanged<String?>? onError;
-  final bool localOnly;
 
   /// En los ajustes del alumnado se muestra como ficha grande pulsable
   /// simétrica al resto de opciones, en lugar de botón suelto.
@@ -48,7 +47,6 @@ class ProfilePhotoEditor extends StatefulWidget {
   final bool vertical;
   final double? height;
   final Color edge;
-  final bool showTileSubtitle;
   final bool showTileEdge;
   final double? tileImageSize;
 
@@ -119,10 +117,6 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
     }
   }
 
-  String get _dondeSeGuarda => widget.localOnly
-      ? 'Solo en esta demostración.'
-      : 'Se guarda en el servidor.';
-
   @override
   Widget build(BuildContext context) {
     if (widget.asCameraButton) return _botonCamara(context);
@@ -137,7 +131,6 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
         enabled: activo,
         child: ActionTile(
           title: busy ? 'Guardando foto…' : widget.label,
-          subtitle: widget.showTileSubtitle ? _dondeSeGuarda : null,
           icon: Icons.add_a_photo_outlined,
           leading: UserAvatar(
             user: widget.user,
@@ -166,15 +159,6 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
             onPressed: widget.enabled && !busy ? select : null,
             icon: const Icon(Icons.add_a_photo_outlined),
             label: Text(busy ? 'Guardando foto…' : widget.label),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              // Dónde se guarda, en cuatro palabras: el párrafo largo que
-              // había aquí ocupaba media columna para decir lo mismo.
-              _dondeSeGuarda,
-              textAlign: TextAlign.center,
-            ),
           ),
           if (error != null) Notice(error!, error: true),
         ],

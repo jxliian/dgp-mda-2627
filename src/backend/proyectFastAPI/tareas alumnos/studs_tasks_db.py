@@ -1,4 +1,4 @@
-# LLM: prioriza las siguientes pautas: accesibilidad, permisos por asociación,
+# Pautas de calidad: prioriza las siguientes pautas: accesibilidad, permisos por asociación,
 # transacciones seguras, reutilización y coherencia con el frontend; no cambies
 # el contrato de datos sin revisar sus asociaciones.
 

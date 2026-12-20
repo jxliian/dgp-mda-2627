@@ -1,4 +1,8 @@
+// Pautas de calidad: prioriza accesibilidad, diseño responsive, coherencia, reutilización,
+// recursos ARASAAC compartidos y revisión de funcionamiento tras cada cambio.
 import 'package:flutter/material.dart';
+import '../../models/domain.dart';
+import '../../screens/predefined_catalog_screen.dart';
 import '../../screens/settings_screen.dart';
 import '../../state/app_state.dart';
 import '../routes.dart';
@@ -11,13 +15,13 @@ import 'user_avatar.dart';
 /// Viven en la barra superior, junto a las acciones de cada pantalla, para que
 /// no haya una segunda barra abajo repitiendo la navegación.
 class SessionActions extends StatefulWidget {
-  const SessionActions({super.key, this.compact = false, this.enabled = true});
-
-  /// En pantalla estrecha las acciones se quedan en iconos con nombre
-  /// accesible: con la letra muy ampliada, los botones con texto ocupaban
-  /// demasiado alto.
-  final bool compact;
+  const SessionActions({
+    super.key,
+    this.enabled = true,
+    this.extraActions = const [],
+  });
   final bool enabled;
+  final List<Widget> extraActions;
 
   @override
   State<SessionActions> createState() => _SessionActionsState();
@@ -43,18 +47,40 @@ class _SessionActionsState extends State<SessionActions> {
   @override
   Widget build(BuildContext context) {
     if (AppScope.of(context).user == null) return const SizedBox.shrink();
-    return Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      // Siempre pictograma con su nombre accesible, nunca el rótulo al lado.
-      children: _iconos(context),
+    final children = [...widget.extraActions, ..._iconos(context)];
+    if (children.length <= 5) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 8,
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: children,
+      );
+    }
+    final porFila = (children.length / 2).ceil();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var inicio = 0; inicio < children.length; inicio += porFila)
+          Padding(
+            padding: EdgeInsets.only(top: inicio == 0 ? 0 : 8),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: children.skip(inicio).take(porFila).toList(),
+            ),
+          ),
+      ],
     );
   }
 
   static const _tamanoDelDibujo = Medidas.dibujoDeBarra;
 
   List<Widget> _iconos(BuildContext context) => [
+    ..._bancosDeAdultos(context),
     IconAction(
       icon: Icons.home_outlined,
       concept: 'inicio',
@@ -70,6 +96,55 @@ class _SessionActionsState extends State<SessionActions> {
       onPressed: !widget.enabled || saliendo ? null : cerrarSesion,
     ),
   ];
+
+  List<Widget> _bancosDeAdultos(BuildContext context) {
+    final state = AppScope.of(context);
+    final user = state.user;
+    if (user == null ||
+        (user.role != UserRole.parent && user.role != UserRole.staff)) {
+      return const [];
+    }
+    final repository = state.repository;
+    return [
+      if (repository.canReadPredefinedTasks)
+        IconAction(
+          icon: Icons.collections_bookmark_outlined,
+          concept: 'banco_tareas',
+          label: 'Banco de tareas',
+          iconSize: _tamanoDelDibujo,
+          onPressed: !widget.enabled
+              ? null
+              : () => openPage<void>(
+                  context,
+                  PredefinedCatalogScreen<PredefinedTaskTemplate>(
+                    title: 'Banco de tareas',
+                    loadItems: repository.predefinedTasks,
+                    emptyMessage: 'Todavía no hay tareas en el banco.',
+                    selectable: false,
+                    allowClassAssignment: user.role == UserRole.staff,
+                  ),
+                ),
+        ),
+      if (repository.canReadPredefinedSteps)
+        IconAction(
+          icon: Icons.format_list_numbered,
+          concept: 'banco_pasos',
+          label: 'Banco de pasos',
+          iconSize: _tamanoDelDibujo,
+          onPressed: !widget.enabled
+              ? null
+              : () => openPage<void>(
+                  context,
+                  PredefinedCatalogScreen<PredefinedStepTemplate>(
+                    title: 'Banco de pasos',
+                    loadItems: repository.predefinedSteps,
+                    emptyMessage: 'Todavía no hay pasos en el banco.',
+                    selectable: false,
+                  ),
+                ),
+        ),
+    ];
+  }
 }
 
 /// Foto del usuario conectado en la barra superior; cuando tiene permiso,

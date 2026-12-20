@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive,
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad, diseño responsive,
 // coherencia, reutilización y validación del funcionamiento tras los cambios.
 
 import 'dart:convert';

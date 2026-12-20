@@ -1,4 +1,4 @@
-// LLM: prioriza accesibilidad, diseño responsive, coherencia, reutilización y
+// Pautas de calidad: prioriza accesibilidad, diseño responsive, coherencia, reutilización y
 // comprobación del funcionamiento tras los cambios; no modificar backend.
 
 import 'package:autovida/models/domain.dart';

@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con instrucciones claras,
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con instrucciones claras,
 // controles táctiles amplios, diseño responsive, evitar scroll evitable,
 // centralizar validaciones y reutilizar pictogramas ARASAAC del catálogo.
 // Criterios de calidad para esta pantalla:
@@ -38,6 +38,11 @@ class TaskEditorScreen extends StatefulWidget {
     this.targetStudents = const [],
     this.task,
     this.classroom,
+    this.initialTemplate,
+    this.initialImageBytes,
+    this.initialImageFilename,
+    this.initialTime,
+    this.lockInitialTime = false,
   });
 
   final AppUser? student;
@@ -48,6 +53,13 @@ class TaskEditorScreen extends StatefulWidget {
 
   /// Tarea existente que se edita; `null` al crear una nueva.
   final AgendaTask? task;
+
+  /// Plantilla que precarga los datos al asignar desde el banco a un aula.
+  final PredefinedTaskTemplate? initialTemplate;
+  final Uint8List? initialImageBytes;
+  final String? initialImageFilename;
+  final TimeOfDay? initialTime;
+  final bool lockInitialTime;
 
   /// Aula destinataria cuando la tarea es para toda la clase.
   final String? classroom;
@@ -166,11 +178,20 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   void initState() {
     super.initState();
     final tarea = widget.task;
-    titulo.text = tarea?.title ?? '';
-    duracion.text = '${tarea?.duration ?? 15}';
+    final plantilla = widget.initialTemplate;
+    titulo.text = tarea?.title ?? plantilla?.title ?? '';
+    duracion.text =
+        '${tarea?.duration ?? (plantilla is PredefinedTaskTemplate ? plantilla.duration : 15)}';
     fecha = tarea?.date ?? widget.date;
-    hora = _leerHora(tarea?.startHour);
-    pictograma = tarea?.pictogramId;
+    hora = widget.initialTime ?? _leerHora(tarea?.startHour);
+    pictograma = tarea?.pictogramId ?? plantilla?.pictogramId;
+    if (widget.initialImageBytes != null) {
+      imagenPendiente = (
+        bytes: widget.initialImageBytes!,
+        filename: widget.initialImageFilename ?? 'tarea-del-banco.png',
+        altText: plantilla?.imageAlt ?? plantilla?.title,
+      );
+    }
   }
 
   @override
@@ -513,8 +534,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
       if (pendiente != null && tareaCreada != null) {
         await state.repository.setTaskImage(
           tareaCreada!,
-          pendiente.$1,
-          pendiente.$2,
+          pendiente.bytes,
+          pendiente.filename,
+          altText: pendiente.altText,
         );
         imagenPendiente = null;
       }
@@ -1025,13 +1047,16 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   /// Imagen de apoyo visual elegida antes de que la tarea exista: no hay
   /// todavía a qué tarea subirla, así que se guarda y se sube en cuanto el
   /// servidor confirma la creación.
-  (Uint8List, String)? imagenPendiente;
+  ({Uint8List bytes, String filename, String? altText})? imagenPendiente;
 
   /// Sube la imagen de la tarea, o la recuerda si aún no hay tarea.
   Future<void> ponerImagen(Uint8List bytes, String filename) async {
     final tarea = widget.task ?? tareaCreada;
     if (tarea == null) {
-      setState(() => imagenPendiente = (bytes, filename));
+      setState(
+        () =>
+            imagenPendiente = (bytes: bytes, filename: filename, altText: null),
+      );
       return;
     }
     await AppScope.of(context).repository.setTaskImage(tarea, bytes, filename);
@@ -1106,7 +1131,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     return ContentImageField(
       imageUrl: tarea?.imageUrl,
       alt: tarea?.imageAlt,
-      bytes: imagenPendiente?.$1,
+      bytes: imagenPendiente?.bytes,
       icon: Icons.add_photo_alternate_outlined,
       enabled: !bloqueado,
       size: 72,
@@ -1237,10 +1262,12 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         label: Text('Fecha: ${DateFormat('dd/MM/yyyy').format(fecha)}'),
       ),
       OutlinedButton.icon(
-        onPressed: bloqueado ? null : elegirHora,
+        onPressed: bloqueado || widget.lockInitialTime ? null : elegirHora,
         icon: const Icon(Icons.schedule),
         label: Text(
-          horaComoTexto == null
+          widget.lockInitialTime && horaComoTexto != null
+              ? 'Hora: ${horaComoTexto!.substring(0, 5)}'
+              : horaComoTexto == null
               ? 'Elegir hora de inicio'
               : 'Inicio: ${horaComoTexto!.substring(0, 5)}',
         ),

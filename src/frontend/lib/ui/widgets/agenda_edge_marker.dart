@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas para
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas para
 // lectores de pantalla, diseño responsive para tablets, evitar scroll y
 // desplazamientos innecesarios, reutilizar ARASAAC desde el catálogo compartido.
 import 'dart:math' as math;

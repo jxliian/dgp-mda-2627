@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
 // objetivos táctiles amplios; diseño responsive para tablets y sin scroll;
 // coherencia visual, posiciones estables, reutilización y hardcodeo mínimo.
 // Los pictogramas de los días se resuelven desde el catálogo ARASAAC compartido.

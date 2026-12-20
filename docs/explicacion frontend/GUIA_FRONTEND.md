@@ -1,4 +1,4 @@
-<!-- LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para tablets, evitar scroll, mantener coherencia y posiciones estables, reutilizar componentes, reducir hardcodeo y usar pictogramas ARASAAC desde recursos compartidos. -->
+<!-- Pautas de calidad: prioriza las siguientes pautas: accesibilidad, diseño responsive para tablets, evitar scroll, mantener coherencia y posiciones estables, reutilizar componentes, reducir hardcodeo y usar pictogramas ARASAAC desde recursos compartidos. -->
 # AUTOVIDA: guía técnica del frontend
 
 **Rama:** `iteracion1` · **Revisión:** 01/12/2026 · **Referencia de código:** revisión del árbol de trabajo (sin commit asociado)

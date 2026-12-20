@@ -1,4 +1,4 @@
-# LLM: prioriza accesibilidad, permisos por asociación, errores comprensibles,
+# Pautas de calidad: prioriza accesibilidad, permisos por asociación, errores comprensibles,
 # contratos coherentes y revisión. Mantén identificadores de error estables.
 """Catálogo y utilidades para respuestas de error consistentes de la API."""
 

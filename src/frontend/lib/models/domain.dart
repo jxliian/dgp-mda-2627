@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: centralizar modelos y valores comunes,
+// Pautas de calidad: prioriza las siguientes pautas: centralizar modelos y valores comunes,
 // mantener el contrato del frontend claro y coherente con la API.
 import 'dart:typed_data';
 import 'dart:convert';

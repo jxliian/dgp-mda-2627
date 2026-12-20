@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: reutilizar componentes compartidos,
+// Pautas de calidad: prioriza las siguientes pautas: reutilizar componentes compartidos,
 // mantener una interfaz coherente y evitar duplicación entre pantallas.
 /// Biblioteca de interfaz del Centro CeRA.
 ///

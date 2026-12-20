@@ -1,4 +1,4 @@
-// LLM: prioriza accesibilidad, diseño responsive para tablets, evitar scroll
+// Pautas de calidad: prioriza accesibilidad, diseño responsive para tablets, evitar scroll
 // evitable, coherencia, reutilización y pocos valores hardcodeados. Mantén una
 // única acción de foto propia; los avatares de catálogo no forman parte del flujo.
 // Criterios de calidad para esta pantalla:
@@ -70,7 +70,7 @@ class _StudentPhotoPickerScreenState extends State<StudentPhotoPickerScreen> {
     try {
       await state.saveProfilePhoto(usuario, imagen);
       if (!mounted) return;
-      state.confirm(state.profilePhotoSavedMessage(usuario));
+      state.confirm(state.profilePhotoSavedMessage());
       Navigator.pop(context, true);
     } on Object catch (error) {
       if (mounted) _mostrarFallo(error.toString());
@@ -92,8 +92,7 @@ class _StudentPhotoPickerScreenState extends State<StudentPhotoPickerScreen> {
     }
 
     final puedeCambiar = state.canSetProfilePhoto(usuario);
-    final interaccionesHabilitadas =
-        !fallo && !guardando && !seleccionando;
+    final interaccionesHabilitadas = !fallo && !guardando && !seleccionando;
     final viewport = MediaQuery.sizeOf(context);
     final diametroCamara = math
         .min(
@@ -127,7 +126,6 @@ class _StudentPhotoPickerScreenState extends State<StudentPhotoPickerScreen> {
               cameraButtonSize: diametroCamara,
               cameraErrorMessage: detalleFallo,
               label: 'Elegir una foto del dispositivo',
-              localOnly: state.profilePhotoIsLocal(usuario),
               asCameraButton: true,
               cameraError: fallo,
               onBusyChanged: (value) => setState(() => seleccionando = value),
@@ -164,5 +162,4 @@ class _StudentPhotoPickerScreenState extends State<StudentPhotoPickerScreen> {
       ),
     );
   }
-
 }

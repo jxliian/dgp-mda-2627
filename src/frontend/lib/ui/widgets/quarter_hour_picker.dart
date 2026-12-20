@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: selector comprensible y accesible,
+// Pautas de calidad: prioriza las siguientes pautas: selector comprensible y accesible,
 // controles táctiles amplios, diseño responsive, evitar textos secundarios no
 // esenciales y reutilizar el selector compartido.
 import 'dart:ui' show FontFeature;

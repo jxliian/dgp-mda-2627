@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras,
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas claras,
 // diseño responsive, coherencia visual, reutilización y pocos valores fijos.
 import 'package:flutter/material.dart';
 import '../../models/domain.dart';

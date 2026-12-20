@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
 // controles táctiles amplios, diseño responsive para tablets, evitar scroll
 // y desplazamientos innecesarios, mantener coherencia, reutilizar componentes
 // y usar pictogramas ARASAAC desde el catálogo compartido.
@@ -209,10 +209,7 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
           _fila([(3, _campoUsuario()), (3, _campoRol())]),
           const SizedBox(height: 18),
           _fila([(1, _campoNombre()), (1, _campoApellidos())]),
-          const SectionTitle(
-            'Contraseña',
-            hint: 'Al modificar una cuenta, déjala vacía para no cambiarla.',
-          ),
+          const SectionTitle('Contraseña'),
           if (esAlumno) ...[
             _campoCantidadSimbolos(),
             const SizedBox(height: 18),
@@ -330,13 +327,6 @@ class _UserEditorScreenState extends State<UserEditorScreen> {
         widget.user ??
         AppUser(username: '', fullName: 'nuevo usuario', role: rol),
     photo: nuevaFoto,
-    localOnly: AppScope.of(context).profilePhotoIsLocal(
-      AppUser(
-        username: usuario.text.trim(),
-        fullName: _nombreCompleto,
-        role: rol,
-      ),
-    ),
     label: esNueva ? 'Elegir foto' : 'Cambiar la foto',
     enabled: !guardando && AppScope.of(context).repository.canSetAvatarOf,
     onBusyChanged: (value) => setState(() => guardando = value),

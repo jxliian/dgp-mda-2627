@@ -27,7 +27,7 @@ class StudentPasswordChangeScreen extends StatefulWidget {
 
 class _StudentPasswordChangeScreenState
     extends State<StudentPasswordChangeScreen> {
-  // Nota de Pablo Hernández para futuros LLM o programadores:
+  // Nota de Pablo Hernández para futuros programadores:
   // El backend deriva stud_pwd_len de la secuencia enviada (de 1 a 4).
   // La cantidad de símbolos disponibles es otro ajuste: no es la longitud.
   // Un selector explícito de longitud puede añadirse sin mezclar ambos valores.

@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
 // objetivos táctiles adecuados, diseño responsive para tablets, evitar scroll
 // evitable, coherencia visual, reducir desplazamientos, reutilizar recursos,
 // usar ARASAAC mediante el proveedor compartido, revisar funcionamiento tras
@@ -47,11 +47,14 @@ class _PredefinedTemplateFormScreenState
   final _categoria = TextEditingController();
   final _descripcionImagen = TextEditingController();
 
+  /// La API actual exige hora también en una plantilla, aunque la agenda
+  /// siempre envía la hora elegida al asignarla. Este valor queda interno.
+  static const _horaCompatibilidadPlantilla = '00:00';
+
   int pagina = 0;
   int? pictogramaId;
   Uint8List? imagen;
   _ApoyoVisual apoyo = _ApoyoVisual.ninguno;
-  TimeOfDay horaInicio = const TimeOfDay(hour: 17, minute: 0);
   String? _existingImageUrl;
   String? _imageFilename;
   bool guardando = false;
@@ -73,14 +76,6 @@ class _PredefinedTemplateFormScreenState
     }
     if (template is PredefinedTaskTemplate) {
       _duracion.text = template.duration.toString();
-      final parts = template.startHour?.split(':') ?? const [];
-      if (parts.length >= 2) {
-        final hour = int.tryParse(parts[0]);
-        final minute = int.tryParse(parts[1]);
-        if (hour != null && minute != null && hour >= 0 && hour < 24) {
-          horaInicio = TimeOfDay(hour: hour, minute: minute);
-        }
-      }
     }
   }
 
@@ -93,24 +88,11 @@ class _PredefinedTemplateFormScreenState
     super.dispose();
   }
 
-  String get _tituloPantalla =>
-      widget.template != null
-          ? (widget.task ? 'Editar tarea del banco' : 'Editar paso del banco')
-          : (widget.task
-                ? 'Crear tarea para el banco'
-                : 'Crear paso para el banco');
-
-  String get _horaInicioTexto =>
-      '${horaInicio.hour.toString().padLeft(2, '0')}:${horaInicio.minute.toString().padLeft(2, '0')}';
-
-  Future<void> _elegirHoraInicio() async {
-    final elegida = await showQuarterHourPicker(
-      context,
-      initialTime: horaInicio,
-    );
-    if (!mounted || elegida == null) return;
-    setState(() => horaInicio = elegida);
-  }
+  String get _tituloPantalla => widget.template != null
+      ? (widget.task ? 'Editar tarea del banco' : 'Editar paso del banco')
+      : (widget.task
+            ? 'Crear tarea para el banco'
+            : 'Crear paso para el banco');
 
   bool get _puedeGuardar =>
       !guardando &&
@@ -194,7 +176,7 @@ class _PredefinedTemplateFormScreenState
         id = await repositorio.createPredefinedTask(
           title: _titulo.text.trim(),
           duration: int.parse(_duracion.text.trim()),
-          startHour: _horaInicioTexto,
+          startHour: _horaCompatibilidadPlantilla,
           category: _categoria.text,
           pictogramId: pictogramaElegido,
           image: imagenElegida ? imagen : null,
@@ -234,7 +216,6 @@ class _PredefinedTemplateFormScreenState
         previous: template,
         title: _titulo.text.trim(),
         duration: int.parse(_duracion.text.trim()),
-        startHour: _horaInicioTexto,
         category: _categoria.text,
         pictogramId: pictogramId,
         useImage: useImage,
@@ -270,9 +251,7 @@ class _PredefinedTemplateFormScreenState
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(label, style: Theme.of(context).textTheme.titleMedium),
-      SizedBox(
-        height: (8 * factorEspaciado).clamp(4.0, 8.0).toDouble(),
-      ),
+      SizedBox(height: (8 * factorEspaciado).clamp(4.0, 8.0).toDouble()),
       Semantics(
         label: label,
         textField: true,
@@ -287,9 +266,7 @@ class _PredefinedTemplateFormScreenState
             isDense: factorEspaciado < .8,
             contentPadding: EdgeInsets.symmetric(
               horizontal: 18,
-              vertical: (18 * factorEspaciado)
-                  .clamp(10.0, 18.0)
-                  .toDouble(),
+              vertical: (18 * factorEspaciado).clamp(10.0, 18.0).toDouble(),
             ),
           ),
         ),
@@ -312,9 +289,7 @@ class _PredefinedTemplateFormScreenState
           onChanged: (_) => setState(() {}),
           factorEspaciado: factorEspaciado,
         ),
-        SizedBox(
-          height: (22 * factorEspaciado).clamp(8.0, 22.0).toDouble(),
-        ),
+        SizedBox(height: (22 * factorEspaciado).clamp(8.0, 22.0).toDouble()),
         if (widget.task) ...[
           _campo(
             label: 'Duración',
@@ -329,28 +304,7 @@ class _PredefinedTemplateFormScreenState
             },
             factorEspaciado: factorEspaciado,
           ),
-          SizedBox(
-            height: (22 * factorEspaciado).clamp(8.0, 22.0).toDouble(),
-          ),
-          Text('Hora de inicio', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Semantics(
-            button: true,
-            label: 'Hora de inicio: $_horaInicioTexto. Cambiar hora',
-            onTap: _elegirHoraInicio,
-            child: OutlinedButton.icon(
-              onPressed: _elegirHoraInicio,
-              icon: const Icon(Icons.schedule_outlined),
-              label: Text(_horaInicioTexto),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, Medidas.alturaBoton),
-                alignment: Alignment.centerLeft,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: (22 * factorEspaciado).clamp(8.0, 22.0).toDouble(),
-          ),
+          SizedBox(height: (22 * factorEspaciado).clamp(8.0, 22.0).toDouble()),
         ],
         _campo(
           label: 'Categoría (opcional)',
@@ -411,10 +365,7 @@ class _PredefinedTemplateFormScreenState
     },
   );
 
-  Widget _cuadradoVisual({
-    required double lado,
-    required bool esPictograma,
-  }) {
+  Widget _cuadradoVisual({required double lado, required bool esPictograma}) {
     final selector = esPictograma ? _elegirPictograma : _elegirImagen;
     return Semantics(
       button: true,
@@ -454,7 +405,9 @@ class _PredefinedTemplateFormScreenState
                 : _descripcionImagen.text.trim(),
             pictogramId: esPictograma ? pictogramaId : null,
             icon: esPictograma
-                ? (widget.task ? Icons.task_alt_outlined : Icons.checklist_outlined)
+                ? (widget.task
+                      ? Icons.task_alt_outlined
+                      : Icons.checklist_outlined)
                 : Icons.add_photo_alternate_outlined,
             size: (lado - 24).clamp(40.0, 216.0).toDouble(),
           ),
@@ -489,17 +442,20 @@ class _PredefinedTemplateFormScreenState
               }
               final esPictograma = apoyo == _ApoyoVisual.pictograma;
               final enFila = !esPictograma && constraints.maxWidth >= 520;
-              final maxLadoAltura = (enFila || esPictograma
-                      ? constraints.maxHeight - 8
-                      : constraints.maxHeight * .45)
-                  .clamp(64.0, 240.0)
+              final maxLadoAltura =
+                  (enFila || esPictograma
+                          ? constraints.maxHeight - 8
+                          : constraints.maxHeight * .45)
+                      .clamp(64.0, 240.0)
+                      .toDouble();
+              final lado = math
+                  .min(
+                    maxLadoAltura,
+                    (constraints.maxWidth * (enFila ? .38 : .78))
+                        .clamp(64.0, 240.0)
+                        .toDouble(),
+                  )
                   .toDouble();
-              final lado = math.min(
-                maxLadoAltura,
-                (constraints.maxWidth * (enFila ? .38 : .78))
-                    .clamp(64.0, 240.0)
-                    .toDouble(),
-              ).toDouble();
               final cuadro = _cuadradoVisual(
                 lado: lado,
                 esPictograma: esPictograma,
@@ -539,7 +495,8 @@ class _PredefinedTemplateFormScreenState
                           cuadro,
                           const SizedBox(width: 24),
                           SizedBox(
-                            width: math.min(360.0, constraints.maxWidth - lado - 24)
+                            width: math
+                                .min(360.0, constraints.maxWidth - lado - 24)
                                 .toDouble(),
                             child: descripcion,
                           ),
@@ -550,7 +507,10 @@ class _PredefinedTemplateFormScreenState
                         children: [
                           cuadro,
                           const SizedBox(height: 12),
-                          SizedBox(width: constraints.maxWidth, child: descripcion),
+                          SizedBox(
+                            width: constraints.maxWidth,
+                            child: descripcion,
+                          ),
                         ],
                       ),
               );

@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: mantener validaciones coherentes con
+// Pautas de calidad: prioriza las siguientes pautas: mantener validaciones coherentes con
 // el backend, centralizar reglas, favorecer accesibilidad y reducir hardcodeo.
 import 'dart:convert';
 import 'domain.dart';

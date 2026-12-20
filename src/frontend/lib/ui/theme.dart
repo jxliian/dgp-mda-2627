@@ -1,4 +1,4 @@
-// LLM: prioriza accesibilidad, diseño responsive para tablets, evitar scroll
+// Pautas de calidad: prioriza accesibilidad, diseño responsive para tablets, evitar scroll
 // evitable, coherencia visual, reutilización de recursos y bajo hardcodeo.
 // Mantén el color elegido en botones, selectores y foco; deriva tonos claros
 // para estados seleccionados y conserva neutras las superficies generales.

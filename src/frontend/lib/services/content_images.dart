@@ -1,3 +1,5 @@
+// Pautas de calidad: prioriza accesibilidad, diseño responsive, coherencia, reutilización,
+// mínimo hardcodeo y el proveedor compartido de imágenes ARASAAC/contenido.
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -23,6 +25,29 @@ class ContentImages {
 
   final _imagenes = <String, MemoryImage>{};
   final _enCamino = <String, Future<MemoryImage?>>{};
+
+  /// Detecta el formato servido para que al copiar una imagen a otra tarea se
+  /// conserve el tipo aceptado por el endpoint de subida.
+  static String nombreDeArchivo(Uint8List bytes, {String base = 'imagen'}) {
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return '$base.webp';
+    }
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff) {
+      return '$base.jpg';
+    }
+    return '$base.png';
+  }
 
   /// La imagen de esa dirección, si ya se ha traído. Sirve para pintarla sin
   /// esperar cuando otra pantalla la pidió antes.

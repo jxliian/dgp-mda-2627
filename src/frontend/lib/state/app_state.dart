@@ -194,6 +194,12 @@ class AppState extends ChangeNotifier {
   /// Estado local del reloj. No escribe progreso ni modifica horarios en la API.
   Future<AgendaTask> savedTaskTimer(AgendaTask task) async {
     final key = _taskStepKey(task).replaceFirst('task_step/', 'task_timer/');
+    // Un temporizador guardado antes de terminar la tarea no debe reemplazar
+    // el estado más reciente que acaba de devolver el backend.
+    if (task.completed || task.notCompleted) {
+      await clearTaskTimer(task);
+      return task;
+    }
     var saved = _taskTimers[key];
     if (saved == null && repository is! DemoRepository) {
       try {
@@ -237,6 +243,18 @@ class AppState extends ChangeNotifier {
       }
     }
     return AgendaTask.fromJson({...task.toJson(), ...saved});
+  }
+
+  /// Olvida el estado local del reloj al completar o aplazar una tarea.
+  Future<void> clearTaskTimer(AgendaTask task) async {
+    final key = _taskStepKey(task).replaceFirst('task_step/', 'task_timer/');
+    _taskTimers.remove(key);
+    if (repository is DemoRepository) return;
+    try {
+      await (await SharedPreferences.getInstance()).remove(key);
+    } on Object {
+      // El estado del servidor sigue teniendo prioridad aunque no se borre la copia.
+    }
   }
 
   /// Ajustes de visualización del profesorado, las familias y administración.
@@ -388,11 +406,7 @@ class AppState extends ChangeNotifier {
         user?.role == UserRole.admin && repository.canSetAvatarOf;
   }
 
-  bool profilePhotoIsLocal(AppUser account) => demo;
-
-  String profilePhotoSavedMessage(AppUser account) => demo
-      ? 'Tu foto se ha guardado en la demostración.'
-      : 'Tu foto se ha guardado en el servidor.';
+  String profilePhotoSavedMessage() => 'Foto actualizada.';
 
   Future<void> saveProfilePhoto(AppUser account, Uint8List image) async {
     if (!canSetProfilePhoto(account)) {

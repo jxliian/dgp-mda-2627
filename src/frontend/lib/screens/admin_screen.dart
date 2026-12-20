@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad, diseño responsive para
 // tablets, evitar scroll evitable, mantener posiciones estables, reutilizar
 // recursos y usar pictogramas ARASAAC desde el catálogo compartido.
 // Criterios de calidad para esta pantalla:

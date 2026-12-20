@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: mostrar horas comprensibles y accesibles,
+// Pautas de calidad: prioriza las siguientes pautas: mostrar horas comprensibles y accesibles,
 // adaptar el tamaño al espacio y reutilizar la representación en toda la agenda.
 import 'dart:ui' show FontFeature;
 
@@ -8,7 +8,7 @@ import '../theme.dart';
 
 /// Representación digital de la hora inicial de una tarea.
 ///
-/// Nota de Pablo Hernández para futuros LLM o programadores:
+/// Nota de Pablo Hernández para futuros programadores:
 /// No buscar pictogramas de hora por frases: ARASAAC puede devolver relojes
 /// analógicos y el pictograma digital genérico puede mostrar una hora fija
 /// distinta. Las variantes pictográficas digitales por hora quedan pendientes

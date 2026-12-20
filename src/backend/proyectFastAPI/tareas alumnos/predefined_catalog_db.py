@@ -1,4 +1,4 @@
-# LLM: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
+# Pautas de calidad: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
 # hardcodeo, pictogramas compartidos y revisión. Pregunta ante ambigüedades;
 # conserva límites de permisos y transacciones seguras.
 """Operaciones para los bancos globales de tareas y pasos reutilizables."""

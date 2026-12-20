@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con semántica clara,
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con semántica clara,
 // diseño responsive para tablets, evitar scroll, mantener coherencia visual,
 // reutilizar componentes y usar pictogramas ARASAAC desde el catálogo común.
 // Criterios de calidad para esta pantalla:
@@ -8,14 +8,16 @@
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
 // - Usar los pictogramas ARASAAC necesarios desde el proveedor compartido, sin llamadas directas a la API desde cada pantalla.
 
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
+import '../models/school_schedule.dart';
 import '../models/task_timer.dart';
-import '../models/validation.dart';
 import '../services/api_client.dart';
+import '../services/content_images.dart';
 import '../ui/widgets/task_countdown.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
@@ -51,6 +53,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   late AgendaTask task;
   TaskTimer? reloj;
+  Timer? _actualizarHorarioDeInicio;
   bool pasoRecuperado = false;
   bool cargandoTemporizador = true;
   bool inicioBloqueado = false;
@@ -68,6 +71,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     super.initState();
     task = widget.task;
     _prepararReloj();
+    _actualizarHorarioDeInicio = Timer.periodic(const Duration(seconds: 30), (
+      _,
+    ) {
+      if (mounted) setState(() {});
+    });
   }
 
   void _prepararReloj() {
@@ -85,7 +93,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final conNumeros =
-        esSuPropiaAgenda && AppScope.of(context).access.flag('timebar');
+        !esSuPropiaAgenda || AppScope.of(context).access.flag('timebar');
     tiempoEnNumeros = conNumeros;
     if (pasoRecuperado) return;
     pasoRecuperado = true;
@@ -114,6 +122,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   @override
   void dispose() {
+    _actualizarHorarioDeInicio?.cancel();
     reloj?.dispose();
     super.dispose();
   }
@@ -150,18 +159,28 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool get puedeArrancar =>
       hayQueIniciar && !task.completed && !task.notCompleted && !iniciada;
 
+  /// La agenda del alumno solo permite iniciar y reanudar tareas entre las
+  /// 09:00 y las 23:00. Adultos que consultan la agenda no heredan ese límite.
+  bool get horarioDeInicioPermitido {
+    if (!esSuPropiaAgenda) return true;
+    final ahora = DateTime.now();
+    final minutoActual = ahora.hour * 60 + ahora.minute;
+    return minutoActual >= SchoolSchedule.startMinute &&
+        minutoActual < SchoolSchedule.bedtimeMinute;
+  }
+
   bool get puedeAgregarPasoDelBanco =>
-      esSuPropiaAgenda &&
       !task.completed &&
       !task.notCompleted &&
       task.status == TaskStatus.pending &&
       AppScope.of(context).repository.canReadPredefinedSteps &&
-      AppScope.of(context).repository.canAddPredefinedSteps;
+      (esSuPropiaAgenda
+          ? AppScope.of(context).repository.canAddPredefinedSteps
+          : AppScope.of(context).repository.canCreateTaskSteps(task));
 
   bool get puedeCrearPasoEnTarea {
     final repositorio = AppScope.of(context).repository;
-    return esSuPropiaAgenda &&
-        !task.completed &&
+    return !task.completed &&
         !task.notCompleted &&
         task.status == TaskStatus.pending &&
         repositorio.canCreateTaskSteps(task);
@@ -221,31 +240,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       !task.completed &&
       !task.notCompleted;
 
-  /// Las tareas de aula se gestionan desde el aula. Las individuales las
-  /// elimina su alumno (si tiene permiso) o quien le acompaña.
-  bool get puedeEliminar {
-    final state = AppScope.of(context);
-    final user = state.user;
-    if (user == null) return false;
-    return switch (user.role) {
-      UserRole.student =>
-        task.className == null &&
-            laCreoElAlumno &&
-            state.access.flag('task_mod'),
-      UserRole.staff =>
-        task.creator == user.username &&
-            scheduleError(UserRole.staff, task.startHour, task.duration) ==
-                null,
-      UserRole.parent =>
-        task.className == null &&
-            (task.creator == user.username ||
-                task.creatorRole == UserRole.student) &&
-            scheduleError(UserRole.parent, task.startHour, task.duration) ==
-                null,
-      UserRole.admin => false,
-    };
-  }
-
   /// Pasos reales de la tarea. Una tarea sin pasos guardados se maneja como un
   /// paso único con su descripción.
   List<TaskStep> get pasos => task.steps.isEmpty ? const [] : task.steps;
@@ -303,13 +297,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
-  /// El alumno puede enriquecer una tarea pendiente con un paso del banco.
-  /// Se ofrece antes de iniciar para no reiniciar un progreso ya comenzado.
+  /// Añade un paso del banco. Al alumno se lo asigna el endpoint personal;
+  /// los adultos usan el alta de pasos que ya permite la tarea, sin ampliar
+  /// permisos ni endpoints del backend.
   Future<void> _agregarPasoDelBanco() async {
     final repositorio = AppScope.of(context).repository;
     if (!puedeAgregarPasoDelBanco ||
         !repositorio.canReadPredefinedSteps ||
-        !repositorio.canAddPredefinedSteps) {
+        (esSuPropiaAgenda && !repositorio.canAddPredefinedSteps)) {
       return;
     }
     final plantilla = await openPage<PredefinedStepTemplate>(
@@ -321,16 +316,56 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       ),
     );
     if (plantilla == null || !mounted || ocupado) return;
+    Uint8List? bytesImagen;
+    if (plantilla.imageUrl != null) {
+      try {
+        bytesImagen = await repositorio.contentImage(plantilla.imageUrl!);
+      } on Object {
+        bytesImagen = null;
+      }
+      if (!mounted) return;
+      if (bytesImagen == null || bytesImagen.isEmpty) {
+        await _mostrarDialogoError(
+          title: 'No se pudo cargar la imagen',
+          message: 'Vuelve a elegir el paso antes de añadirlo.',
+        );
+        return;
+      }
+    }
     setState(() {
       ocupado = true;
       error = null;
     });
     try {
-      final actualizada = await repositorio.addPredefinedStep(
-        widget.student.username,
-        task,
-        plantilla,
-      );
+      final AgendaTask actualizada;
+      if (esSuPropiaAgenda) {
+        actualizada = await repositorio.addPredefinedStep(
+          widget.student.username,
+          task,
+          plantilla,
+        );
+      } else {
+        final nuevoPaso = await repositorio.createTaskStep(
+          task,
+          plantilla.title,
+          pictogramId: plantilla.pictogramId,
+        );
+        if (bytesImagen != null) {
+          await repositorio.setTaskStepImage(
+            task,
+            nuevoPaso.id,
+            bytesImagen,
+            ContentImages.nombreDeArchivo(bytesImagen, base: 'paso-del-banco'),
+            altText: plantilla.imageAlt?.trim().isNotEmpty == true
+                ? plantilla.imageAlt
+                : plantilla.title,
+          );
+        }
+        actualizada = await repositorio.taskWithSteps(
+          task,
+          student: task.className == null ? widget.student.username : null,
+        );
+      }
       if (!mounted) return;
       setState(() {
         task = actualizada;
@@ -397,7 +432,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       _opcionAnadirPaso(
                         dialogContext,
                         lado: lado,
-                        concepto: 'banco_pasos',
+                        concepto: 'banco_tareas',
                         respaldo: Icons.collections_bookmark_outlined,
                         etiqueta: 'Banco',
                         desdeBanco: true,
@@ -472,29 +507,35 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   /// Pone la tarea en marcha: arranca su temporizador y deja a la vista el
   /// paso por el que el servidor dice que toca empezar.
-  Future<void> arrancar() => _operar((repositorio) async {
-    if (!relojEnElServidor) return _relojLocal(running: true);
-    final run = await repositorio.resumeTask(widget.student.username, task);
-    if (!mounted) return;
-    setState(() {
-      task = run.task;
-      final destino = pasos.indexWhere((p) => p.id == run.currentStepId);
-      paso = destino >= 0 ? destino : _pasoQueFalta;
-      // Si ya no queda tiempo suficiente, se mantiene la vista y se desactiva
-      // iniciar y se explica el motivo en un diálogo que no mueve el contenido.
-      inicioBloqueado = run.skipped;
-      botonInicioEnError = run.skipped;
-      error = null;
-      _prepararReloj();
-    });
-    _recordarPaso();
-    if (run.skipped && mounted) {
-      await _mostrarErrorDeInicio(_noDaTiempo);
-      // El backend ya creó la repetición de mañana y marcó esta instancia
-      // como no completada/oculta. Volver fuerza la recarga de la agenda de hoy.
-      if (mounted) Navigator.of(context).pop(true);
+  Future<void> arrancar() async {
+    if (!horarioDeInicioPermitido) {
+      await _mostrarErrorDeInicio(_fueraDelHorarioDeInicio);
+      return;
     }
-  }, errorEnBotonInicio: true);
+    await _operar((repositorio) async {
+      if (!relojEnElServidor) return _relojLocal(running: true);
+      final run = await repositorio.resumeTask(widget.student.username, task);
+      if (!mounted) return;
+      setState(() {
+        task = run.task;
+        final destino = pasos.indexWhere((p) => p.id == run.currentStepId);
+        paso = destino >= 0 ? destino : _pasoQueFalta;
+        // Si ya no queda tiempo suficiente, se mantiene la vista y se desactiva
+        // iniciar y se explica el motivo en un diálogo que no mueve el contenido.
+        inicioBloqueado = run.skipped;
+        botonInicioEnError = run.skipped;
+        error = null;
+        _prepararReloj();
+      });
+      _recordarPaso();
+      if (run.skipped && mounted) {
+        await _mostrarErrorDeInicio(_noDaTiempo);
+        // El backend ya creó la repetición de mañana y marcó esta instancia
+        // como no completada/oculta. Volver fuerza la recarga de la agenda de hoy.
+        if (mounted) Navigator.of(context).pop(true);
+      }
+    }, errorEnBotonInicio: true);
+  }
 
   String _mensajeDeError(Object error) =>
       error is ApiException && error.message.trim().isNotEmpty
@@ -593,39 +634,43 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
   }
 
-  Future<void> darPorTerminada() => _operar((repositorio) async {
-    var actual = task;
-    // Sin pasos que marcar, dar la tarea por terminada es cumplir con su único
-    // paso: el servidor no acepta completarla hasta que esté cumplido.
-    if (!porPasos) {
-      for (final pendiente in actual.pendingSteps) {
-        actual = await repositorio.markStep(
-          widget.student.username,
-          actual,
-          pendiente.id,
-        );
+  Future<void> darPorTerminada() {
+    final state = AppScope.of(context);
+    return _operar((repositorio) async {
+      var actual = task;
+      // Sin pasos que marcar, dar la tarea por terminada es cumplir con su
+      // único paso: el servidor no acepta completarla hasta que esté cumplido.
+      if (!porPasos) {
+        for (final pendiente in actual.pendingSteps) {
+          actual = await repositorio.markStep(
+            widget.student.username,
+            actual,
+            pendiente.id,
+          );
+        }
       }
-    }
-    final actualizada = await repositorio.completeTask(
-      widget.student.username,
-      actual,
-    );
-    if (!mounted) return;
-    setState(() {
-      task = actualizada;
-      _prepararReloj();
+      final actualizada = await repositorio.completeTask(
+        widget.student.username,
+        actual,
+      );
+      await state.clearTaskTimer(actualizada);
+      if (!mounted) return;
+      setState(() {
+        task = actualizada;
+        _prepararReloj();
+      });
+      // El refuerzo va en su propia pantalla, no en una ventana emergente.
+      final siguiente = siguientePendiente;
+      await openPage<void>(
+        context,
+        TaskDoneScreen(task: task.title, next: siguiente?.title),
+      );
+      if (!mounted) return;
+      // Y de ahí se vuelve a la lista de tareas, que es la que se coloca en la
+      // siguiente sin completar; entrar derecho en ella saltaba ese paso.
+      Navigator.pop(context, true);
     });
-    // El refuerzo va en su propia pantalla, no en una ventana emergente.
-    final siguiente = siguientePendiente;
-    await openPage<void>(
-      context,
-      TaskDoneScreen(task: task.title, next: siguiente?.title),
-    );
-    if (!mounted) return;
-    // Y de ahí se vuelve a la lista de tareas, que es la que se coloca en la
-    // siguiente sin completar; entrar derecho en ella saltaba ese paso.
-    Navigator.pop(context, true);
-  });
+  }
 
   void _irA(AgendaTask otra) => Navigator.pushReplacement(
     context,
@@ -647,19 +692,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       setState(() => paso = elegido);
       _recordarPaso();
     }
-  }
-
-  Future<void> eliminar() async {
-    final confirmado = await confirmDelete(
-      context,
-      'Eliminar tarea',
-      'Se retirará «${task.title}» de la agenda de ${widget.student.displayName}.',
-    );
-    if (!confirmado || !mounted) return;
-    await _operar((repositorio) async {
-      await repositorio.deleteTask(widget.student.username, task);
-      if (mounted) Navigator.pop(context, true);
-    });
   }
 
   Future<void> gestionarPasos({bool crearDirectamente = false}) async {
@@ -742,7 +774,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// inferior, los indicadores y las flechas de la agenda del alumno.
   Widget _vistaPrevia(AppState state) => LayoutBuilder(
     builder: (context, viewport) {
-      final conPictogramas = state.access.flag('pictograms');
+      final conPictogramas =
+          !esSuPropiaAgenda || state.access.flag('pictograms');
       final alturaDisponible = viewport.maxHeight;
       final tamanoNavegacion = (alturaDisponible * .11)
           .clamp(72.0, NavigationArrowButton.defaultSize)
@@ -1040,12 +1073,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     required bool conPictogramas,
   }) {
     final texto = pausada ? 'Reanudar tarea' : 'Empezar tarea';
-    final puedeIniciar = (puedeArrancar || pausada) && !inicioBloqueado;
+    final puedeIniciar =
+        (puedeArrancar || pausada) &&
+        horarioDeInicioPermitido &&
+        !inicioBloqueado;
     final habilitado = puedeIniciar && !ocupado && !cargandoTemporizador;
     return Semantics(
       button: true,
       label: texto,
-      hint: inicioBloqueado ? 'No se puede iniciar esta tarea ahora.' : null,
+      hint: !horarioDeInicioPermitido
+          ? 'Solo puedes empezar tareas entre las 09:00 y las 23:00.'
+          : inicioBloqueado
+          ? 'No se puede iniciar esta tarea ahora.'
+          : null,
       enabled: habilitado && !botonInicioEnError,
       onTap: habilitado && !botonInicioEnError ? arrancar : null,
       child: ExcludeSemantics(
@@ -1104,35 +1144,33 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ],
   );
 
-  /// La persona adulta ve los mismos pasos paginados. El alta desde el banco
-  /// no está disponible en su API actual; se conserva el lugar del «+» apagado
-  /// y la gestión existente queda accesible con un control circular contiguo.
+  /// La persona adulta puede revisar los pasos y entrar a editarlos cuando el
+  /// repositorio autoriza la tarea. El «+» ofrece crear un paso o elegirlo del
+  /// banco; el lápiz abre la gestión y ordenación de los pasos existentes.
   Widget _accionesDeVistaPreviaAcompanante({required double diametro}) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Semantics(
-          button: true,
-          enabled: false,
-          label: 'Añadir un paso. No disponible para adultos.',
-          child: ExcludeSemantics(
-            child: Tooltip(
-              message: 'Añadir paso no disponible para adultos',
-              child: OutlinedButton(
-                onPressed: null,
-                style: OutlinedButton.styleFrom(
+      if (puedeCrearPasoEnTarea)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 8),
+          child: Semantics(
+            button: true,
+            label: 'Añadir un paso a la tarea',
+            enabled: !ocupado,
+            child: ExcludeSemantics(
+              child: IconButton.filled(
+                tooltip: 'Añadir un paso',
+                onPressed: ocupado ? null : _elegirComoAnadirPaso,
+                icon: const Icon(Icons.add, size: 34),
+                style: IconButton.styleFrom(
                   minimumSize: Size(diametro, diametro),
                   fixedSize: Size(diametro, diametro),
                   shape: const CircleBorder(),
-                  padding: const EdgeInsets.all(8),
                 ),
-                child: const Icon(Icons.add, size: 28),
               ),
             ),
           ),
         ),
-      ),
       Tooltip(
         message: puedeGestionarPasosAdulto
             ? 'Editar pasos'
@@ -1148,7 +1186,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               onPressed: !puedeGestionarPasosAdulto || ocupado
                   ? null
                   : gestionarPasos,
-              icon: const Icon(Icons.edit_note, size: 28),
+              icon: const Icon(Icons.edit_outlined, size: 28),
               style: IconButton.styleFrom(
                 minimumSize: Size(diametro, diametro),
                 fixedSize: Size(diametro, diametro),
@@ -1326,14 +1364,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ],
     primary: puedeArrancar
         ? FilledButton.icon(
-            onPressed: ocupado || cargandoTemporizador ? null : arrancar,
+            onPressed:
+                ocupado || cargandoTemporizador || !horarioDeInicioPermitido
+                ? null
+                : arrancar,
             icon: const Icon(Icons.play_arrow),
             label: const Text('Empezar tarea'),
             style: FilledButton.styleFrom(minimumSize: Size(0, _altoBoton)),
           )
         : pausada
         ? FilledButton.icon(
-            onPressed: ocupado || cargandoTemporizador ? null : arrancar,
+            onPressed:
+                ocupado || cargandoTemporizador || !horarioDeInicioPermitido
+                ? null
+                : arrancar,
             icon: const Icon(Icons.play_arrow),
             label: const Text('Reanudar tarea'),
             style: FilledButton.styleFrom(minimumSize: Size(0, _altoBoton)),
@@ -1365,18 +1409,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             label: const Text('Volver a las tareas'),
           )
         : null,
-    destructive: puedeEliminar
-        ? OutlinedButton.icon(
-            onPressed: ocupado ? null : eliminar,
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Eliminar tarea'),
-          )
-        : null,
   );
 
   static const _noDaTiempo =
       'Ahora no da tiempo de hacerla: te toca la siguiente tarea. '
       'Esta se queda pendiente.';
+  static const _fueraDelHorarioDeInicio =
+      'Solo puedes empezar tareas entre las 09:00 y las 23:00.';
   static const _loMarcaElAlumno =
       'Puedes consultar la tarea. El alumno la marca como terminada desde su sesión.';
 }

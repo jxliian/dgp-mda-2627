@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive para
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad, diseño responsive para
 // tablets, evitar scroll y desplazamientos innecesarios, reutilizar recursos
 // compartidos y hardcodear lo mínimo posible.
 import 'package:flutter/widgets.dart';
@@ -46,8 +46,9 @@ class Pictograms {
     'task_mod': 11228, // deberes
     'crear_tarea': 2380, // escribir/crear
     'crear_paso': 2380, // crear un paso
-    'banco_tareas': 30510, // banco de tareas
-    'banco_pasos': 30510, // banco de pasos
+    'banco_tareas': 7054, // banco de tareas
+    'banco_pasos': 30207, // banco de pasos
+    'predefined_tasks': 7054, // acceso al banco de tareas y pasos
     'img_pwd': 8153, // llave
     'mainpage_tasks': 5898, // agenda
     // Portada: por dónde entra cada cual.

@@ -1,4 +1,4 @@
-# LLM: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
+# Pautas de calidad: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
 # hardcodeo, ARASAAC compartido y revisión; comprueba permisos y agenda separada.
 """Pruebas de API del banco de tareas y pasos predefinidos."""
 

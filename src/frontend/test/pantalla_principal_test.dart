@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: comprobar flujos accesibles, navegación
+// Pautas de calidad: prioriza las siguientes pautas: comprobar flujos accesibles, navegación
 // semanal y adaptación responsive, manteniendo las pruebas alineadas con los
 // textos y comportamientos visibles de la interfaz.
 import 'package:autovida/app.dart';

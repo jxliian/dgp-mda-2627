@@ -1,4 +1,4 @@
-# LLM: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
+# Pautas de calidad: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
 # coherencia, reutilización, hardcodeo mínimo, ARASAAC compartido y revisión.
 # Preguntar ante ambigüedades; documentar permisos y alcance global con claridad.
 

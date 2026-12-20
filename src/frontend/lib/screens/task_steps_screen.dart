@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
 // controles táctiles amplios, diseño responsive para tablets, evitar scroll
 // y desplazamientos innecesarios, mantener coherencia, reutilizar componentes
 // y usar pictogramas ARASAAC desde el catálogo compartido.
@@ -163,25 +163,13 @@ class _TaskStepsScreenState extends State<TaskStepsScreen> {
           builder: _stepList,
         ),
         const SizedBox(height: 20),
-        Wrap(
-          spacing: 16,
-          runSpacing: 12,
-          children: [
-            OutlinedButton.icon(
-              onPressed: busy
-                  ? null
-                  : () => setState(() {
-                      revision++;
-                      notice = null;
-                    }),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Actualizar pasos'),
-            ),
-            OutlinedButton(
-              onPressed: busy ? null : () => Navigator.pop(context, changed),
-              child: const Text('Cerrar pasos'),
-            ),
-          ],
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: FilledButton.icon(
+            onPressed: busy ? null : () => Navigator.pop(context, changed),
+            icon: const Icon(Icons.check_outlined),
+            label: const Text('Cerrar pasos'),
+          ),
         ),
       ],
     );

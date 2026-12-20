@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
 // controles táctiles amplios, diseño responsive para tablets, evitar scroll
 // y desplazamientos innecesarios, mantener coherencia, reutilizar componentes
 // y usar pictogramas ARASAAC desde el catálogo compartido.
@@ -34,7 +34,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late AccessSettings ajustesOriginales;
   bool inicializado = false;
   bool ocupado = false;
-  String? aviso;
   String? error;
 
   @override
@@ -79,7 +78,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       ocupado = true;
       error = null;
-      aviso = null;
     });
     try {
       await state.repository.saveUser(cambios, previous: state.user);
@@ -252,7 +250,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   for (final opcion in opciones)
                     opcion(vertical: false, minHeight: minHeight),
                 if (error != null) Notice(error!, error: true),
-                if (aviso != null) Notice(aviso!),
               ],
             );
           },
@@ -298,14 +295,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ProfilePhotoEditor(
       user: usuario,
       label: 'Mi foto',
-      localOnly: state.profilePhotoIsLocal(usuario),
       enabled: puedeEditar && !ocupado && state.canSetProfilePhoto(usuario),
       onBusyChanged: (value) => setState(() => ocupado = value),
       onSelected: (bytes) async {
         await state.saveProfilePhoto(usuario, bytes);
-        if (mounted) {
-          setState(() => aviso = state.profilePhotoSavedMessage(usuario));
-        }
       },
     );
   }
@@ -315,22 +308,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         ..._seccionDeAdulto(),
-        const SectionTitle(
-          'Contraseña',
-          hint: 'Déjala vacía si no la cambias.',
-        ),
+        const SectionTitle('Contraseña'),
         _campoContrasena(),
         const SizedBox(height: 16),
         _campoRepeticion(),
-        const SizedBox(height: 8),
-        Text(
-          'Al cambiarla tendrás que entrar de nuevo.',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
         if (error != null) Notice(error!, error: true),
-        // El mensaje de la foto no es un «guardado» cualquiera: dice si ha
-        // ido al servidor o solo a este dispositivo, así que se queda.
-        if (aviso != null) Notice(aviso!),
         FormActions(
           busy: ocupado,
           canSave: puedeEditar,
@@ -348,7 +330,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppScope.of(context);
     final ajustesDeAdulto = state.adultAccess;
     return [
-      const SectionTitle('Cómo la veo', hint: 'Solo en este dispositivo.'),
+      const SectionTitle('Cómo la veo'),
       // El mismo criterio que en la accesibilidad del alumno: se elige entre
       // opciones, no se escribe un número.
       OptionPicker<int>(

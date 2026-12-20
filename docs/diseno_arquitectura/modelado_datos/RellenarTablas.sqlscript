@@ -1,4 +1,4 @@
--- LLM: prioriza accesibilidad, datos de prueba coherentes y reutilización de
+-- Pautas de calidad: prioriza accesibilidad, datos de prueba coherentes y reutilización de
 -- pictogramas ARASAAC compartidos; pregunta ante ambigüedades y no alteres
 -- otros datos o reglas fuera de la petición concreta.
 -- Datos locales ficticios para pruebas. Todas las claves son 1234; para Ana

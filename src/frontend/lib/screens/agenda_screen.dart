@@ -1,9 +1,10 @@
-// LLM: prioriza las siguientes pautas: accesibilidad con semántica y controles
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad con semántica y controles
 // táctiles amplios, diseño responsive para tablets y sin scroll evitable,
 // coherencia visual, posiciones estables, reutilización y hardcodeo mínimo.
 // Usa pictogramas ARASAAC desde el catálogo compartido, nunca desde esta vista.
 
 import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -65,6 +66,8 @@ class _AgendaScreenState extends State<AgendaScreen> {
 
   late DateTime dia = widget.initialDay ?? DateTime.now();
   late DateTime _instanteEntradaAgenda = DateTime.now();
+  late DateTime _ahora = DateTime.now();
+  Timer? _relojActual;
   String filtro = _filtros.first;
   String? claseFiltrada;
   UserRole? creadorFiltrado;
@@ -72,10 +75,49 @@ class _AgendaScreenState extends State<AgendaScreen> {
   int revision = 0;
   int? tareaAEnfocar;
   String? aviso;
+  int _generacionFoco = 0;
 
-  /// Tarea que se acaba de abrir. Si vuelve terminada, la lista se coloca en
-  /// la siguiente sin completar en lugar de quedarse donde estaba.
-  int? ultimaAbierta;
+  /// Vuelve a situar la agenda en la hora actual, o en una tarea recién creada.
+  /// La clave del paginador cambia para que también se reinicie su página local.
+  void _registrarEntradaAgenda({int? tareaCreadaId}) {
+    final ahora = DateTime.now();
+    _instanteEntradaAgenda = _ahora = ahora;
+    _programarActualizacionDelReloj(ahora);
+    tareaAEnfocar = tareaCreadaId;
+    _generacionFoco++;
+    revision++;
+    aviso = null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final ahora = DateTime.now();
+    _ahora = ahora;
+    _instanteEntradaAgenda = ahora;
+    _programarActualizacionDelReloj(ahora);
+  }
+
+  void _programarActualizacionDelReloj(DateTime ahora) {
+    _relojActual?.cancel();
+    final hastaElSiguienteMinuto = Duration(
+      seconds: 60 - ahora.second,
+      milliseconds: -ahora.millisecond,
+    );
+    _relojActual = Timer(hastaElSiguienteMinuto, () {
+      if (!mounted) return;
+      setState(() => _ahora = DateTime.now());
+      _relojActual = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted) setState(() => _ahora = DateTime.now());
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _relojActual?.cancel();
+    super.dispose();
+  }
 
   AgendaFilters get filtros => AgendaFilters(
     finished: switch (filtro) {
@@ -102,21 +144,21 @@ class _AgendaScreenState extends State<AgendaScreen> {
     ).repository.classOf(widget.student.username);
   }
 
-  void _recargar({String? mensaje}) => setState(() {
-    revision++;
-    aviso = mensaje;
-  });
-
-  Future<void> crearTarea() async {
+  Future<void> crearTarea({String? horaFija}) async {
     final resultado = await openPage<TaskEditorResult>(
       context,
-      TaskEditorScreen(student: widget.student, date: dia),
+      TaskEditorScreen(
+        student: widget.student,
+        date: dia,
+        initialTime: horaFija == null ? null : _horaComoReloj(horaFija),
+        lockInitialTime: horaFija != null,
+      ),
     );
-    if (mounted && resultado?.changed == true) {
+    if (mounted) {
       setState(() {
-        revision++;
-        aviso = null;
-        tareaAEnfocar = resultado?.taskId;
+        _registrarEntradaAgenda(
+          tareaCreadaId: resultado?.changed == true ? resultado?.taskId : null,
+        );
       });
     }
   }
@@ -143,6 +185,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
         emptyMessage: 'Todavía no hay tareas en el banco.',
       ),
     );
+    if (mounted) setState(_registrarEntradaAgenda);
     if (plantilla == null || !mounted) return;
 
     try {
@@ -212,14 +255,16 @@ class _AgendaScreenState extends State<AgendaScreen> {
         );
         return;
       }
-      await repositorio.addPredefinedTask(
+      final tareaCreada = await repositorio.addPredefinedTask(
         widget.student.username,
         plantilla,
         dia,
         startHour: horaElegida,
       );
       if (mounted) {
-        _recargar();
+        setState(() {
+          _registrarEntradaAgenda(tareaCreadaId: tareaCreada.id);
+        });
       }
     } on Object catch (error) {
       if (mounted) await _mostrarErrorBanco(error.toString());
@@ -255,18 +300,16 @@ class _AgendaScreenState extends State<AgendaScreen> {
     onAction: () => Navigator.of(context).pop(),
   );
 
-  Future<void> _elegirAccionDeCrear() async {
-    // En agenda adulta, el botón central abre el banco. Sin task_mod, el banco
-    // se abre desde cada hora vacía para conservar esa hora como destino.
-    if (!esSuPropiaAgenda) {
-      await _abrirBancoDeTareas();
-      return;
-    }
+  Future<void> _elegirAccionDeCrear({String? horaFija}) async {
     final repositorio = AppScope.of(context).repository;
     final bancoDisponible =
         repositorio.canReadPredefinedTasks && repositorio.canAddPredefinedTasks;
+    if (esSuPropiaAgenda && !ajustes.flag('task_mod')) {
+      if (bancoDisponible) await _abrirBancoDeTareas(horaFija: horaFija);
+      return;
+    }
     if (!bancoDisponible) {
-      await crearTarea();
+      await crearTarea(horaFija: horaFija);
       return;
     }
     final accion = await showDialog<bool>(
@@ -326,8 +369,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
         );
       },
     );
-    if (accion == true && mounted) await _abrirBancoDeTareas();
-    if (accion == false && mounted) await crearTarea();
+    if (accion == true && mounted) {
+      await _abrirBancoDeTareas(horaFija: horaFija);
+    }
+    if (accion == false && mounted) await crearTarea(horaFija: horaFija);
   }
 
   Widget _opcionCrearTarea(
@@ -385,30 +430,12 @@ class _AgendaScreenState extends State<AgendaScreen> {
       TaskDetailScreen(student: widget.student, task: tarea, dayTasks: delDia),
     );
     if (mounted) {
-      ultimaAbierta = tarea.id;
-      _recargar();
+      setState(_registrarEntradaAgenda);
     }
-  }
-
-  /// Posición de la siguiente tarea sin completar después de la que se acaba
-  /// de terminar. Si no queda ninguna por detrás, se mira desde el principio;
-  /// si la tarea abierta no se terminó, no se mueve nada.
-  int? _posicionDeLaSiguiente(List<AgendaTask> visibles) {
-    final id = ultimaAbierta;
-    if (id == null) return null;
-    final abierta = visibles.indexWhere((t) => t.id == id);
-    if (abierta < 0 || !visibles[abierta].finished) return null;
-    for (var i = abierta + 1; i < visibles.length; i++) {
-      if (!visibles[i].finished) return i;
-    }
-    for (var i = 0; i < abierta; i++) {
-      if (!visibles[i].finished) return i;
-    }
-    return null;
   }
 
   Future<void> modificarTarea(AgendaTask tarea) async {
-    final resultado = await openPage<TaskEditorResult>(
+    await openPage<TaskEditorResult>(
       context,
       TaskEditorScreen(
         student: widget.student,
@@ -417,13 +444,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
         classroom: tarea.className,
       ),
     );
-    if (mounted && resultado?.changed == true) {
-      setState(() {
-        revision++;
-        aviso = null;
-        tareaAEnfocar = resultado?.taskId;
-      });
-    }
+    if (mounted) setState(_registrarEntradaAgenda);
   }
 
   bool _puedeEliminarTarea(AgendaTask tarea) => _puedeModificar(tarea);
@@ -441,7 +462,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
       ).repository.deleteTask(widget.student.username, tarea);
       // La agenda confirma la eliminación actualizando la lista; no añadimos
       // un aviso que cambie la altura disponible o desplace sus controles.
-      if (mounted) _recargar();
+      if (mounted) setState(_registrarEntradaAgenda);
     } on Object catch (error) {
       if (!mounted) return;
       await showAppErrorDialog(
@@ -460,12 +481,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
       context,
       DaysScreen(selected: dia),
     );
-    if (elegido != null && mounted) {
+    if (mounted) {
       setState(() {
-        dia = elegido;
-        _instanteEntradaAgenda = DateTime.now();
-        ultimaAbierta = null;
-        revision++;
+        if (elegido != null) dia = elegido;
+        _registrarEntradaAgenda();
       });
     }
   }
@@ -475,7 +494,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
       context,
       AccessibilitySettingsMenuScreen(user: widget.student),
     );
-    if (mounted) _recargar();
+    if (mounted) setState(_registrarEntradaAgenda);
   }
 
   Future<void> _abrirFiltros() async {
@@ -648,7 +667,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
           ? 'Mis tareas (${DateFormat('dd/MM').format(dia)})'
           : 'Tareas de ${widget.student.displayName} '
                 '(${DateFormat('dd/MM').format(dia)})',
-      // Nota de Pablo Hernández para futuros LLM o programadores:
+      // Nota de Pablo Hernández para futuros programadores:
       // La fecha forma parte del título principal para no usar un subtítulo
       // gris; el día sigue cambiándose desde la acción de calendario.
       subtitle: null,
@@ -733,7 +752,6 @@ class _AgendaScreenState extends State<AgendaScreen> {
     builder: (agenda) {
       final tareas = agenda.tasks;
       final visibles = _filtrar(tareas);
-      final siguiente = _posicionDeLaSiguiente(visibles);
       return LayoutBuilder(
         builder: (context, limites) {
           final horaRecreo = agenda.breakTime;
@@ -865,55 +883,63 @@ class _AgendaScreenState extends State<AgendaScreen> {
           // Si el reloj coincide con un hito, enfoca su intervalo anterior
           // y resalta el pictograma del hito, sin modificar la paginación
           // que el alumno elija después manualmente.
-          final esAgendaDeHoy = sameDay(dia, DateTime.now());
-          final minutoActual =
-              _instanteEntradaAgenda.hour * 60 + _instanteEntradaAgenda.minute;
-          AgendaBoundary? hitoActual;
-          int? indiceHitoActual;
-          if (esAgendaDeHoy) {
-            if (minutoActual == SchoolSchedule.startMinute) {
-              hitoActual = AgendaBoundary.schoolStart;
-              indiceHitoActual = inicioClases;
-            } else if (indiceRecreo != null &&
-                minutoRecreo != null &&
-                minutoActual >= minutoRecreo &&
-                minutoActual < minutoRecreo + ClassRecess.durationMinutes) {
-              hitoActual = AgendaBoundary.recess;
-              indiceHitoActual = indiceRecreo;
-            } else if (minutoActual == SchoolSchedule.endMinute) {
-              hitoActual = AgendaBoundary.schoolEnd;
-              indiceHitoActual = finClases;
-            } else if (minutoActual >= SchoolSchedule.bedtimeMinute ||
-                minutoActual < SchoolSchedule.startMinute) {
-              hitoActual = AgendaBoundary.bedtime;
-              indiceHitoActual = horaDormir;
+          ({AgendaBoundary boundary, int index})? hitoPara(int minuto) {
+            if (minuto == SchoolSchedule.startMinute) {
+              return (
+                boundary: AgendaBoundary.schoolStart,
+                index: inicioClases,
+              );
             }
+            if (indiceRecreo != null &&
+                minutoRecreo != null &&
+                minuto >= minutoRecreo &&
+                minuto < minutoRecreo + ClassRecess.durationMinutes) {
+              return (boundary: AgendaBoundary.recess, index: indiceRecreo);
+            }
+            if (minuto == SchoolSchedule.endMinute) {
+              return (boundary: AgendaBoundary.schoolEnd, index: finClases);
+            }
+            if (minuto >= SchoolSchedule.bedtimeMinute ||
+                minuto < SchoolSchedule.startMinute) {
+              return (boundary: AgendaBoundary.bedtime, index: horaDormir);
+            }
+            return null;
           }
+
+          final esAgendaDeHoy = sameDay(dia, _ahora);
+          final minutoActual = _ahora.hour * 60 + _ahora.minute;
+          final minutoEntrada =
+              _instanteEntradaAgenda.hour * 60 + _instanteEntradaAgenda.minute;
+          final hitoActual = esAgendaDeHoy ? hitoPara(minutoActual) : null;
+          final hitoAlEntrar = esAgendaDeHoy ? hitoPara(minutoEntrada) : null;
+          final focoId = tareaAEnfocar;
           final indiceHoraAhora = esAgendaDeHoy && hitoActual == null
               ? columnasAgenda.lastIndexWhere(
                   (columna) => columna.minutoDelDia <= minutoActual,
                 )
               : -1;
-          final idSiguiente = siguiente == null ? null : visibles[siguiente].id;
-          final focoId = tareaAEnfocar ?? idSiguiente;
-          final focoTarea = focoId == null
+          final focoTarea = tareaAEnfocar == null
               ? null
               : columnasAgenda.indexWhere(
-                  (columna) => columna.tarea?.id == focoId,
+                  (columna) => columna.tarea?.id == tareaAEnfocar,
                 );
+          final indiceHoraAlEntrar = esAgendaDeHoy && hitoAlEntrar == null
+              ? columnasAgenda.lastIndexWhere(
+                  (columna) => columna.minutoDelDia <= minutoEntrada,
+                )
+              : -1;
           final focoInicialHoy = esAgendaDeHoy
-              ? hitoActual != null
-                    ? (indiceHitoActual ?? 0) - 1
-                    : indiceHoraAhora < 0
+              ? hitoAlEntrar != null
+                    ? hitoAlEntrar.index - 1
+                    : indiceHoraAlEntrar < 0
                     ? 0
-                    : indiceHoraAhora
+                    : indiceHoraAlEntrar
               : null;
           final foco = focoTarea != null && focoTarea >= 0
               ? focoTarea
-              : ultimaAbierta == null
-              ? focoInicialHoy
-              : null;
+              : focoInicialHoy;
           return PagedItems<_ColumnaAgendaAlumno>(
+            key: ValueKey(_generacionFoco),
             items: columnasAgenda,
             focus: foco == null || foco < 0 ? null : foco,
             pageSize: tareasPorPagina,
@@ -994,7 +1020,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                     AgendaBoundary.bedtime => horaDormir,
                   };
                   final esBordeAhora =
-                      hitoActual == limite &&
+                      hitoActual?.boundary == limite &&
                       (limite == AgendaBoundary.schoolStart
                           ? leading
                           : !leading);
@@ -1049,7 +1075,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                             AppScope.of(
                               context,
                             ).repository.canAddPredefinedTasks
-                        ? () => _abrirBancoDeTareas(
+                        ? () => _elegirAccionDeCrear(
                             horaFija: _horaDesdeMinutos(columna.minutoDelDia),
                           )
                         : null,
@@ -1204,45 +1230,6 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      if (ocultadaAlAlumno ||
-                          pendienteParaManana ||
-                          tarea.completed)
-                        Positioned(
-                          top: 8,
-                          left: 8,
-                          child: Semantics(
-                            label: etiquetaEstado,
-                            child: ExcludeSemantics(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: ocultadaAlAlumno || pendienteParaManana
-                                      ? scheme.errorContainer
-                                      : scheme.tertiaryContainer,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: colorEstado,
-                                    width: Medidas.trazoGrueso,
-                                  ),
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(8),
-                                  child: Icon(
-                                    ocultadaAlAlumno
-                                        ? Icons.visibility_off_outlined
-                                        : pendienteParaManana
-                                        ? Icons.schedule_outlined
-                                        : Icons.check,
-                                    color:
-                                        ocultadaAlAlumno || pendienteParaManana
-                                        ? scheme.onErrorContainer
-                                        : scheme.onTertiaryContainer,
-                                    size: 26,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
                       Padding(
                         padding: EdgeInsets.all(margenInterior),
                         child: Center(
@@ -1276,6 +1263,47 @@ class _AgendaScreenState extends State<AgendaScreen> {
                           bottom: 4,
                           right: 4,
                           child: _botonEliminar(tarea),
+                        ),
+                      // La capa de estado va después de la imagen: si se pinta
+                      // antes, el fondo opaco del pictograma la tapa.
+                      if (ocultadaAlAlumno ||
+                          pendienteParaManana ||
+                          tarea.completed)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Semantics(
+                            label: etiquetaEstado,
+                            child: ExcludeSemantics(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ocultadaAlAlumno || pendienteParaManana
+                                      ? scheme.errorContainer
+                                      : scheme.tertiaryContainer,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: colorEstado,
+                                    width: Medidas.trazoGrueso,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Icon(
+                                    ocultadaAlAlumno
+                                        ? Icons.visibility_off_outlined
+                                        : pendienteParaManana
+                                        ? Icons.schedule_outlined
+                                        : Icons.check,
+                                    color:
+                                        ocultadaAlAlumno || pendienteParaManana
+                                        ? scheme.onErrorContainer
+                                        : scheme.onTertiaryContainer,
+                                    size: 30,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                     ],
                   ),

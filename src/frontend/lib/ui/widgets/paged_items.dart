@@ -1,4 +1,4 @@
-// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive,
+// Pautas de calidad: prioriza las siguientes pautas: accesibilidad, diseño responsive,
 // evitar scroll y desplazamientos, reutilizar componentes y limitar el
 // hardcodeo mediante opciones configurables y retrocompatibles.
 import 'package:flutter/material.dart';

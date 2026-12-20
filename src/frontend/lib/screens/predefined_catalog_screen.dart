@@ -1,12 +1,17 @@
-// LLM: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
+// Pautas de calidad: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
 // coherencia, reutilización, hardcodeo mínimo, ARASAAC compartido y revisión.
 // Preguntar ante ambigüedades; no modificar backend sin petición expresa.
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../models/domain.dart';
+import '../services/content_images.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
+import 'class_picker_screen.dart';
 import 'predefined_template_form_screen.dart';
+import 'task_editor_screen.dart';
 
 /// Catálogo compartido para elegir o crear tareas y pasos predefinidos.
 ///
@@ -19,11 +24,15 @@ class PredefinedCatalogScreen<T extends PredefinedCatalogItem>
     required this.title,
     required this.loadItems,
     required this.emptyMessage,
+    this.selectable = true,
+    this.allowClassAssignment = false,
   });
 
   final String title;
   final Future<List<T>> Function() loadItems;
   final String emptyMessage;
+  final bool selectable;
+  final bool allowClassAssignment;
 
   @override
   State<PredefinedCatalogScreen<T>> createState() =>
@@ -69,6 +78,76 @@ class _PredefinedCatalogScreenState<T extends PredefinedCatalogItem>
     );
     if (!mounted || id == null) return;
     await _recargarConFoco(id);
+  }
+
+  Future<void> _asignarATodaAula(PredefinedTaskTemplate template) async {
+    final className = await openPage<String>(
+      context,
+      const ClassPickerScreen(title: 'Elige un aula'),
+    );
+    if (className == null || !mounted) return;
+    try {
+      final repository = AppScope.of(context).repository;
+      final classroom = await repository.classDetail(className);
+      if (!mounted) return;
+      if (classroom.students.isEmpty) {
+        await showAppErrorDialog(
+          context,
+          title: 'El aula no tiene alumnos',
+          message: 'Matricula al menos a un alumno antes de asignar tareas.',
+          actionLabel: 'Entendido',
+          actionIcon: Icons.check_outlined,
+          onAction: () => Navigator.of(context).pop(),
+        );
+        return;
+      }
+      final imageUrl = template.imageUrl;
+      final bytes = imageUrl == null
+          ? null
+          : await repository.contentImage(imageUrl);
+      if (!mounted) return;
+      if (imageUrl != null && bytes == null) {
+        await showAppErrorDialog(
+          context,
+          title: 'No se pudo cargar la imagen',
+          message: 'Vuelve a intentarlo antes de asignar la tarea.',
+          actionLabel: 'Entendido',
+          actionIcon: Icons.check_outlined,
+          onAction: () => Navigator.of(context).pop(),
+        );
+        return;
+      }
+      final result = await openPage<TaskEditorResult>(
+        context,
+        TaskEditorScreen(
+          student: classroom.students.first,
+          targetStudents: classroom.students,
+          date: DateTime.now(),
+          classroom: className,
+          initialTemplate: template,
+          initialImageBytes: bytes,
+          initialImageFilename: bytes == null
+              ? null
+              : ContentImages.nombreDeArchivo(
+                  Uint8List.fromList(bytes),
+                  base: 'tarea-del-banco',
+                ),
+        ),
+      );
+      if (result?.changed == true && mounted) {
+        AppScope.of(context).confirm('Tarea asignada al aula.');
+      }
+    } on Object catch (error) {
+      if (!mounted) return;
+      await showAppErrorDialog(
+        context,
+        title: 'No se pudo asignar la tarea',
+        message: error.toString(),
+        actionLabel: 'Entendido',
+        actionIcon: Icons.check_outlined,
+        onAction: () => Navigator.of(context).pop(),
+      );
+    }
   }
 
   Future<void> _eliminarPlantilla(T item) async {
@@ -191,13 +270,15 @@ class _PredefinedCatalogScreenState<T extends PredefinedCatalogItem>
             builder: (item) => _CatalogCard<T>(
               item: item,
               height: cardHeight,
-              onSelected: () => Navigator.of(context).pop(item),
-              onEdit: _puedeGestionar
-                  ? () => _editarPlantilla(item)
+              onSelected: widget.selectable
+                  ? () => Navigator.of(context).pop(item)
                   : null,
-              onDelete: _puedeGestionar
-                  ? () => _eliminarPlantilla(item)
+              onAssign:
+                  widget.allowClassAssignment && item is PredefinedTaskTemplate
+                  ? () => _asignarATodaAula(item as PredefinedTaskTemplate)
                   : null,
+              onEdit: _puedeGestionar ? () => _editarPlantilla(item) : null,
+              onDelete: _puedeGestionar ? () => _eliminarPlantilla(item) : null,
             ),
           );
         },
@@ -217,20 +298,23 @@ class _CatalogCard<T extends PredefinedCatalogItem> extends StatelessWidget {
   const _CatalogCard({
     required this.item,
     required this.height,
-    required this.onSelected,
+    this.onSelected,
+    this.onAssign,
     this.onEdit,
     this.onDelete,
   });
 
   final PredefinedCatalogItem item;
   final double height;
-  final VoidCallback onSelected;
+  final VoidCallback? onSelected;
+  final VoidCallback? onAssign;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
-    final pictogramsEnabled = AppScope.of(context).access.flag('pictograms');
+    final state = AppScope.of(context);
+    final pictogramsEnabled = !state.student || state.access.flag('pictograms');
     final scheme = Theme.of(context).colorScheme;
     final accessibleName = [
       item.title,
@@ -242,7 +326,7 @@ class _CatalogCard<T extends PredefinedCatalogItem> extends StatelessWidget {
       child: Stack(
         children: [
           Semantics(
-            button: true,
+            button: onSelected != null,
             label: accessibleName,
             onTap: onSelected,
             child: ExcludeSemantics(
@@ -253,7 +337,7 @@ class _CatalogCard<T extends PredefinedCatalogItem> extends StatelessWidget {
                     onTap: onSelected,
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
-                        14,
+                        onAssign == null ? 14 : actionSide + 20,
                         14,
                         onEdit == null ? 14 : actionSide + 20,
                         14,
@@ -286,9 +370,7 @@ class _CatalogCard<T extends PredefinedCatalogItem> extends StatelessWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
+                            style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(color: scheme.onSurface),
                           ),
                           if (item.category?.trim().isNotEmpty == true) ...[
@@ -308,6 +390,17 @@ class _CatalogCard<T extends PredefinedCatalogItem> extends StatelessWidget {
               ),
             ),
           ),
+          if (onAssign != null)
+            Positioned(
+              top: 8,
+              left: 8,
+              child: _CatalogActionButton(
+                side: actionSide,
+                tooltip: 'Asignar ${item.title} a un aula',
+                icon: Icons.school_outlined,
+                onPressed: onAssign!,
+              ),
+            ),
           if (onEdit != null)
             Positioned(
               top: 8,
@@ -369,7 +462,9 @@ class _CatalogActionButton extends StatelessWidget {
             : oscuro
             ? scheme.surface
             : Paleta.blanco,
-        foregroundColor: destructive ? scheme.onErrorContainer : scheme.onSurface,
+        foregroundColor: destructive
+            ? scheme.onErrorContainer
+            : scheme.onSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(Medidas.radioControl),
           side: BorderSide(
