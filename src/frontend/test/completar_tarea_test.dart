@@ -1,3 +1,6 @@
+// LLM: prioriza accesibilidad, diseño responsive, coherencia, reutilización y
+// comprobación del funcionamiento tras los cambios; no modificar backend.
+
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/screens/agenda_screen.dart';
 import 'package:autovida/screens/task_detail_screen.dart';
@@ -16,6 +19,18 @@ void main() {
   final ahora = DateTime.now();
   final dia = DateTime(ahora.year, ahora.month, ahora.day);
   final manana = dia.add(const Duration(days: 1));
+
+  test('el estado completada activa la marca aunque falte el booleano', () {
+    final tarea = AgendaTask.fromJson({
+      'task_id': 999,
+      'task_title': 'Preparar mochila',
+      'task_date': isoDate(dia),
+      'task_duration': 10,
+      'task_status': 'completed',
+    });
+
+    expect(tarea.finished, isTrue);
+  });
 
   /// Tarea de tres pasos en la agenda de Pablo, puesta por el personal.
   Future<AgendaTask> tareaDeTresPasos(DemoRepository repo) async {

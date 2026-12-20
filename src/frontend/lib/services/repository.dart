@@ -392,37 +392,32 @@ class LiveRepository implements AutovidaRepository {
   bool get canReadPredefinedTasks =>
       supports('get', '/student-tasks/predefined-tasks');
   @override
-  bool get canCreatePredefinedTasks =>
-      switch (_user?.role) {
-        UserRole.parent || UserRole.staff =>
-          supports('post', '/student-tasks/predefined-tasks'),
-        _ => false,
-      };
+  bool get canCreatePredefinedTasks => switch (_user?.role) {
+    UserRole.parent ||
+    UserRole.staff => supports('post', '/student-tasks/predefined-tasks'),
+    _ => false,
+  };
   @override
   bool get canManagePredefinedTasks =>
       (_user?.role == UserRole.parent || _user?.role == UserRole.staff) &&
       supports('put', '/student-tasks/predefined-tasks/{task_id}') &&
       supports('delete', '/student-tasks/predefined-tasks/{task_id}');
   @override
-  bool get canAddPredefinedTasks =>
-      switch (_user?.role) {
-        UserRole.student =>
-          (_user!.access.flag('task_mod') ||
+  bool get canAddPredefinedTasks => switch (_user?.role) {
+    UserRole.student =>
+      (_user!.access.flag('task_mod') ||
               !_user!.access.flag('predefined_tasks')) &&
-          supports(
-            'post',
-            '/student-tasks/me/predefined-tasks/{template_id}',
-          ),
-        UserRole.parent => supports(
-          'post',
-          '/student-tasks/students/{student_username}/predefined-tasks/{template_id}',
-        ),
-        UserRole.staff => supports(
-          'post',
-          '/student-tasks/students/{student_username}/predefined-tasks/{template_id}',
-        ),
-        _ => false,
-      };
+          supports('post', '/student-tasks/me/predefined-tasks/{template_id}'),
+    UserRole.parent => supports(
+      'post',
+      '/student-tasks/students/{student_username}/predefined-tasks/{template_id}',
+    ),
+    UserRole.staff => supports(
+      'post',
+      '/student-tasks/students/{student_username}/predefined-tasks/{template_id}',
+    ),
+    _ => false,
+  };
   @override
   bool get canReadPredefinedSteps =>
       supports('get', '/student-tasks/predefined-steps');
@@ -1116,7 +1111,10 @@ class LiveRepository implements AutovidaRepository {
     String? imageFilename,
   }) async {
     if (!canManagePredefinedTasks) {
-      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para modificar plantillas.',
+        status: 403,
+      );
     }
     const featurePath = '/student-tasks/predefined-tasks/{task_id}';
     requireFeature('put', featurePath, 'Modificar una tarea del banco');
@@ -1146,7 +1144,11 @@ class LiveRepository implements AutovidaRepository {
         throw const ApiException('Selecciona una imagen para la tarea.');
       }
     } else if (previous.imageUrl != null) {
-      requireFeature('delete', '$featurePath/image', 'Quitar la imagen de la tarea');
+      requireFeature(
+        'delete',
+        '$featurePath/image',
+        'Quitar la imagen de la tarea',
+      );
       await api.request('DELETE', imagePath);
       ContentImages.compartido.olvidarUna(imagePath);
     }
@@ -1168,14 +1170,20 @@ class LiveRepository implements AutovidaRepository {
   @override
   Future<void> deletePredefinedTask(PredefinedTaskTemplate template) async {
     if (!canManagePredefinedTasks) {
-      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para eliminar plantillas.',
+        status: 403,
+      );
     }
     requireFeature(
       'delete',
       '/student-tasks/predefined-tasks/{task_id}',
       'Eliminar una tarea del banco',
     );
-    await api.request('DELETE', '/student-tasks/predefined-tasks/${template.id}');
+    await api.request(
+      'DELETE',
+      '/student-tasks/predefined-tasks/${template.id}',
+    );
   }
 
   @override
@@ -1187,7 +1195,8 @@ class LiveRepository implements AutovidaRepository {
   }) async {
     final user = _user;
     final propia = user?.role == UserRole.student && user?.username == student;
-    final adulta = user?.role == UserRole.parent || user?.role == UserRole.staff;
+    final adulta =
+        user?.role == UserRole.parent || user?.role == UserRole.staff;
     if (propia &&
         !user!.access.flag('task_mod') &&
         user.access.flag('predefined_tasks')) {
@@ -1313,7 +1322,10 @@ class LiveRepository implements AutovidaRepository {
     String? imageFilename,
   }) async {
     if (!canManagePredefinedSteps) {
-      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para modificar plantillas.',
+        status: 403,
+      );
     }
     const featurePath = '/student-tasks/predefined-steps/{step_id}';
     requireFeature('put', featurePath, 'Modificar un paso del banco');
@@ -1343,7 +1355,11 @@ class LiveRepository implements AutovidaRepository {
         throw const ApiException('Selecciona una imagen para el paso.');
       }
     } else if (previous.imageUrl != null) {
-      requireFeature('delete', '$featurePath/image', 'Quitar la imagen del paso');
+      requireFeature(
+        'delete',
+        '$featurePath/image',
+        'Quitar la imagen del paso',
+      );
       await api.request('DELETE', imagePath);
       ContentImages.compartido.olvidarUna(imagePath);
     }
@@ -1363,14 +1379,20 @@ class LiveRepository implements AutovidaRepository {
   @override
   Future<void> deletePredefinedStep(PredefinedStepTemplate template) async {
     if (!canManagePredefinedSteps) {
-      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+      throw const ApiException(
+        'No tienes permiso para eliminar plantillas.',
+        status: 403,
+      );
     }
     requireFeature(
       'delete',
       '/student-tasks/predefined-steps/{step_id}',
       'Eliminar un paso del banco',
     );
-    await api.request('DELETE', '/student-tasks/predefined-steps/${template.id}');
+    await api.request(
+      'DELETE',
+      '/student-tasks/predefined-steps/${template.id}',
+    );
   }
 
   @override
@@ -1881,19 +1903,26 @@ class LiveRepository implements AutovidaRepository {
   /// La respuesta de iniciar o pausar trae el reloj y los pasos con el
   /// progreso del alumno, pero con otros nombres que la agenda.
   TaskRun _enMarcha(AgendaTask task, Json data) {
+    final skipped = data['skipped'] == true;
     final actual = data['current_step'] ?? data['first_step'];
     return TaskRun(
       task: AgendaTask.fromJson({
         ...task.toJson(),
-        'task_status': data['task_status'] ?? task.toJson()['task_status'],
+        // `skipped` cierra la instancia del día, aunque una respuesta del
+        // backend no incluya task_status en el payload.
+        'task_status': skipped && data['task_visible'] != false
+            ? 'not_completed'
+            : data['task_status'] ?? task.toJson()['task_status'],
         'task_finished': data['task_finished'] ?? task.finished,
+        'task_visible': data['task_visible'] ?? task.visibleToStudent,
+        'moved_to_date': data['moved_to_date'] ?? task.movedToDate,
         'task_remaining_seconds':
             data['remaining_seconds'] ?? task.remainingSeconds,
         'task_started_at': data['task_started_at'],
         'has_timer': data['has_timer'],
         if (data['steps'] is List) 'steps': data['steps'],
       }),
-      skipped: data['skipped'] == true,
+      skipped: skipped,
       currentStepId: actual is Map ? actual['step_id'] as int? : null,
     );
   }

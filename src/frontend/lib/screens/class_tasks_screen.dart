@@ -142,6 +142,7 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
         '${tarea.startHour?.substring(0, 5) ?? 'Sin hora fija'} · '
         '${tarea.duration} min · Toca para modificarla',
     icon: taskIcon(tarea.title),
+    showEdge: false,
     badges: [
       if (sameDay(tarea.date, DateTime.now()))
         const StatusBadge(

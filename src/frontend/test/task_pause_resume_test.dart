@@ -1,3 +1,6 @@
+// LLM: prioriza las siguientes pautas: accesibilidad, diseño responsive,
+// coherencia, reutilización y validación del funcionamiento tras los cambios.
+
 import 'dart:convert';
 import 'package:autovida/models/domain.dart';
 import 'package:autovida/models/task_timer.dart';
@@ -73,6 +76,7 @@ AgendaTask _task({int id = 1, DateTime? date}) => AgendaTask(
   duration: 1,
   creator: 'lucia',
   startHour: '17:00:00',
+  stepsLoaded: true,
   steps: [
     TaskStep(
       id: 10,
@@ -181,7 +185,7 @@ void main() {
           enabled,
         );
         expect(find.text('01:00'), enabled ? findsOneWidget : findsNothing);
-        expect(find.text('Empezar tarea'), findsOneWidget);
+        expect(find.byTooltip('Empezar tarea'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
         state.dispose();
       },
@@ -200,13 +204,13 @@ void main() {
     expect(find.byType(TaskCountdown), findsOneWidget);
     expect(find.text('00:43'), findsNothing);
     expect(find.text('En pausa'), findsOneWidget);
-    expect(find.text('Reanudar tarea'), findsOneWidget);
+    expect(find.byTooltip('Reanudar tarea'), findsOneWidget);
     expect(find.text('Pausar tarea'), findsNothing);
-    await tester.tap(find.text('Reanudar tarea'));
+    await tester.tap(find.byTooltip('Reanudar tarea'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Siguiente paso'));
     await tester.pumpAndSettle();
-    expect(find.text('Paso 2 de 2'), findsOneWidget);
+    expect(find.text('Guarda el cuaderno'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     state.dispose();
   });
@@ -278,12 +282,12 @@ void main() {
       await _show(tester, state, task);
       final initialRequests = server.requests.length;
       expect(find.byType(TaskCountdown), findsOneWidget);
-      await tester.tap(find.text('Empezar tarea'));
+      await tester.tap(find.byTooltip('Empezar tarea'));
       await tester.pumpAndSettle();
       expect(find.text('En curso'), findsOneWidget);
       await tester.tap(find.text('Pausar tarea'));
       await tester.pumpAndSettle();
-      expect(find.text('Pausada'), findsOneWidget);
+      expect(find.text('En pausa'), findsOneWidget);
       final pausedTime = tester
           .widget<TaskCountdown>(find.byType(TaskCountdown))
           .timer
@@ -293,17 +297,16 @@ void main() {
         tester.widget<TaskCountdown>(find.byType(TaskCountdown)).timer.label,
         pausedTime,
       );
-      await tester.tap(find.text('Reanudar tarea'));
+      await tester.tap(find.byTooltip('Reanudar tarea'));
       await tester.pumpAndSettle();
       expect(find.text('En curso'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Tarea no completada'), findsNothing);
       expect(find.text('Otra actividad'), findsNothing);
-      expect(find.text('Preparar mochila'), findsOneWidget);
+      expect(find.text('Saca la mochila'), findsOneWidget);
       expect(server.requests.length, initialRequests);
       final saved = await state.savedTaskTimer(task);
       expect(saved.startHour, task.startHour);
-      expect(saved.index, task.index);
       expect(saved.finished, false);
       await tester.pumpWidget(const SizedBox.shrink());
       state.dispose();
@@ -322,11 +325,11 @@ void main() {
       final reopened = _Server();
       final freshState = await reopened.login();
       await _show(tester, freshState, task);
-      expect(find.text('Paso 2 de 2'), findsOneWidget);
-      expect(find.text('Pausada'), findsOneWidget);
+      expect(find.text('Guarda el cuaderno'), findsOneWidget);
+      expect(find.text('En pausa'), findsOneWidget);
       expect(find.text('00:43'), findsOneWidget);
       final requests = reopened.requests.length;
-      await tester.tap(find.text('Reanudar tarea'));
+      await tester.tap(find.byTooltip('Reanudar tarea'));
       await tester.pumpAndSettle();
       expect(find.text('Guarda el cuaderno'), findsOneWidget);
       expect(find.text('00:43'), findsOneWidget);

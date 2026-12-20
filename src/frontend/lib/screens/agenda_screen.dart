@@ -15,7 +15,6 @@ import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import '../ui/widgets/agenda_edge_marker.dart';
-import '../ui/widgets/pictogram_icon.dart';
 import 'days_screen.dart';
 import 'task_detail_screen.dart';
 import 'task_editor_screen.dart';
@@ -167,11 +166,11 @@ class _AgendaScreenState extends State<AgendaScreen> {
             minuto += 15
           )
             if (scheduleError(
-                  rolCreador,
-                  _horaDesdeMinutos(minuto),
-                  plantilla.duration,
-                ) ==
-                null &&
+                      rolCreador,
+                      _horaDesdeMinutos(minuto),
+                      plantilla.duration,
+                    ) ==
+                    null &&
                 !_seSolapaConAgenda(minuto, plantilla.duration, agendaActual))
               TimeOfDay(hour: minuto ~/ 60, minute: minuto % 60),
         ];
@@ -217,7 +216,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
         widget.student.username,
         plantilla,
         dia,
-        startHour: horaElegida!,
+        startHour: horaElegida,
       );
       if (mounted) {
         _recargar();
@@ -275,10 +274,13 @@ class _AgendaScreenState extends State<AgendaScreen> {
       useRootNavigator: false,
       builder: (dialogContext) {
         final pantalla = MediaQuery.sizeOf(dialogContext);
-        final lado = math.min(
-          320.0,
-          math.min((pantalla.width - 120) / 2, pantalla.height - 200),
-        ).clamp(96.0, 320.0).toDouble();
+        final lado = math
+            .min(
+              320.0,
+              math.min((pantalla.width - 120) / 2, pantalla.height - 200),
+            )
+            .clamp(96.0, 320.0)
+            .toDouble();
         final theme = Theme.of(dialogContext);
         return Dialog(
           insetPadding: const EdgeInsets.all(24),
@@ -424,8 +426,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
     }
   }
 
-  bool _puedeEliminarTarea(AgendaTask tarea) =>
-      _puedeModificar(tarea);
+  bool _puedeEliminarTarea(AgendaTask tarea) => _puedeModificar(tarea);
 
   Future<void> eliminarTarea(AgendaTask tarea) async {
     final confirmado = await confirmDelete(
@@ -435,10 +436,9 @@ class _AgendaScreenState extends State<AgendaScreen> {
     );
     if (!confirmado || !mounted) return;
     try {
-      await AppScope.of(context).repository.deleteTask(
-        widget.student.username,
-        tarea,
-      );
+      await AppScope.of(
+        context,
+      ).repository.deleteTask(widget.student.username, tarea);
       // La agenda confirma la eliminación actualizando la lista; no añadimos
       // un aviso que cambie la altura disponible o desplace sus controles.
       if (mounted) _recargar();
@@ -573,14 +573,11 @@ class _AgendaScreenState extends State<AgendaScreen> {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(
-                dialogContext,
-                (
-                  estado: filtroTemporal,
-                  clase: claseTemporal,
-                  creador: creadorTemporal,
-                ),
-              ),
+              onPressed: () => Navigator.pop(dialogContext, (
+                estado: filtroTemporal,
+                clase: claseTemporal,
+                creador: creadorTemporal,
+              )),
               child: const Text('Aplicar'),
             ),
           ],
@@ -606,10 +603,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
     return switch (filtro) {
       'Pendientes' =>
         delDia
-            .where((tarea) => !tarea.finished && !tarea.notCompleted)
+            .where((tarea) => !tarea.completed && !tarea.notCompleted)
             .toList(),
       'Sin terminar' => delDia.where((tarea) => tarea.notCompleted).toList(),
-      'Completadas' => delDia.where((tarea) => tarea.finished).toList(),
+      'Completadas' => delDia.where((tarea) => tarea.completed).toList(),
       _ => delDia.toList(),
     };
   }
@@ -629,11 +626,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                 null,
       UserRole.staff =>
         tarea.creator == usuario.username &&
-            scheduleError(
-                  UserRole.staff,
-                  tarea.startHour,
-                  tarea.duration,
-                ) ==
+            scheduleError(UserRole.staff, tarea.startHour, tarea.duration) ==
                 null,
       UserRole.student =>
         esSuPropiaAgenda &&
@@ -742,339 +735,337 @@ class _AgendaScreenState extends State<AgendaScreen> {
       final visibles = _filtrar(tareas);
       final siguiente = _posicionDeLaSiguiente(visibles);
       return LayoutBuilder(
-          builder: (context, limites) {
-            final horaRecreo = agenda.breakTime;
-            final minutoRecreo = ClassRecess.minuteOfDay(horaRecreo);
-            final anchoBorde = AgendaEdgeMarker.responsiveWidth(
-              MediaQuery.sizeOf(context).width,
-            );
-            final anchoContenido = math
-                .min(
-                  math.max(0.0, limites.maxWidth - anchoBorde * 2),
-                  Medidas.anchoMaximo,
-                )
-                .toDouble();
-            final columnas =
-                ((anchoContenido + _separacionColumnasVisuales) /
-                        (_anchoMinimoColumnaVisual +
-                            _separacionColumnasVisuales))
-                    .floor()
-                    .clamp(
-                      AccessSettings.minTasksPerAgendaPage,
-                      AccessSettings.maxTasksPerAgendaPage,
-                    )
-                    .toInt();
-            // El ajuste define las columnas por página. Su altura se adapta
-            // al espacio disponible para conservar las opciones de 1 a 4.
-            const separacionFilas = 8.0;
-            final altoParaFichas =
-                (limites.maxHeight - _reservaInferiorAgendaVisual)
-                    .clamp(0.0, double.infinity)
-                    .toDouble();
-            final cantidadConfigurada = ajustes.number('ntasks_visible');
-            // Tanto las columnas como la presencia del + central siguen el
-            // permiso del alumno; las franjas vacías son su vía alternativa.
-            final permiteHorasIntermedias = ajustes.flag('task_mod');
-            final puedeUsarBotonCentral = permiteHorasIntermedias;
-            final rolSesion = AppScope.of(context).user?.role;
-            final primeraHoraVacia =
-                !esSuPropiaAgenda && rolSesion == UserRole.staff
-                ? SchoolSchedule.startHour
-                : SchoolSchedule.endHour;
-            final limiteHoraVacia =
-                !esSuPropiaAgenda && rolSesion == UserRole.staff
-                ? SchoolSchedule.endHour
-                : _ultimaHoraAgendaAlumno + 1;
-            final columnasAgenda = _columnasDeAgenda(
-              visibles,
-              breakTime: horaRecreo,
-              permitirHorasIntermedias: permiteHorasIntermedias,
-              primeraHoraVacia: primeraHoraVacia,
-              limiteHoraVacia: limiteHoraVacia,
-            );
-            // Una sola fila evita que una tarjeta adicional salte debajo y
-            // reduzca el alto de las columnas. En pantallas estrechas cuenta
-            // solo las columnas que caben con un ancho táctil razonable.
-            final tareasPorPagina = math
-                .min(
-                  cantidadConfigurada.clamp(
+        builder: (context, limites) {
+          final horaRecreo = agenda.breakTime;
+          final minutoRecreo = ClassRecess.minuteOfDay(horaRecreo);
+          final anchoBorde = AgendaEdgeMarker.responsiveWidth(
+            MediaQuery.sizeOf(context).width,
+          );
+          final anchoContenido = math
+              .min(
+                math.max(0.0, limites.maxWidth - anchoBorde * 2),
+                Medidas.anchoMaximo,
+              )
+              .toDouble();
+          final columnas =
+              ((anchoContenido + _separacionColumnasVisuales) /
+                      (_anchoMinimoColumnaVisual + _separacionColumnasVisuales))
+                  .floor()
+                  .clamp(
                     AccessSettings.minTasksPerAgendaPage,
                     AccessSettings.maxTasksPerAgendaPage,
-                  ),
-                  columnas,
-                )
-                .toInt();
-            final filasPorPagina = (tareasPorPagina / columnas).ceil();
-            final altoFila = math
-                .max(
-                  0,
-                  (altoParaFichas - (filasPorPagina - 1) * separacionFilas) /
-                      filasPorPagina,
-                )
-                .toDouble();
-            final anchoTarjeta =
-                (anchoContenido -
-                    (columnas - 1) * _separacionColumnasVisuales) /
-                columnas;
-            final altoHora = math
-                .min((anchoTarjeta * .36).clamp(54.0, 88.0), altoFila * .35)
-                .toDouble();
-            final altoImagen = math
-                .min(
-                  math.max(
-                    0,
-                    altoFila - altoHora - separacionFilas - _altoEspacioAhora,
-                  ),
-                  (anchoTarjeta / .72).clamp(100.0, 360.0),
-                )
-                .toDouble();
-            final indiceInicioClases = columnasAgenda.indexWhere(
-              (columna) => columna.minutoDelDia >= SchoolSchedule.startMinute,
-            );
-            final inicioClases = indiceInicioClases < 0
-                ? columnasAgenda.length
-                : indiceInicioClases;
-            final indiceFinClases = columnasAgenda.indexWhere(
-              (columna) => columna.minutoDelDia >= SchoolSchedule.endMinute,
-            );
-            final finClases = indiceFinClases < 0
-                ? columnasAgenda.length
-                : indiceFinClases;
-            final indiceHoraDormir = columnasAgenda.indexWhere(
-              (columna) => columna.minutoDelDia >= SchoolSchedule.bedtimeMinute,
-            );
-            final horaDormir = indiceHoraDormir < 0
-                ? columnasAgenda.length
-                : indiceHoraDormir;
-            final recreoEnHorarioEscolar =
-                minutoRecreo != null &&
-                minutoRecreo > SchoolSchedule.startMinute &&
-                minutoRecreo < SchoolSchedule.endMinute;
-            final candidatoIndiceRecreo = !recreoEnHorarioEscolar
-                ? -1
-                : columnasAgenda.indexWhere(
-                    (columna) => columna.minutoDelDia >= minutoRecreo,
-                  );
-            final indiceRecreo = candidatoIndiceRecreo < 0
-                ? null
-                : candidatoIndiceRecreo;
-            final cortesDeHorario = <int>{
-              inicioClases,
-              if (indiceRecreo != null && indiceRecreo >= 0) indiceRecreo,
-              finClases,
-              horaDormir,
-            }.toList();
-            final horaInicioClases =
-                '${SchoolSchedule.startHour.toString().padLeft(2, '0')}:00';
-            final horaFinClases =
-                '${SchoolSchedule.endHour.toString().padLeft(2, '0')}:00';
-            final horaDeDormir =
-                '${SchoolSchedule.bedtimeHour.toString().padLeft(2, '0')}:00';
-            // Al abrir la agenda de hoy, enfoca la franja temporal actual.
-            // Si el reloj coincide con un hito, enfoca su intervalo anterior
-            // y resalta el pictograma del hito, sin modificar la paginación
-            // que el alumno elija después manualmente.
-            final esAgendaDeHoy = sameDay(dia, DateTime.now());
-            final minutoActual =
-                _instanteEntradaAgenda.hour * 60 +
-                _instanteEntradaAgenda.minute;
-            AgendaBoundary? hitoActual;
-            int? indiceHitoActual;
-            if (esAgendaDeHoy) {
-              if (minutoActual == SchoolSchedule.startMinute) {
-                hitoActual = AgendaBoundary.schoolStart;
-                indiceHitoActual = inicioClases;
-              } else if (indiceRecreo != null &&
-                  minutoRecreo != null &&
-                  minutoActual >= minutoRecreo &&
-                  minutoActual < minutoRecreo + ClassRecess.durationMinutes) {
-                hitoActual = AgendaBoundary.recess;
-                indiceHitoActual = indiceRecreo;
-              } else if (minutoActual == SchoolSchedule.endMinute) {
-                hitoActual = AgendaBoundary.schoolEnd;
-                indiceHitoActual = finClases;
-              } else if (minutoActual >= SchoolSchedule.bedtimeMinute ||
-                  minutoActual < SchoolSchedule.startMinute) {
-                hitoActual = AgendaBoundary.bedtime;
-                indiceHitoActual = horaDormir;
-              }
-            }
-            final indiceHoraAhora = esAgendaDeHoy && hitoActual == null
-                ? columnasAgenda.lastIndexWhere(
-                    (columna) => columna.minutoDelDia <= minutoActual,
                   )
-                : -1;
-            final idSiguiente = siguiente == null
-                ? null
-                : visibles[siguiente].id;
-            final focoId = tareaAEnfocar ?? idSiguiente;
-            final focoTarea = focoId == null
-                ? null
-                : columnasAgenda.indexWhere(
-                    (columna) => columna.tarea?.id == focoId,
-                  );
-            final focoInicialHoy = esAgendaDeHoy
-                ? hitoActual != null
-                      ? (indiceHitoActual ?? 0) - 1
-                      : indiceHoraAhora < 0
-                      ? 0
-                      : indiceHoraAhora
-                : null;
-            final foco = focoTarea != null && focoTarea >= 0
-                ? focoTarea
-                : ultimaAbierta == null
-                ? focoInicialHoy
-                : null;
-            return PagedItems<_ColumnaAgendaAlumno>(
-              items: columnasAgenda,
-              focus: foco == null || foco < 0 ? null : foco,
-              pageSize: tareasPorPagina,
-              grid: true,
-              maxColumns: columnas,
-              gridAlignment: WrapAlignment.center,
-              minCardWidth: _anchoMinimoColumnaVisual,
-              fillGridWidth: true,
-              gridItemHeight: _altoEspacioAhora + altoHora + altoImagen + 8,
-              // Este selector fija el número de columnas visible. La tarjeta
-              // adapta su altura al viewport; no reducimos el valor elegido
-              // por la escala del texto.
-              adaptPageSizeToTextScale: false,
-              bottomNavigation: true,
-              bottomNavigationAlwaysVisible: true,
-              bottomNavigationCaptions: true,
-              showPageIndicator: false,
-              pageBreakBeforeIndices: cortesDeHorario,
-              pageContentMaxWidth: anchoContenido,
-              pageEdgeBuilderForRange: (pagina, leading, inicio, fin, irAElemento) {
-                final enTramoInicioRecreo =
-                    indiceRecreo != null &&
-                    inicio >= inicioClases &&
-                    fin <= indiceRecreo;
-                final enTramoRecreoFin =
-                    indiceRecreo != null &&
-                    inicio >= indiceRecreo &&
-                    fin <= finClases;
-                final enTramoEscolarSinRecreo =
-                    indiceRecreo == null &&
-                    inicio >= inicioClases &&
-                    fin <= finClases;
-                final enTramoFinDormir =
-                    inicio >= finClases && fin <= horaDormir;
-                final despuesDeDormir = inicio >= horaDormir;
-                AgendaBoundary? limite;
-                String? horaLimite;
+                  .toInt();
+          // El ajuste define las columnas por página. Su altura se adapta
+          // al espacio disponible para conservar las opciones de 1 a 4.
+          const separacionFilas = 8.0;
+          final altoParaFichas =
+              (limites.maxHeight - _reservaInferiorAgendaVisual)
+                  .clamp(0.0, double.infinity)
+                  .toDouble();
+          final cantidadConfigurada = ajustes.number('ntasks_visible');
+          // Tanto las columnas como la presencia del + central siguen el
+          // permiso del alumno; las franjas vacías son su vía alternativa.
+          final permiteHorasIntermedias = ajustes.flag('task_mod');
+          final puedeUsarBotonCentral = permiteHorasIntermedias;
+          final rolSesion = AppScope.of(context).user?.role;
+          final primeraHoraVacia =
+              !esSuPropiaAgenda && rolSesion == UserRole.staff
+              ? SchoolSchedule.startHour
+              : SchoolSchedule.endHour;
+          final limiteHoraVacia =
+              !esSuPropiaAgenda && rolSesion == UserRole.staff
+              ? SchoolSchedule.endHour
+              : _ultimaHoraAgendaAlumno + 1;
+          final columnasAgenda = _columnasDeAgenda(
+            visibles,
+            breakTime: horaRecreo,
+            permitirHorasIntermedias: permiteHorasIntermedias,
+            primeraHoraVacia: primeraHoraVacia,
+            limiteHoraVacia: limiteHoraVacia,
+          );
+          // Una sola fila evita que una tarjeta adicional salte debajo y
+          // reduzca el alto de las columnas. En pantallas estrechas cuenta
+          // solo las columnas que caben con un ancho táctil razonable.
+          final tareasPorPagina = math
+              .min(
+                cantidadConfigurada.clamp(
+                  AccessSettings.minTasksPerAgendaPage,
+                  AccessSettings.maxTasksPerAgendaPage,
+                ),
+                columnas,
+              )
+              .toInt();
+          final filasPorPagina = (tareasPorPagina / columnas).ceil();
+          final altoFila = math
+              .max(
+                0,
+                (altoParaFichas - (filasPorPagina - 1) * separacionFilas) /
+                    filasPorPagina,
+              )
+              .toDouble();
+          final anchoTarjeta =
+              (anchoContenido - (columnas - 1) * _separacionColumnasVisuales) /
+              columnas;
+          final altoHora = math
+              .min((anchoTarjeta * .36).clamp(54.0, 88.0), altoFila * .35)
+              .toDouble();
+          final altoImagen = math
+              .min(
+                math.max(
+                  0,
+                  altoFila - altoHora - separacionFilas - _altoEspacioAhora,
+                ),
+                (anchoTarjeta / .72).clamp(100.0, 360.0),
+              )
+              .toDouble();
+          final indiceInicioClases = columnasAgenda.indexWhere(
+            (columna) => columna.minutoDelDia >= SchoolSchedule.startMinute,
+          );
+          final inicioClases = indiceInicioClases < 0
+              ? columnasAgenda.length
+              : indiceInicioClases;
+          final indiceFinClases = columnasAgenda.indexWhere(
+            (columna) => columna.minutoDelDia >= SchoolSchedule.endMinute,
+          );
+          final finClases = indiceFinClases < 0
+              ? columnasAgenda.length
+              : indiceFinClases;
+          final indiceHoraDormir = columnasAgenda.indexWhere(
+            (columna) => columna.minutoDelDia >= SchoolSchedule.bedtimeMinute,
+          );
+          final horaDormir = indiceHoraDormir < 0
+              ? columnasAgenda.length
+              : indiceHoraDormir;
+          final recreoEnHorarioEscolar =
+              minutoRecreo != null &&
+              minutoRecreo > SchoolSchedule.startMinute &&
+              minutoRecreo < SchoolSchedule.endMinute;
+          final candidatoIndiceRecreo = !recreoEnHorarioEscolar
+              ? -1
+              : columnasAgenda.indexWhere(
+                  (columna) => columna.minutoDelDia >= minutoRecreo,
+                );
+          final indiceRecreo = candidatoIndiceRecreo < 0
+              ? null
+              : candidatoIndiceRecreo;
+          final cortesDeHorario = <int>{
+            inicioClases,
+            if (indiceRecreo != null && indiceRecreo >= 0) indiceRecreo,
+            finClases,
+            horaDormir,
+          }.toList();
+          final horaInicioClases =
+              '${SchoolSchedule.startHour.toString().padLeft(2, '0')}:00';
+          final horaFinClases =
+              '${SchoolSchedule.endHour.toString().padLeft(2, '0')}:00';
+          final horaDeDormir =
+              '${SchoolSchedule.bedtimeHour.toString().padLeft(2, '0')}:00';
+          // Al abrir la agenda de hoy, enfoca la franja temporal actual.
+          // Si el reloj coincide con un hito, enfoca su intervalo anterior
+          // y resalta el pictograma del hito, sin modificar la paginación
+          // que el alumno elija después manualmente.
+          final esAgendaDeHoy = sameDay(dia, DateTime.now());
+          final minutoActual =
+              _instanteEntradaAgenda.hour * 60 + _instanteEntradaAgenda.minute;
+          AgendaBoundary? hitoActual;
+          int? indiceHitoActual;
+          if (esAgendaDeHoy) {
+            if (minutoActual == SchoolSchedule.startMinute) {
+              hitoActual = AgendaBoundary.schoolStart;
+              indiceHitoActual = inicioClases;
+            } else if (indiceRecreo != null &&
+                minutoRecreo != null &&
+                minutoActual >= minutoRecreo &&
+                minutoActual < minutoRecreo + ClassRecess.durationMinutes) {
+              hitoActual = AgendaBoundary.recess;
+              indiceHitoActual = indiceRecreo;
+            } else if (minutoActual == SchoolSchedule.endMinute) {
+              hitoActual = AgendaBoundary.schoolEnd;
+              indiceHitoActual = finClases;
+            } else if (minutoActual >= SchoolSchedule.bedtimeMinute ||
+                minutoActual < SchoolSchedule.startMinute) {
+              hitoActual = AgendaBoundary.bedtime;
+              indiceHitoActual = horaDormir;
+            }
+          }
+          final indiceHoraAhora = esAgendaDeHoy && hitoActual == null
+              ? columnasAgenda.lastIndexWhere(
+                  (columna) => columna.minutoDelDia <= minutoActual,
+                )
+              : -1;
+          final idSiguiente = siguiente == null ? null : visibles[siguiente].id;
+          final focoId = tareaAEnfocar ?? idSiguiente;
+          final focoTarea = focoId == null
+              ? null
+              : columnasAgenda.indexWhere(
+                  (columna) => columna.tarea?.id == focoId,
+                );
+          final focoInicialHoy = esAgendaDeHoy
+              ? hitoActual != null
+                    ? (indiceHitoActual ?? 0) - 1
+                    : indiceHoraAhora < 0
+                    ? 0
+                    : indiceHoraAhora
+              : null;
+          final foco = focoTarea != null && focoTarea >= 0
+              ? focoTarea
+              : ultimaAbierta == null
+              ? focoInicialHoy
+              : null;
+          return PagedItems<_ColumnaAgendaAlumno>(
+            items: columnasAgenda,
+            focus: foco == null || foco < 0 ? null : foco,
+            pageSize: tareasPorPagina,
+            grid: true,
+            maxColumns: columnas,
+            gridAlignment: WrapAlignment.center,
+            minCardWidth: _anchoMinimoColumnaVisual,
+            fillGridWidth: true,
+            gridItemHeight: _altoEspacioAhora + altoHora + altoImagen + 8,
+            // Este selector fija el número de columnas visible. La tarjeta
+            // adapta su altura al viewport; no reducimos el valor elegido
+            // por la escala del texto.
+            adaptPageSizeToTextScale: false,
+            bottomNavigation: true,
+            bottomNavigationAlwaysVisible: true,
+            bottomNavigationCaptions: true,
+            showPageIndicator: false,
+            pageBreakBeforeIndices: cortesDeHorario,
+            pageContentMaxWidth: anchoContenido,
+            pageEdgeBuilderForRange:
+                (pagina, leading, inicio, fin, irAElemento) {
+                  final enTramoInicioRecreo =
+                      indiceRecreo != null &&
+                      inicio >= inicioClases &&
+                      fin <= indiceRecreo;
+                  final enTramoRecreoFin =
+                      indiceRecreo != null &&
+                      inicio >= indiceRecreo &&
+                      fin <= finClases;
+                  final enTramoEscolarSinRecreo =
+                      indiceRecreo == null &&
+                      inicio >= inicioClases &&
+                      fin <= finClases;
+                  final enTramoFinDormir =
+                      inicio >= finClases && fin <= horaDormir;
+                  final despuesDeDormir = inicio >= horaDormir;
+                  AgendaBoundary? limite;
+                  String? horaLimite;
 
-                if (leading) {
-                  if (enTramoFinDormir) {
-                    limite = AgendaBoundary.schoolEnd;
-                    horaLimite = horaFinClases;
-                  } else if (enTramoRecreoFin) {
+                  if (leading) {
+                    if (enTramoFinDormir) {
+                      limite = AgendaBoundary.schoolEnd;
+                      horaLimite = horaFinClases;
+                    } else if (enTramoRecreoFin) {
+                      limite = AgendaBoundary.recess;
+                      horaLimite = horaRecreo;
+                    } else if (enTramoInicioRecreo || enTramoEscolarSinRecreo) {
+                      // Cada página del tramo conserva el hito de inicio.
+                      limite = AgendaBoundary.schoolStart;
+                      horaLimite = horaInicioClases;
+                    } else if (despuesDeDormir) {
+                      limite = AgendaBoundary.bedtime;
+                      horaLimite = horaDeDormir;
+                    }
+                  } else if (enTramoInicioRecreo) {
                     limite = AgendaBoundary.recess;
                     horaLimite = horaRecreo;
-                  } else if (enTramoInicioRecreo || enTramoEscolarSinRecreo) {
-                    // Cada página del tramo conserva el hito de inicio.
-                    limite = AgendaBoundary.schoolStart;
-                    horaLimite = horaInicioClases;
-                  } else if (despuesDeDormir) {
+                  } else if (enTramoRecreoFin || enTramoEscolarSinRecreo) {
+                    limite = AgendaBoundary.schoolEnd;
+                    horaLimite = horaFinClases;
+                  } else if (enTramoFinDormir) {
                     limite = AgendaBoundary.bedtime;
                     horaLimite = horaDeDormir;
                   }
-                } else if (enTramoInicioRecreo) {
-                  limite = AgendaBoundary.recess;
-                  horaLimite = horaRecreo;
-                } else if (enTramoRecreoFin || enTramoEscolarSinRecreo) {
-                  limite = AgendaBoundary.schoolEnd;
-                  horaLimite = horaFinClases;
-                } else if (enTramoFinDormir) {
-                  limite = AgendaBoundary.bedtime;
-                  horaLimite = horaDeDormir;
-                }
 
-                // Si este día no tiene tareas ni huecos horarios (vista con
-                // task_mod), la agenda muestra su estado vacío. No hay un
-                // índice de página al que enlazar los hitos de los bordes.
-                if (limite == null ||
-                    horaLimite == null ||
-                    columnasAgenda.isEmpty) {
-                  return null;
-                }
-                final indiceHito = switch (limite) {
-                  AgendaBoundary.schoolStart => inicioClases,
-                  AgendaBoundary.recess => indiceRecreo ?? inicioClases,
-                  AgendaBoundary.schoolEnd => finClases,
-                  AgendaBoundary.bedtime => horaDormir,
-                };
-                final esBordeAhora =
-                    hitoActual == limite &&
-                    (limite == AgendaBoundary.schoolStart ? leading : !leading);
-                // Un hito a la izquierda está detrás de la página: retrocede
-                // al elemento anterior. A la derecha está por delante: avanza
-                // al primer elemento del intervalo siguiente. En los extremos
-                // de la agenda, el destino queda limitado a una página válida.
-                final indiceDestino = (indiceHito - (leading ? 1 : 0))
-                    .clamp(0, columnasAgenda.length - 1)
-                    .toInt();
-                return AgendaEdgeMarker(
-                  boundary: limite,
-                  time: horaLimite,
-                  leading: leading,
-                  height: _altoEspacioAhora + altoHora + altoImagen + 8,
-                  isNow: esBordeAhora,
-                  onTap: () => irAElemento(indiceDestino),
-                );
-              },
-              empty: !filtros.isEmpty || filtro != _filtros.first
-                  ? 'No hay tareas con estos filtros.'
-                  : 'No hay actividades para esta fecha.',
-              emptyContent: columnasAgenda.isEmpty &&
-                      filtros.isEmpty &&
-                      filtro == _filtros.first &&
-                      puedeUsarBotonCentral
-                  ? _agendaVaciaApuntandoAlBoton()
-                  : null,
-              bottomAction: puedeUsarBotonCentral
-                  ? _botonCrearTareaInferior()
-                  : null,
-              builder: (columna) => columna.tarea == null
-                  ? _fichaHoraVacia(
-                      columna.horaVacia!,
-                      ancho: anchoTarjeta,
-                      altoHora: altoHora,
-                      altoImagen: altoImagen,
-                      ahora: indiceHoraAhora == columnasAgenda.indexOf(columna),
-                      onAddTask: !puedeUsarBotonCentral &&
-                              filtros.isEmpty &&
-                              (!esSuPropiaAgenda ||
-                                  !ajustes.flag('predefined_tasks')) &&
-                              (!esSuPropiaAgenda ||
-                                  scheduleError(
-                                        UserRole.student,
-                                        _horaDesdeMinutos(
-                                          columna.minutoDelDia,
-                                        ),
-                                        15,
-                                      ) ==
-                                      null) &&
-                              AppScope.of(context).repository.canAddPredefinedTasks
-                          ? () => _abrirBancoDeTareas(
-                              horaFija: _horaDesdeMinutos(
-                                columna.minutoDelDia,
-                              ),
-                            )
-                          : null,
-                    )
-                  : _fichaVisualAlumno(
-                      columna.tarea!,
-                      tareas,
-                      horaVisual: _horaDeAgenda(columna.minutoDelDia),
-                      ancho: anchoTarjeta,
-                      altoHora: altoHora,
-                      altoImagen: altoImagen,
-                      destacada: focoId == columna.tarea!.id,
-                      ahora: indiceHoraAhora == columnasAgenda.indexOf(columna),
-                    ),
-            );
-          },
+                  // Si este día no tiene tareas ni huecos horarios (vista con
+                  // task_mod), la agenda muestra su estado vacío. No hay un
+                  // índice de página al que enlazar los hitos de los bordes.
+                  if (limite == null ||
+                      horaLimite == null ||
+                      columnasAgenda.isEmpty) {
+                    return null;
+                  }
+                  final indiceHito = switch (limite) {
+                    AgendaBoundary.schoolStart => inicioClases,
+                    AgendaBoundary.recess => indiceRecreo ?? inicioClases,
+                    AgendaBoundary.schoolEnd => finClases,
+                    AgendaBoundary.bedtime => horaDormir,
+                  };
+                  final esBordeAhora =
+                      hitoActual == limite &&
+                      (limite == AgendaBoundary.schoolStart
+                          ? leading
+                          : !leading);
+                  // Un hito a la izquierda está detrás de la página: retrocede
+                  // al elemento anterior. A la derecha está por delante: avanza
+                  // al primer elemento del intervalo siguiente. En los extremos
+                  // de la agenda, el destino queda limitado a una página válida.
+                  final indiceDestino = (indiceHito - (leading ? 1 : 0))
+                      .clamp(0, columnasAgenda.length - 1)
+                      .toInt();
+                  return AgendaEdgeMarker(
+                    boundary: limite,
+                    time: horaLimite,
+                    leading: leading,
+                    height: _altoEspacioAhora + altoHora + altoImagen + 8,
+                    isNow: esBordeAhora,
+                    onTap: () => irAElemento(indiceDestino),
+                  );
+                },
+            empty: !filtros.isEmpty || filtro != _filtros.first
+                ? 'No hay tareas con estos filtros.'
+                : 'No hay actividades para esta fecha.',
+            emptyContent:
+                columnasAgenda.isEmpty &&
+                    filtros.isEmpty &&
+                    filtro == _filtros.first &&
+                    puedeUsarBotonCentral
+                ? _agendaVaciaApuntandoAlBoton()
+                : null,
+            bottomAction: puedeUsarBotonCentral
+                ? _botonCrearTareaInferior()
+                : null,
+            builder: (columna) => columna.tarea == null
+                ? _fichaHoraVacia(
+                    columna.horaVacia!,
+                    ancho: anchoTarjeta,
+                    altoHora: altoHora,
+                    altoImagen: altoImagen,
+                    ahora: indiceHoraAhora == columnasAgenda.indexOf(columna),
+                    onAddTask:
+                        !puedeUsarBotonCentral &&
+                            filtros.isEmpty &&
+                            (!esSuPropiaAgenda ||
+                                !ajustes.flag('predefined_tasks')) &&
+                            (!esSuPropiaAgenda ||
+                                scheduleError(
+                                      UserRole.student,
+                                      _horaDesdeMinutos(columna.minutoDelDia),
+                                      15,
+                                    ) ==
+                                    null) &&
+                            AppScope.of(
+                              context,
+                            ).repository.canAddPredefinedTasks
+                        ? () => _abrirBancoDeTareas(
+                            horaFija: _horaDesdeMinutos(columna.minutoDelDia),
+                          )
+                        : null,
+                  )
+                : _fichaVisualAlumno(
+                    columna.tarea!,
+                    tareas,
+                    horaVisual: _horaDeAgenda(columna.minutoDelDia),
+                    ancho: anchoTarjeta,
+                    altoHora: altoHora,
+                    altoImagen: altoImagen,
+                    destacada: focoId == columna.tarea!.id,
+                    ahora: indiceHoraAhora == columnasAgenda.indexOf(columna),
+                  ),
+          );
+        },
       );
     },
   );
@@ -1123,11 +1114,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
             ),
             Align(
               alignment: Alignment.bottomCenter,
-              child: Icon(
-                Icons.south_rounded,
-                size: 44,
-                color: scheme.primary,
-              ),
+              child: Icon(Icons.south_rounded, size: 44, color: scheme.primary),
             ),
           ],
         ),
@@ -1166,7 +1153,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
         ? 'No visible para el alumno.'
         : pendienteParaManana
         ? 'Pendiente para mañana.'
-        : tarea.finished
+        : tarea.completed
         ? 'Completada.'
         : 'Pendiente.';
     final margenInterior = math.min(8.0, altoImagen / 4).toDouble();
@@ -1188,11 +1175,10 @@ class _AgendaScreenState extends State<AgendaScreen> {
           Expanded(
             child: Semantics(
               container: true,
-              button: true,
+              button: !(esSuPropiaAgenda && tarea.completed),
               label:
-                  'Tarea: ${tarea.title}. '
-                  '$etiquetaEstado '
-                  'Abrir tarea.',
+                  'Tarea: ${tarea.title}. $etiquetaEstado'
+                  '${esSuPropiaAgenda && tarea.completed ? '' : ' Abrir tarea.'}',
               child: Material(
                 color: scheme.surface,
                 clipBehavior: Clip.antiAlias,
@@ -1203,7 +1189,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
                         ? scheme.primary
                         : ocultadaAlAlumno || pendienteParaManana
                         ? scheme.error
-                        : tarea.finished
+                        : tarea.completed
                         ? scheme.tertiary
                         : scheme.outline,
                     width: destacada || ocultadaAlAlumno || pendienteParaManana
@@ -1212,11 +1198,15 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   ),
                 ),
                 child: InkWell(
-                  onTap: () => abrirTarea(tarea, delDia),
+                  onTap: esSuPropiaAgenda && tarea.completed
+                      ? null
+                      : () => abrirTarea(tarea, delDia),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      if (ocultadaAlAlumno || pendienteParaManana || tarea.finished)
+                      if (ocultadaAlAlumno ||
+                          pendienteParaManana ||
+                          tarea.completed)
                         Positioned(
                           top: 8,
                           left: 8,
@@ -1242,7 +1232,8 @@ class _AgendaScreenState extends State<AgendaScreen> {
                                         : pendienteParaManana
                                         ? Icons.schedule_outlined
                                         : Icons.check,
-                                    color: ocultadaAlAlumno || pendienteParaManana
+                                    color:
+                                        ocultadaAlAlumno || pendienteParaManana
                                         ? scheme.onErrorContainer
                                         : scheme.onTertiaryContainer,
                                     size: 26,
@@ -1304,10 +1295,8 @@ class _AgendaScreenState extends State<AgendaScreen> {
       tween: Tween(begin: .92, end: 1),
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
-      builder: (context, escala, child) => Transform.scale(
-        scale: escala,
-        child: child,
-      ),
+      builder: (context, escala, child) =>
+          Transform.scale(scale: escala, child: child),
       child: contenido,
     );
   }
@@ -1335,11 +1324,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
         ),
     ];
     if (!permitirHorasIntermedias) {
-      for (
-        var hora = primeraHoraVacia;
-        hora < limiteHoraVacia;
-        hora++
-      ) {
+      for (var hora = primeraHoraVacia; hora < limiteHoraVacia; hora++) {
         final minuto = hora * 60;
         final dentroDelRecreo =
             minutoRecreo != null &&
@@ -1490,8 +1475,13 @@ class _AgendaScreenState extends State<AgendaScreen> {
                     child: Container(
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        border: Border.all(color: scheme.outlineVariant, width: 2),
-                        borderRadius: BorderRadius.circular(Medidas.radioTarjeta),
+                        border: Border.all(
+                          color: scheme.outlineVariant,
+                          width: 2,
+                        ),
+                        borderRadius: BorderRadius.circular(
+                          Medidas.radioTarjeta,
+                        ),
                       ),
                       child: Center(
                         child: Icon(

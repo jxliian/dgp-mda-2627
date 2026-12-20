@@ -42,6 +42,7 @@ class TaskEditorScreen extends StatefulWidget {
 
   final AppUser? student;
   final DateTime date;
+
   /// Matrícula completa cuando el personal crea una tarea para toda el aula.
   final List<AppUser> targetStudents;
 
@@ -104,10 +105,11 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         ? const <AppUser>[]
         : [widget.student!];
     const settingsKey = 'stud_access_task_mod';
-    return alumnos.isNotEmpty && alumnos.every((alumno) {
-      return alumno.access.knownKeys.contains(settingsKey) &&
-          alumno.access.flag('task_mod');
-    });
+    return alumnos.isNotEmpty &&
+        alumnos.every((alumno) {
+          return alumno.access.knownKeys.contains(settingsKey) &&
+              alumno.access.flag('task_mod');
+        });
   }
 
   bool get bloqueado =>
@@ -216,18 +218,29 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
   Future<void> elegirHora() async {
     FocusScope.of(context).unfocus();
     try {
-      final esAlumnoCreando =
-          esNueva && AppScope.of(context).user?.role == UserRole.student;
+      final rol = AppScope.of(context).user?.role;
+      final esAlumnoCreando = esNueva && rol == UserRole.student;
       final minutos = int.tryParse(duracion.text) ?? 15;
-      final horasPermitidas = esAlumnoCreando
+      final rolConHorarioLimitado = switch (rol) {
+        UserRole.staff || UserRole.parent => true,
+        UserRole.student => esAlumnoCreando,
+        _ => false,
+      };
+      final inicioHorario = rol == UserRole.staff
+          ? SchoolSchedule.startMinute
+          : SchoolSchedule.endMinute;
+      final limiteHorario = rol == UserRole.staff
+          ? SchoolSchedule.endMinute
+          : SchoolSchedule.bedtimeMinute;
+      final horasPermitidas = rolConHorarioLimitado
           ? [
               for (
-                var minuto = SchoolSchedule.endMinute;
-                minuto < SchoolSchedule.bedtimeMinute;
+                var minuto = inicioHorario;
+                minuto < limiteHorario;
                 minuto += 15
               )
                 if (scheduleError(
-                      UserRole.student,
+                      rol!,
                       '${(minuto ~/ 60).toString().padLeft(2, '0')}:${(minuto % 60).toString().padLeft(2, '0')}',
                       minutos > 0 ? minutos : 15,
                     ) ==
@@ -239,7 +252,8 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         await showAppErrorDialog(
           context,
           title: 'No hay una hora disponible',
-          message: 'Reduce la duración para que la tarea termine antes de dormir.',
+          message:
+              'No hay una hora libre dentro del horario permitido para esta tarea.',
           actionLabel: 'Entendido',
           actionIcon: Icons.check_outlined,
           onAction: () => Navigator.of(context).pop(),
@@ -285,7 +299,8 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
     TimeOfDay solicitada,
     TimeOfDay ajustada,
   ) async {
-    final mensaje = 'La agenda de este alumno usa horas completas. La hora '
+    final mensaje =
+        'La agenda de este alumno usa horas completas. La hora '
         '${_horaLegible(solicitada.hour * 60 + solicitada.minute)} '
         'se ha ajustado a '
         '${_horaLegible(ajustada.hour * 60 + ajustada.minute)}.';
@@ -299,9 +314,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(180, 64),
-            ),
+            style: FilledButton.styleFrom(minimumSize: const Size(180, 64)),
             child: const Text('Entendido'),
           ),
         ],
@@ -396,7 +409,8 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         final finRecreo = inicioRecreo + ClassRecess.durationMinutes;
         if (mounted) {
           setState(
-            () => error = 'El recreo ocupa de ${_horaLegible(inicioRecreo)} '
+            () => error =
+                'El recreo ocupa de ${_horaLegible(inicioRecreo)} '
                 'a ${_horaLegible(finRecreo)}. Elige otro horario.',
           );
         }
@@ -411,7 +425,8 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         if (horaTruncadaParaAlumno) {
           final conflicto = conflictos.first;
           final horaConflicto = _formatearHora(conflicto.tarea.startHour);
-          final mensaje = 'La hora ajustada se solapa con '
+          final mensaje =
+              'La hora ajustada se solapa con '
               '«${conflicto.tarea.title}» ($horaConflicto). Elige otra '
               'hora o duración; no se ha guardado.';
           if (mounted) setState(() => error = mensaje);
@@ -424,7 +439,8 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
           final hora = _formatearHora(conflicto.tarea.startHour);
           if (mounted) {
             setState(
-              () => error = 'La tarea se solapa con «${conflicto.tarea.title}» '
+              () => error =
+                  'La tarea se solapa con «${conflicto.tarea.title}» '
                   '($hora). Elige otra hora o duración.',
             );
           }
@@ -503,10 +519,10 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         imagenPendiente = null;
       }
       if (mounted) {
-        Navigator.pop(
-          context,
-          (changed: true, taskId: tareaCreada?.id ?? widget.task?.id),
-        );
+        Navigator.pop(context, (
+          changed: true,
+          taskId: tareaCreada?.id ?? widget.task?.id,
+        ));
       }
     } on Object catch (e) {
       if (mounted) {
@@ -587,8 +603,8 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         if (otraHora == null) continue;
         final otroInicio = otraHora.hour * 60 + otraHora.minute;
         final otroFin = otroInicio + existente.duration;
-        final mismaColumnaVisual = mismaHoraVisual &&
-            inicioMinuto ~/ 60 == otroInicio ~/ 60;
+        final mismaColumnaVisual =
+            mismaHoraVisual && inicioMinuto ~/ 60 == otroInicio ~/ 60;
         if (mismaColumnaVisual ||
             inicioMinuto < otroFin && otroInicio < finMinuto) {
           conflictos.add((alumno: alumno, tarea: existente));
@@ -640,9 +656,9 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
                                 children: [
                                   Text(
                                     entrada.$1.displayName,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.titleMedium,
                                   ),
                                   for (final tarea in entrada.$2)
                                     Text(
@@ -701,10 +717,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         classroom: widget.classroom,
       );
       if (mounted) {
-        Navigator.pop(
-          context,
-          (changed: true, taskId: widget.task?.id),
-        );
+        Navigator.pop(context, (changed: true, taskId: widget.task?.id));
       }
     } on Object catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -805,10 +818,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
       if (editandoPasos && !bloqueado) {
         volverADatos();
       } else if (pasosCambiados) {
-        Navigator.pop(
-          context,
-          (changed: true, taskId: widget.task?.id),
-        );
+        Navigator.pop(context, (changed: true, taskId: widget.task?.id));
       }
     },
     child: PageShell(
@@ -859,10 +869,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
         builder: (context, restricciones) {
           final queEs = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SectionTitle('Tarea'),
-              _campoTitulo(),
-            ],
+            children: [const SectionTitle('Tarea'), _campoTitulo()],
           );
           final cuando = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -915,10 +922,10 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
           OutlinedButton(
             onPressed: guardando
                 ? null
-                : () => Navigator.pop(
-                    context,
-                    (changed: true, taskId: tareaCreada?.id),
-                  ),
+                : () => Navigator.pop(context, (
+                    changed: true,
+                    taskId: tareaCreada?.id,
+                  )),
             child: const Text('Volver a la agenda'),
           ),
         ],
@@ -928,9 +935,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
                 onPressed: guardando ? null : guardar,
                 icon: const Icon(Icons.save_outlined),
                 label: Text(
-                  guardando
-                      ? _mensajeDeEspera
-                      : 'Continuar guardando pasos',
+                  guardando ? _mensajeDeEspera : 'Continuar guardando pasos',
                 ),
               ),
       );
@@ -961,9 +966,7 @@ class _TaskEditorScreenState extends State<TaskEditorScreen> {
             if (pasos.every((p) => p.text.trim().isEmpty))
               OutlinedButton(
                 onPressed: guardando ? null : guardar,
-                child: Text(
-                  guardando ? _mensajeDeEspera : 'Crear sin pasos',
-                ),
+                child: Text(guardando ? _mensajeDeEspera : 'Crear sin pasos'),
               ),
           ],
         ],

@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
+import '../models/domain.dart';
 import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../services/profile_photos.dart';
@@ -16,7 +17,6 @@ import '../services/pictogram_provider.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
-import '../ui/widgets/quarter_hour_picker.dart';
 import 'pictogram_picker_screen.dart';
 
 /// Formulario común para crear una plantilla de tarea o de paso.

@@ -31,6 +31,12 @@ class TaskStepsScreen extends StatefulWidget {
     required this.task,
     required int this.current,
   }) : student = null;
+
+  /// Abre directamente el formulario compartido para crear un paso. Lo usa la
+  /// agenda del alumno cuando este elige «Crear» en vez de «Banco».
+  static Future<TaskStep?> createStep(BuildContext context, AgendaTask task) =>
+      openPage<TaskStep>(context, _StepEditorScreen(task: task));
+
   final AgendaTask task;
   final AppUser? student;
   final int? current;
@@ -504,33 +510,8 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
         onPick: ponerImagen,
         onClear: quitarImagen,
       ),
-      const SizedBox(width: 16),
-      Expanded(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            _apoyoDelPaso,
-            // El rótulo explica los dos apoyos; en pantallas estrechas se
-            // corta antes que empujar a los botones.
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ),
     ],
   );
-
-  /// Lo que acompaña a los dos botones de apoyo visual, según lo que ya
-  /// tenga el paso.
-  String get _apoyoDelPaso {
-    final conFoto = guardado?.imageUrl != null || imagenPendiente != null;
-    if (conFoto && pictograma != null) {
-      return 'Este paso lleva foto y dibujo de ARASAAC. Se le enseña la foto.';
-    }
-    if (conFoto) return 'Este paso lleva una foto.';
-    if (pictograma != null) return 'Este paso lleva un dibujo de ARASAAC.';
-    return 'Puedes ponerle un dibujo de ARASAAC o una foto a este paso.';
-  }
 
   @override
   Widget build(BuildContext context) => PopScope<TaskStep>(
@@ -544,20 +525,17 @@ class _StepEditorScreenState extends State<_StepEditorScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.step == null
-                  ? 'Describe una sola acción. El paso se añadirá al final y quedará pendiente.'
-                  : 'Puedes cambiar la descripción y la posición. El estado del paso se conserva.',
+              'Descripción del paso',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
             TextFormField(
               controller: description,
               validator: stepDescriptionError,
               enabled: !busy,
               minLines: 3,
               maxLines: 7,
-              decoration: const InputDecoration(
-                labelText: 'Descripción del paso *',
-              ),
+              decoration: const InputDecoration(hintText: 'Escribe el paso'),
             ),
             if (widget.step != null) ...[
               const SizedBox(height: 16),

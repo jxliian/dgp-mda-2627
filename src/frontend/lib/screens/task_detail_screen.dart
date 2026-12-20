@@ -75,7 +75,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     reloj = TaskTimer(
       task.duration * 60,
       remainingSeconds: task.remainingSeconds,
-      startedAt: !task.finished && task.status == TaskStatus.inProgress
+      startedAt: !task.completed && task.status == TaskStatus.inProgress
           ? task.startedAt
           : null,
     );
@@ -138,9 +138,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// y vuelve a aparecer al reanudar una tarea pausada.
   bool get mostrarVistaPrevia =>
       !esSuPropiaAgenda ||
-      (!task.finished &&
-          !task.notCompleted &&
-          (puedeArrancar || pausada));
+      (!task.completed && !task.notCompleted && (puedeArrancar || pausada));
 
   /// La tarea se pone en marcha desde esta pantalla. Hace falta que sea su
   /// agenda y que la tarea tenga duración: sin duración no hay reloj y no hay
@@ -150,15 +148,26 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   /// Queda por empezar: ni terminada, ni aplazada, ni ya en marcha.
   bool get puedeArrancar =>
-      hayQueIniciar && !task.finished && !task.notCompleted && !iniciada;
+      hayQueIniciar && !task.completed && !task.notCompleted && !iniciada;
 
   bool get puedeAgregarPasoDelBanco =>
       esSuPropiaAgenda &&
-      !task.finished &&
+      !task.completed &&
       !task.notCompleted &&
       task.status == TaskStatus.pending &&
       AppScope.of(context).repository.canReadPredefinedSteps &&
       AppScope.of(context).repository.canAddPredefinedSteps;
+
+  bool get puedeCrearPasoEnTarea {
+    final repositorio = AppScope.of(context).repository;
+    return esSuPropiaAgenda &&
+        !task.completed &&
+        !task.notCompleted &&
+        task.status == TaskStatus.pending &&
+        repositorio.canCreateTaskSteps(task);
+  }
+
+  bool get puedeAnadirPaso => puedeCrearPasoEnTarea || puedeAgregarPasoDelBanco;
 
   bool get puedeGestionarPasosAdulto {
     final repositorio = AppScope.of(context).repository;
@@ -171,17 +180,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// El paso se enseña al poner la tarea en marcha. Donde no hay nada que
   /// iniciar ---otra persona mirando, o un alumno sin temporizador--- se ve
   /// desde el principio, que es como estaba antes.
-  bool get muestraElPaso => !hayQueIniciar || iniciada || task.finished;
+  bool get muestraElPaso => !hayQueIniciar || iniciada || task.completed;
 
   /// El reloj solo aparece si la tarea tiene duración; antes de empezar
   /// enseña el tiempo entero.
-  bool get relojVisible => hayQueIniciar && !task.finished;
+  bool get relojVisible => hayQueIniciar && !task.completed;
 
   /// El alumno va diciendo qué pasos ha hecho, y solo cuando están todos
   /// aparece el botón de terminar. Una tarea de un solo paso es la tarea misma:
   /// ahí no se marca el paso por separado.
   bool get marcaPasos =>
-      esSuPropiaAgenda && puedeCompletar && porPasos && muestraElPaso;
+      esSuPropiaAgenda &&
+      puedeCompletar &&
+      porPasos &&
+      muestraElPaso &&
+      !inicioBloqueado &&
+      !task.notCompleted;
   bool get pasoActualHecho => pasoActual?.finished ?? true;
 
   /// Primer paso sin hacer. Si están todos, el último, que es donde aparece
@@ -195,14 +209,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool get puedeDarPorTerminada =>
       esSuPropiaAgenda &&
       puedeCompletar &&
-      !task.finished &&
+      !task.completed &&
+      !task.notCompleted &&
+      !inicioBloqueado &&
       (!porPasos || task.canComplete);
 
   /// Rendirse con la tarea del día: se repite mañana.
   bool get puedeAplazar =>
       esSuPropiaAgenda &&
       puedeCompletar &&
-      !task.finished &&
+      !task.completed &&
       !task.notCompleted;
 
   /// Las tareas de aula se gestionan desde el aula. Las individuales las
@@ -332,6 +348,128 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
+  /// La configuración del alumno decide si se ofrece crear directamente,
+  /// elegir del banco o ambas opciones. El backend sigue validando cada alta.
+  Future<void> _elegirComoAnadirPaso() async {
+    final crear = puedeCrearPasoEnTarea;
+    final banco = puedeAgregarPasoDelBanco;
+    if (!crear && !banco) return;
+    if (crear && !banco) {
+      await gestionarPasos(crearDirectamente: true);
+      return;
+    }
+    if (banco && !crear) {
+      await _agregarPasoDelBanco();
+      return;
+    }
+    final accion = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) {
+        final anchoVentana = MediaQuery.sizeOf(dialogContext).width;
+        final lado = ((anchoVentana - 100) / 2).clamp(110.0, 230.0).toDouble();
+        return Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Padding(
+              padding: EdgeInsets.all(anchoVentana < 500 ? 16 : 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Añadir un paso',
+                    style: Theme.of(dialogContext).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _opcionAnadirPaso(
+                        dialogContext,
+                        lado: lado,
+                        concepto: 'crear_paso',
+                        respaldo: Icons.edit_outlined,
+                        etiqueta: 'Crear',
+                        desdeBanco: false,
+                      ),
+                      const SizedBox(width: 20),
+                      _opcionAnadirPaso(
+                        dialogContext,
+                        lado: lado,
+                        concepto: 'banco_pasos',
+                        respaldo: Icons.collections_bookmark_outlined,
+                        etiqueta: 'Banco',
+                        desdeBanco: true,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || accion == null) return;
+    if (accion) {
+      await _agregarPasoDelBanco();
+    } else {
+      await gestionarPasos(crearDirectamente: true);
+    }
+  }
+
+  Widget _opcionAnadirPaso(
+    BuildContext dialogContext, {
+    required double lado,
+    required String concepto,
+    required IconData respaldo,
+    required String etiqueta,
+    required bool desdeBanco,
+  }) => Semantics(
+    button: true,
+    label: etiqueta == 'Banco' ? 'Elegir del banco de pasos' : 'Crear un paso',
+    onTap: () => Navigator.of(dialogContext).pop(desdeBanco),
+    excludeSemantics: true,
+    child: SizedBox.square(
+      dimension: lado,
+      child: Material(
+        color: Theme.of(dialogContext).colorScheme.surfaceContainerHighest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Medidas.radioTarjeta),
+          side: BorderSide(
+            color: Theme.of(dialogContext).colorScheme.outline,
+            width: Medidas.trazoGrueso,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.of(dialogContext).pop(desdeBanco),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: PictogramIcon(
+                    concept: concepto,
+                    icon: respaldo,
+                    size: math.min(lado * .42, 176).toDouble(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  etiqueta,
+                  style: Theme.of(dialogContext).textTheme.titleLarge,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   /// Pone la tarea en marcha: arranca su temporizador y deja a la vista el
   /// paso por el que el servidor dice que toca empezar.
   Future<void> arrancar() => _operar((repositorio) async {
@@ -350,13 +488,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       _prepararReloj();
     });
     _recordarPaso();
-    if (run.skipped && mounted) await _mostrarErrorDeInicio(_noDaTiempo);
+    if (run.skipped && mounted) {
+      await _mostrarErrorDeInicio(_noDaTiempo);
+      // El backend ya creó la repetición de mañana y marcó esta instancia
+      // como no completada/oculta. Volver fuerza la recarga de la agenda de hoy.
+      if (mounted) Navigator.of(context).pop(true);
+    }
   }, errorEnBotonInicio: true);
 
   String _mensajeDeError(Object error) =>
       error is ApiException && error.message.trim().isNotEmpty
-          ? error.message
-          : error.toString();
+      ? error.message
+      : error.toString();
 
   Future<void> _mostrarErrorDeInicio(String mensaje) => _mostrarDialogoError(
     title: 'No se pudo iniciar la tarea',
@@ -519,11 +662,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
   }
 
-  Future<void> gestionarPasos() async {
-    final changed = await openPage<bool>(
-      context,
-      TaskStepsScreen(task: task, student: widget.student),
-    );
+  Future<void> gestionarPasos({bool crearDirectamente = false}) async {
+    final changed = crearDirectamente
+        ? await TaskStepsScreen.createStep(context, task) != null
+        : await openPage<bool>(
+            context,
+            TaskStepsScreen(task: task, student: widget.student),
+          );
     if (!mounted) return;
     final repoState = AppScope.of(context);
     await _operar((repo) async {
@@ -576,14 +721,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           task,
                           own: laCreoElAlumno,
                           viewerIsStudent: esSuPropiaAgenda,
+                          showOrigin: false,
                         ),
                       ],
                     ),
                   ),
                   SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
                   _contenido(state),
-                  if (esSuPropiaAgenda && task.finished)
-                    const Notice(_yaEstaHecha),
                   if (!esSuPropiaAgenda && puedeCompletar)
                     const Notice(_loMarcaElAlumno),
                   SizedBox(height: Pantalla.letraGrande(context) ? 12 : 24),
@@ -603,8 +747,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       final tamanoNavegacion = (alturaDisponible * .11)
           .clamp(72.0, NavigationArrowButton.defaultSize)
           .toDouble();
-      final diametroAcciones =
-          NavigationArrowButton.heightWithCaption(tamanoNavegacion);
+      final diametroAcciones = NavigationArrowButton.heightWithCaption(
+        tamanoNavegacion,
+      );
       final alturaFranja = (alturaDisponible * .26)
           .clamp(180.0, 240.0)
           .toDouble();
@@ -703,10 +848,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   emptyContent: pasos.isEmpty ? _tarjetaSinPasos() : null,
                 );
               },
+            ),
           ),
-        ),
-      ],
-    );
+        ],
+      );
     },
   );
 
@@ -930,7 +1075,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (puedeAgregarPasoDelBanco)
+      if (puedeAnadirPaso)
         Padding(
           padding: const EdgeInsets.only(right: 8),
           child: Semantics(
@@ -939,28 +1084,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             enabled: !ocupado,
             onTap: ocupado ? null : _agregarPasoDelBanco,
             child: ExcludeSemantics(
-              child: OutlinedButton(
-                onPressed: ocupado ? null : _agregarPasoDelBanco,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size(
-                    diametro,
-                    diametro,
-                  ),
-                  fixedSize: Size(
-                    diametro,
-                    diametro,
-                  ),
+              child: IconButton.filled(
+                onPressed: ocupado ? null : _elegirComoAnadirPaso,
+                tooltip: 'Añadir un paso',
+                icon: const Icon(Icons.add, size: 34),
+                style: IconButton.styleFrom(
+                  minimumSize: Size(diametro, diametro),
+                  fixedSize: Size(diametro, diametro),
                   shape: const CircleBorder(),
-                  padding: const EdgeInsets.all(8),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.add, size: 28),
-                    const SizedBox(height: 1),
-                    const Text('Paso', style: TextStyle(fontSize: 16)),
-                  ],
                 ),
               ),
             ),
@@ -1032,25 +1163,35 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   /// La cuenta atrás con su botón de pausa debajo: pausar es cosa del reloj,
   /// no una de las dos salidas de la tarea.
-  Widget _reloj({double? diameter}) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      TaskCountdown(
-        timer: reloj!,
-        paused: pausada,
-        showTime: tiempoEnNumeros,
-        diameter: diameter ?? (Pantalla.letraGrande(context) ? 96 : 112),
+  Widget _reloj({double? diameter}) {
+    final context = this.context;
+    final muestraPausa = task.status == TaskStatus.inProgress;
+    final preferido = diameter ?? (Pantalla.letraGrande(context) ? 96 : 112);
+    // El texto de pausa y el botón pueden crecer con el tamaño de letra. El
+    // ajuste de escala solo entra cuando la altura disponible no alcanza.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TaskCountdown(
+            timer: reloj!,
+            paused: pausada,
+            showTime: tiempoEnNumeros,
+            diameter: preferido,
+          ),
+          if (muestraPausa) ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: ocupado || cargandoTemporizador ? null : pausar,
+              icon: const Icon(Icons.pause),
+              label: const Text('Pausar tarea'),
+            ),
+          ],
+        ],
       ),
-      if (task.status == TaskStatus.inProgress) ...[
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: ocupado || cargandoTemporizador ? null : pausar,
-          icon: const Icon(Icons.pause),
-          label: const Text('Pausar tarea'),
-        ),
-      ],
-    ],
-  );
+    );
+  }
 
   /// Se mantiene toda la anchura para la instrucción, también en móvil.
   Widget _contenido(AppState state) {
@@ -1197,7 +1338,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             label: const Text('Reanudar tarea'),
             style: FilledButton.styleFrom(minimumSize: Size(0, _altoBoton)),
           )
-        : marcaPasos && !pasoActualHecho && !task.finished
+        : marcaPasos && !pasoActualHecho && !task.completed
         ? FilledButton.icon(
             onPressed: ocupado ? null : marcarPasoHecho,
             icon: const Icon(Icons.check),
@@ -1236,8 +1377,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   static const _noDaTiempo =
       'Ahora no da tiempo de hacerla: te toca la siguiente tarea. '
       'Esta se queda pendiente.';
-  static const _yaEstaHecha =
-      'Ya la has terminado. Mañana ya no te aparecerá en tus tareas.';
   static const _loMarcaElAlumno =
       'Puedes consultar la tarea. El alumno la marca como terminada desde su sesión.';
 }

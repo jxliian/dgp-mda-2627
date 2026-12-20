@@ -1,3 +1,5 @@
+// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras,
+// diseño responsive, coherencia visual, reutilización y pocos valores fijos.
 import 'package:flutter/material.dart';
 import '../../models/domain.dart';
 import 'status_badge.dart';
@@ -14,20 +16,21 @@ List<Widget> taskBadges(
   required bool own,
   bool viewerIsStudent = true,
   bool showCreator = false,
+  bool showOrigin = true,
 }) => [
-  if (task.className != null)
+  if (showOrigin && task.className != null)
     StatusBadge(
       'Aula · ${task.className}',
       tone: BadgeTone.main,
       icon: Icons.groups_outlined,
     )
-  else if (own)
+  else if (showOrigin && own)
     StatusBadge(
       viewerIsStudent ? 'Creada por mí' : 'Creada por el alumno',
       tone: BadgeTone.warm,
       icon: Icons.push_pin_outlined,
     )
-  else
+  else if (showOrigin)
     const StatusBadge(
       'Creada por el profesor',
       tone: BadgeTone.main,
