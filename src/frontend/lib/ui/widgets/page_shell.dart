@@ -9,7 +9,6 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import 'icon_action.dart';
 import 'session_actions.dart';
-import 'notice.dart';
 
 /// Armazón común de todas las pantallas: avisos de estado arriba, una única
 /// barra con el título y todas las acciones, y el contenido centrado debajo.
@@ -136,29 +135,6 @@ class PageShell extends StatelessWidget {
                 if (state.repository.offline ||
                     state.repository.pendingChanges > 0)
                   const SyncBanner(),
-                if (state.taskReminders.isNotEmpty)
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: restricciones.maxHeight * .35,
-                    ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        children: [
-                          for (final reminder in state.taskReminders)
-                            Notice(
-                              reminder.message,
-                              action: IconButton(
-                                tooltip:
-                                    'Cerrar aviso de ${reminder.task.title}',
-                                onPressed: () =>
-                                    state.dismissTaskReminder(reminder),
-                                icon: const Icon(Icons.close),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
                 if (fija) barra,
                 Expanded(
                   child: fitContentToViewport
