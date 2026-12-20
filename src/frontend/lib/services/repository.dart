@@ -8,6 +8,7 @@ import '../models/domain.dart';
 import '../models/student_login_settings.dart';
 import '../models/validation.dart';
 import 'api_client.dart';
+import 'content_images.dart';
 
 abstract class AutovidaRepository {
   bool get isDemo;
@@ -111,14 +112,29 @@ abstract class AutovidaRepository {
   Future<List<AgendaTask>> classTasks(String name);
   Future<List<PredefinedTaskTemplate>> predefinedTasks();
   bool get canCreatePredefinedTasks;
+  bool get canManagePredefinedTasks;
   Future<int> createPredefinedTask({
     required String title,
     required int duration,
+    required String startHour,
     String? category,
     int? pictogramId,
     Uint8List? image,
     String? imageAltText,
   });
+  Future<void> updatePredefinedTask({
+    required PredefinedTaskTemplate previous,
+    required String title,
+    required int duration,
+    required String startHour,
+    String? category,
+    int? pictogramId,
+    required bool useImage,
+    Uint8List? image,
+    String? imageAltText,
+    String? imageFilename,
+  });
+  Future<void> deletePredefinedTask(PredefinedTaskTemplate template);
   Future<AgendaTask> addPredefinedTask(
     String student,
     PredefinedTaskTemplate template,
@@ -127,6 +143,7 @@ abstract class AutovidaRepository {
   });
   Future<List<PredefinedStepTemplate>> predefinedSteps();
   bool get canCreatePredefinedSteps;
+  bool get canManagePredefinedSteps;
   Future<int> createPredefinedStep({
     required String description,
     String? category,
@@ -134,6 +151,17 @@ abstract class AutovidaRepository {
     Uint8List? image,
     String? imageAltText,
   });
+  Future<void> updatePredefinedStep({
+    required PredefinedStepTemplate previous,
+    required String description,
+    String? category,
+    int? pictogramId,
+    required bool useImage,
+    Uint8List? image,
+    String? imageAltText,
+    String? imageFilename,
+  });
+  Future<void> deletePredefinedStep(PredefinedStepTemplate template);
   Future<AgendaTask> addPredefinedStep(
     String student,
     AgendaTask task,
@@ -370,6 +398,11 @@ class LiveRepository implements AutovidaRepository {
           supports('post', '/student-tasks/predefined-tasks'),
         _ => false,
       };
+  @override
+  bool get canManagePredefinedTasks =>
+      (_user?.role == UserRole.parent || _user?.role == UserRole.staff) &&
+      supports('put', '/student-tasks/predefined-tasks/{task_id}') &&
+      supports('delete', '/student-tasks/predefined-tasks/{task_id}');
   @override
   bool get canAddPredefinedTasks =>
       switch (_user?.role) {
@@ -1025,6 +1058,7 @@ class LiveRepository implements AutovidaRepository {
   Future<int> createPredefinedTask({
     required String title,
     required int duration,
+    required String startHour,
     String? category,
     int? pictogramId,
     Uint8List? image,
@@ -1048,6 +1082,7 @@ class LiveRepository implements AutovidaRepository {
       '/student-tasks/predefined-tasks',
       body: {
         'task_title': title.trim(),
+        'task_start_hour': startHour,
         'task_duration': duration,
         'task_category': ?(cleanCategory?.isNotEmpty == true
             ? cleanCategory
@@ -1065,6 +1100,82 @@ class LiveRepository implements AutovidaRepository {
       throw const ApiException('El servidor no confirmó la tarea creada.');
     }
     return id;
+  }
+
+  @override
+  Future<void> updatePredefinedTask({
+    required PredefinedTaskTemplate previous,
+    required String title,
+    required int duration,
+    required String startHour,
+    String? category,
+    int? pictogramId,
+    required bool useImage,
+    Uint8List? image,
+    String? imageAltText,
+    String? imageFilename,
+  }) async {
+    if (!canManagePredefinedTasks) {
+      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+    }
+    const featurePath = '/student-tasks/predefined-tasks/{task_id}';
+    requireFeature('put', featurePath, 'Modificar una tarea del banco');
+    final imagePath = '/student-tasks/predefined-tasks/${previous.id}/image';
+    final cleanAltText = imageAltText?.trim();
+    if (useImage) {
+      Uint8List? bytes = image;
+      if (bytes == null &&
+          previous.imageUrl != null &&
+          cleanAltText != (previous.imageAlt?.trim() ?? '')) {
+        bytes = await api.image(imagePath);
+      }
+      if (bytes != null) {
+        ContentImages.compartido.olvidarUna(imagePath);
+        await api.uploadImage(
+          imagePath,
+          bytes,
+          imageFilename ?? 'tarea-${previous.id}.png',
+          fields: {
+            'alt_text': cleanAltText?.isNotEmpty == true
+                ? cleanAltText!
+                : title.trim(),
+          },
+          subject: 'la imagen de la tarea',
+        );
+      } else if (previous.imageUrl == null) {
+        throw const ApiException('Selecciona una imagen para la tarea.');
+      }
+    } else if (previous.imageUrl != null) {
+      requireFeature('delete', '$featurePath/image', 'Quitar la imagen de la tarea');
+      await api.request('DELETE', imagePath);
+      ContentImages.compartido.olvidarUna(imagePath);
+    }
+    await api.request(
+      'PUT',
+      '/student-tasks/predefined-tasks/${previous.id}',
+      body: {
+        'task_title': title.trim(),
+        'task_duration': duration,
+        'task_start_hour': startHour,
+        'task_category': category?.trim().isNotEmpty == true
+            ? category!.trim()
+            : null,
+        'task_pictogram_id': pictogramId,
+      },
+    );
+  }
+
+  @override
+  Future<void> deletePredefinedTask(PredefinedTaskTemplate template) async {
+    if (!canManagePredefinedTasks) {
+      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+    }
+    requireFeature(
+      'delete',
+      '/student-tasks/predefined-tasks/{task_id}',
+      'Eliminar una tarea del banco',
+    );
+    await api.request('DELETE', '/student-tasks/predefined-tasks/${template.id}');
   }
 
   @override
@@ -1140,6 +1251,11 @@ class LiveRepository implements AutovidaRepository {
   bool get canCreatePredefinedSteps =>
       (_user?.role == UserRole.parent || _user?.role == UserRole.staff) &&
       supports('post', '/student-tasks/predefined-steps');
+  @override
+  bool get canManagePredefinedSteps =>
+      (_user?.role == UserRole.parent || _user?.role == UserRole.staff) &&
+      supports('put', '/student-tasks/predefined-steps/{step_id}') &&
+      supports('delete', '/student-tasks/predefined-steps/{step_id}');
 
   @override
   Future<int> createPredefinedStep({
@@ -1183,6 +1299,78 @@ class LiveRepository implements AutovidaRepository {
       throw const ApiException('El servidor no confirmó el paso creado.');
     }
     return id;
+  }
+
+  @override
+  Future<void> updatePredefinedStep({
+    required PredefinedStepTemplate previous,
+    required String description,
+    String? category,
+    int? pictogramId,
+    required bool useImage,
+    Uint8List? image,
+    String? imageAltText,
+    String? imageFilename,
+  }) async {
+    if (!canManagePredefinedSteps) {
+      throw const ApiException('No tienes permiso para modificar plantillas.', status: 403);
+    }
+    const featurePath = '/student-tasks/predefined-steps/{step_id}';
+    requireFeature('put', featurePath, 'Modificar un paso del banco');
+    final imagePath = '/student-tasks/predefined-steps/${previous.id}/image';
+    final cleanAltText = imageAltText?.trim();
+    if (useImage) {
+      Uint8List? bytes = image;
+      if (bytes == null &&
+          previous.imageUrl != null &&
+          cleanAltText != (previous.imageAlt?.trim() ?? '')) {
+        bytes = await api.image(imagePath);
+      }
+      if (bytes != null) {
+        ContentImages.compartido.olvidarUna(imagePath);
+        await api.uploadImage(
+          imagePath,
+          bytes,
+          imageFilename ?? 'paso-${previous.id}.png',
+          fields: {
+            'alt_text': cleanAltText?.isNotEmpty == true
+                ? cleanAltText!
+                : description.trim(),
+          },
+          subject: 'la imagen del paso',
+        );
+      } else if (previous.imageUrl == null) {
+        throw const ApiException('Selecciona una imagen para el paso.');
+      }
+    } else if (previous.imageUrl != null) {
+      requireFeature('delete', '$featurePath/image', 'Quitar la imagen del paso');
+      await api.request('DELETE', imagePath);
+      ContentImages.compartido.olvidarUna(imagePath);
+    }
+    await api.request(
+      'PUT',
+      '/student-tasks/predefined-steps/${previous.id}',
+      body: {
+        'step_description': description.trim(),
+        'step_category': category?.trim().isNotEmpty == true
+            ? category!.trim()
+            : null,
+        'step_pictogram_id': pictogramId,
+      },
+    );
+  }
+
+  @override
+  Future<void> deletePredefinedStep(PredefinedStepTemplate template) async {
+    if (!canManagePredefinedSteps) {
+      throw const ApiException('No tienes permiso para eliminar plantillas.', status: 403);
+    }
+    requireFeature(
+      'delete',
+      '/student-tasks/predefined-steps/{step_id}',
+      'Eliminar un paso del banco',
+    );
+    await api.request('DELETE', '/student-tasks/predefined-steps/${template.id}');
   }
 
   @override

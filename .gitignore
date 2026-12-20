@@ -147,6 +147,9 @@ temp/
 scratch/
 *.bak
 
+# Informe local de trabajo: conservarlo en el equipo, fuera del repositorio.
+/informe.txt
+
 # --- LaTeX / Documentación (Archivos auxiliares y temporales de compilación) ---
 *.aux
 *.toc

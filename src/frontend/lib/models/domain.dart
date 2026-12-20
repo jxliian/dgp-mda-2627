@@ -317,8 +317,8 @@ class AgendaTask {
     required this.creator,
     this.creatorRole,
     this.startHour,
-    this.index = 0,
     this.finished = false,
+    this.visibleToStudent = true,
     this.status = TaskStatus.pending,
     this.remainingSeconds,
     this.startedAt,
@@ -342,8 +342,10 @@ class AgendaTask {
   final String creator;
   final UserRole? creatorRole;
   final String? startHour;
-  final int index;
   final bool finished;
+  /// La asignación puede seguir en la agenda adulta aunque el servidor la
+  /// haya ocultado al alumno por falta de tiempo.
+  final bool visibleToStudent;
   final TaskStatus status;
   final int? remainingSeconds;
   final DateTime? startedAt;
@@ -403,8 +405,8 @@ class AgendaTask {
         .where((role) => role.name == json['creator_role'])
         .firstOrNull,
     startHour: json['task_start_hour'] as String?,
-    index: json['task_index'] as int? ?? 0,
     finished: json['task_finished'] == true,
+    visibleToStudent: json['task_visible'] as bool? ?? true,
     status: switch (json['task_status']) {
       'in_progress' => TaskStatus.inProgress,
       'paused' => TaskStatus.paused,
@@ -463,8 +465,8 @@ class AgendaTask {
       creator: creator,
       creatorRole: creatorRole,
       startHour: startHour,
-      index: index,
       finished: done ?? (finished && todos),
+      visibleToStudent: visibleToStudent,
       status: switch (done) {
         true => TaskStatus.completed,
         false => TaskStatus.notCompleted,
@@ -504,8 +506,8 @@ class AgendaTask {
     creator: creator,
     creatorRole: creatorRole,
     startHour: startHour,
-    index: index,
     finished: finished,
+    visibleToStudent: visibleToStudent,
     status: status,
     remainingSeconds: remainingSeconds ?? this.remainingSeconds,
     startedAt: startedAt,
@@ -533,7 +535,7 @@ class AgendaTask {
     creator: creator,
     creatorRole: creatorRole,
     startHour: startHour,
-    index: index,
+    visibleToStudent: visibleToStudent,
     alternativeId: alternativeId,
     className: className,
     steps: steps.map((step) => step.complete(false)).toList(),
@@ -555,8 +557,8 @@ class AgendaTask {
     'task_creator': creator,
     if (creatorRole != null) 'creator_role': creatorRole!.name,
     'task_start_hour': startHour,
-    'task_index': index,
     'task_finished': finished,
+    'task_visible': visibleToStudent,
     'task_status': switch (status) {
       TaskStatus.pending => 'pending',
       TaskStatus.inProgress => 'in_progress',
@@ -666,6 +668,7 @@ class PredefinedTaskTemplate extends PredefinedCatalogItem {
     required super.id,
     required super.title,
     required this.duration,
+    this.startHour,
     super.category,
     super.pictogramId,
     super.imageUrl,
@@ -673,12 +676,14 @@ class PredefinedTaskTemplate extends PredefinedCatalogItem {
   });
 
   final int duration;
+  final String? startHour;
 
   factory PredefinedTaskTemplate.fromJson(Json json) =>
       PredefinedTaskTemplate(
         id: json['task_id'] as int,
         title: json['task_title'] as String? ?? 'Tarea',
         duration: (json['task_duration'] as num?)?.toInt() ?? 0,
+        startHour: json['task_start_hour'] as String?,
         category: json['task_category'] as String?,
         pictogramId: json['task_pictogram_id'] as int?,
         imageUrl: json['image_url'] as String?,

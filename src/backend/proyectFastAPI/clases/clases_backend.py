@@ -72,9 +72,9 @@ class CreateClassTaskRequest(BaseModel):
 
     @field_validator("task_start_hour")
     @classmethod
-    def validate_task_start_hour(cls, value: time | None) -> time | None:
+    def validate_task_start_hour(cls, value: time) -> time:
         """Exige que la hora de la tarea no incluya zona horaria."""
-        if value is not None and value.utcoffset() is not None:
+        if value.utcoffset() is not None:
             raise ValueError("La hora debe expresarse sin zona horaria")
         return value
 

@@ -13,17 +13,24 @@ import '../models/validation.dart';
 import '../services/api_client.dart';
 import '../services/profile_photos.dart';
 import '../services/pictogram_provider.dart';
+import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
+import '../ui/widgets/quarter_hour_picker.dart';
 import 'pictogram_picker_screen.dart';
 
 /// Formulario común para crear una plantilla de tarea o de paso.
 /// Las acciones permanecen fijas en el pie; la segunda pantalla ajusta el
 /// selector visual al alto disponible para no necesitar scroll.
 class PredefinedTemplateFormScreen extends StatefulWidget {
-  const PredefinedTemplateFormScreen({super.key, required this.task});
+  const PredefinedTemplateFormScreen({
+    super.key,
+    required this.task,
+    this.template,
+  });
 
   final bool task;
+  final PredefinedCatalogItem? template;
 
   @override
   State<PredefinedTemplateFormScreen> createState() =>
@@ -44,7 +51,38 @@ class _PredefinedTemplateFormScreenState
   int? pictogramaId;
   Uint8List? imagen;
   _ApoyoVisual apoyo = _ApoyoVisual.ninguno;
+  TimeOfDay horaInicio = const TimeOfDay(hour: 17, minute: 0);
+  String? _existingImageUrl;
+  String? _imageFilename;
   bool guardando = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final template = widget.template;
+    if (template == null) return;
+    _titulo.text = template.title;
+    _categoria.text = template.category ?? '';
+    pictogramaId = template.pictogramId;
+    _existingImageUrl = template.imageUrl;
+    _descripcionImagen.text = template.imageAlt ?? '';
+    if (template.imageUrl != null) {
+      apoyo = _ApoyoVisual.imagen;
+    } else if (template.pictogramId != null) {
+      apoyo = _ApoyoVisual.pictograma;
+    }
+    if (template is PredefinedTaskTemplate) {
+      _duracion.text = template.duration.toString();
+      final parts = template.startHour?.split(':') ?? const [];
+      if (parts.length >= 2) {
+        final hour = int.tryParse(parts[0]);
+        final minute = int.tryParse(parts[1]);
+        if (hour != null && minute != null && hour >= 0 && hour < 24) {
+          horaInicio = TimeOfDay(hour: hour, minute: minute);
+        }
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -56,14 +94,30 @@ class _PredefinedTemplateFormScreenState
   }
 
   String get _tituloPantalla =>
-      widget.task ? 'Crear tarea para el banco' : 'Crear paso para el banco';
+      widget.template != null
+          ? (widget.task ? 'Editar tarea del banco' : 'Editar paso del banco')
+          : (widget.task
+                ? 'Crear tarea para el banco'
+                : 'Crear paso para el banco');
+
+  String get _horaInicioTexto =>
+      '${horaInicio.hour.toString().padLeft(2, '0')}:${horaInicio.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _elegirHoraInicio() async {
+    final elegida = await showQuarterHourPicker(
+      context,
+      initialTime: horaInicio,
+    );
+    if (!mounted || elegida == null) return;
+    setState(() => horaInicio = elegida);
+  }
 
   bool get _puedeGuardar =>
       !guardando &&
       (switch (apoyo) {
         _ApoyoVisual.ninguno => true,
         _ApoyoVisual.pictograma => pictogramaId != null,
-        _ApoyoVisual.imagen => imagen != null,
+        _ApoyoVisual.imagen => imagen != null || _existingImageUrl != null,
       });
 
   Future<void> _elegirPictograma() async {
@@ -93,6 +147,8 @@ class _PredefinedTemplateFormScreenState
       if (!mounted) return;
       setState(() {
         imagen = bytes;
+        _imageFilename = archivo.name;
+        _existingImageUrl = null;
         apoyo = _ApoyoVisual.imagen;
       });
     } on Object catch (error) {
@@ -115,34 +171,44 @@ class _PredefinedTemplateFormScreenState
     setState(() => guardando = true);
     try {
       final repositorio = AppScope.of(context).repository;
-      final id = widget.task
-          ? await repositorio.createPredefinedTask(
-              title: _titulo.text.trim(),
-              duration: int.parse(_duracion.text.trim()),
-              category: _categoria.text,
-              pictogramId: apoyo == _ApoyoVisual.pictograma
-                  ? pictogramaId
-                  : null,
-              image: apoyo == _ApoyoVisual.imagen ? imagen : null,
-              imageAltText: apoyo == _ApoyoVisual.imagen
-                  ? (_descripcionImagen.text.trim().isEmpty
-                        ? _titulo.text.trim()
-                        : _descripcionImagen.text.trim())
-                  : null,
-            )
-          : await repositorio.createPredefinedStep(
-              description: _titulo.text.trim(),
-              category: _categoria.text,
-              pictogramId: apoyo == _ApoyoVisual.pictograma
-                  ? pictogramaId
-                  : null,
-              image: apoyo == _ApoyoVisual.imagen ? imagen : null,
-              imageAltText: apoyo == _ApoyoVisual.imagen
-                  ? (_descripcionImagen.text.trim().isEmpty
-                        ? _titulo.text.trim()
-                        : _descripcionImagen.text.trim())
-                  : null,
-            );
+      final template = widget.template;
+      final pictogramaElegido = apoyo == _ApoyoVisual.pictograma
+          ? pictogramaId
+          : null;
+      final imagenElegida = apoyo == _ApoyoVisual.imagen;
+      final alt = imagenElegida
+          ? (_descripcionImagen.text.trim().isEmpty
+                ? _titulo.text.trim()
+                : _descripcionImagen.text.trim())
+          : null;
+      late final int id;
+      if (template != null) {
+        id = await _actualizarPlantilla(
+          repositorio,
+          template,
+          pictogramId: pictogramaElegido,
+          useImage: imagenElegida,
+          imageAltText: alt,
+        );
+      } else if (widget.task) {
+        id = await repositorio.createPredefinedTask(
+          title: _titulo.text.trim(),
+          duration: int.parse(_duracion.text.trim()),
+          startHour: _horaInicioTexto,
+          category: _categoria.text,
+          pictogramId: pictogramaElegido,
+          image: imagenElegida ? imagen : null,
+          imageAltText: alt,
+        );
+      } else {
+        id = await repositorio.createPredefinedStep(
+          description: _titulo.text.trim(),
+          category: _categoria.text,
+          pictogramId: pictogramaElegido,
+          image: imagenElegida ? imagen : null,
+          imageAltText: alt,
+        );
+      }
       if (mounted) Navigator.of(context).pop(id);
     } on Object catch (error) {
       if (!mounted) return;
@@ -154,6 +220,41 @@ class _PredefinedTemplateFormScreenState
     } finally {
       if (mounted) setState(() => guardando = false);
     }
+  }
+
+  Future<int> _actualizarPlantilla(
+    AutovidaRepository repositorio,
+    PredefinedCatalogItem template, {
+    required int? pictogramId,
+    required bool useImage,
+    required String? imageAltText,
+  }) async {
+    if (template is PredefinedTaskTemplate) {
+      await repositorio.updatePredefinedTask(
+        previous: template,
+        title: _titulo.text.trim(),
+        duration: int.parse(_duracion.text.trim()),
+        startHour: _horaInicioTexto,
+        category: _categoria.text,
+        pictogramId: pictogramId,
+        useImage: useImage,
+        image: useImage ? imagen : null,
+        imageAltText: imageAltText,
+        imageFilename: _imageFilename,
+      );
+    } else if (template is PredefinedStepTemplate) {
+      await repositorio.updatePredefinedStep(
+        previous: template,
+        description: _titulo.text.trim(),
+        category: _categoria.text,
+        pictogramId: pictogramId,
+        useImage: useImage,
+        image: useImage ? imagen : null,
+        imageAltText: imageAltText,
+        imageFilename: _imageFilename,
+      );
+    }
+    return template.id;
   }
 
   Widget _campo({
@@ -227,6 +328,25 @@ class _PredefinedTemplateFormScreenState
                   : null;
             },
             factorEspaciado: factorEspaciado,
+          ),
+          SizedBox(
+            height: (22 * factorEspaciado).clamp(8.0, 22.0).toDouble(),
+          ),
+          Text('Hora de inicio', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Semantics(
+            button: true,
+            label: 'Hora de inicio: $_horaInicioTexto. Cambiar hora',
+            onTap: _elegirHoraInicio,
+            child: OutlinedButton.icon(
+              onPressed: _elegirHoraInicio,
+              icon: const Icon(Icons.schedule_outlined),
+              label: Text(_horaInicioTexto),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, Medidas.alturaBoton),
+                alignment: Alignment.centerLeft,
+              ),
+            ),
           ),
           SizedBox(
             height: (22 * factorEspaciado).clamp(8.0, 22.0).toDouble(),
@@ -328,6 +448,10 @@ class _PredefinedTemplateFormScreenState
           ),
           child: ContentPicture(
             bytes: esPictograma ? null : imagen,
+            imageUrl: esPictograma || imagen != null ? null : _existingImageUrl,
+            alt: _descripcionImagen.text.trim().isEmpty
+                ? _titulo.text.trim()
+                : _descripcionImagen.text.trim(),
             pictogramId: esPictograma ? pictogramaId : null,
             icon: esPictograma
                 ? (widget.task ? Icons.task_alt_outlined : Icons.checklist_outlined)

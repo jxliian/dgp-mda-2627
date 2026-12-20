@@ -223,23 +223,47 @@ def test_iniciar_tarea_de_clase_mantiene_pasos_independientes_por_alumno(client)
 
 
 @pytest.mark.parametrize(
-    "ruta, usuario, hora",
+    "ruta, usuario, hora, extra",
     [
-        ("/student-tasks/students/pablo", "madre", "17:00"),
-        ("/student-tasks/me", "pablo", "17:00"),
-        ("/classes/1A/tasks", "lucia", "10:00"),
+        ("/student-tasks/students/pablo", "madre", "17:00", {"task_date": LUNES}),
+        ("/student-tasks/me", "pablo", "17:00", {"task_date": LUNES}),
+        ("/classes/1A/tasks", "lucia", "10:00", {"task_date": LUNES}),
+        ("/student-tasks/predefined-tasks", "lucia", "17:00", {}),
     ],
 )
 @pytest.mark.parametrize("duracion", ["OMITIR", None, 0, -15])
 def test_todas_las_tareas_requieren_duracion_positiva_obligatoria(
-    client, ruta, usuario, hora, duracion
+    client, ruta, usuario, hora, extra, duracion
 ):
-    body = {"task_title": "Actividad", "task_date": LUNES, "task_start_hour": hora}
+    body = {"task_title": "Actividad", "task_start_hour": hora, **extra}
     if duracion != "OMITIR":
         body["task_duration"] = duracion
     respuesta = client.post(ruta, json=body, headers=as_user(usuario))
     assert respuesta.status_code == 422
     assert error_code(respuesta) == 1005
+
+
+@pytest.mark.parametrize(
+    "ruta, usuario, extra",
+    [
+        ("/student-tasks/students/pablo", "madre", {"task_date": LUNES}),
+        ("/student-tasks/students/pablo", "lucia", {"task_date": LUNES}),
+        ("/student-tasks/me", "pablo", {"task_date": LUNES}),
+        ("/classes/1A/tasks", "lucia", {"task_date": LUNES}),
+        ("/student-tasks/predefined-tasks", "lucia", {}),
+    ],
+)
+@pytest.mark.parametrize("hora", ["OMITIR", None])
+def test_todas_las_tareas_requieren_hora_de_inicio_obligatoria(
+    client, count, ruta, usuario, extra, hora
+):
+    body = {"task_title": "Actividad", "task_duration": 20, **extra}
+    if hora != "OMITIR":
+        body["task_start_hour"] = hora
+    respuesta = client.post(ruta, json=body, headers=as_user(usuario))
+    assert respuesta.status_code == 422
+    assert error_code(respuesta) == 1005
+    assert count("Tasks") == 0
 
 
 def test_no_se_puede_iniciar_una_tarea_marcada_como_no_completada(client):

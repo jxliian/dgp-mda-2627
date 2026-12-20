@@ -62,6 +62,67 @@ class _PredefinedCatalogScreenState<T extends PredefinedCatalogItem>
     ).confirm('Plantilla guardada. Elígela en el banco para continuar.');
   }
 
+  Future<void> _editarPlantilla(T item) async {
+    final id = await openPage<int>(
+      context,
+      PredefinedTemplateFormScreen(task: esTarea, template: item),
+    );
+    if (!mounted || id == null) return;
+    await _recargarConFoco(id);
+  }
+
+  Future<void> _eliminarPlantilla(T item) async {
+    final nombre = esTarea ? 'la tarea' : 'el paso';
+    final confirmado = await confirmDelete(
+      context,
+      esTarea ? 'Eliminar tarea del banco' : 'Eliminar paso del banco',
+      'Se eliminará $nombre «${item.title}» del banco.',
+    );
+    if (!confirmado || !mounted) return;
+    try {
+      final repositorio = AppScope.of(context).repository;
+      if (item is PredefinedTaskTemplate) {
+        await repositorio.deletePredefinedTask(item);
+      } else if (item is PredefinedStepTemplate) {
+        await repositorio.deletePredefinedStep(item);
+      }
+      await _recargarConFoco(null, oldItem: item);
+    } on Object catch (error) {
+      if (!mounted) return;
+      await showAppErrorDialog(
+        context,
+        title: 'No se pudo eliminar la plantilla',
+        message: error.toString(),
+        actionLabel: 'Entendido',
+        actionIcon: Icons.check_outlined,
+        onAction: () => Navigator.of(context).pop(),
+      );
+    }
+  }
+
+  Future<void> _recargarConFoco(int? id, {T? oldItem}) async {
+    try {
+      final actualizados = await widget.loadItems();
+      final indice = id == null
+          ? oldItem == null
+                ? null
+                : actualizados.indexWhere((item) => item.id == oldItem.id)
+          : actualizados.indexWhere((item) => item.id == id);
+      if (!mounted) return;
+      setState(() {
+        items = Future.value(actualizados);
+        focoPlantillaCreada = indice == null || indice < 0
+            ? (actualizados.isEmpty ? null : 0)
+            : indice;
+      });
+    } on Object catch (_) {
+      if (!mounted) return;
+      AppScope.of(context).confirm(
+        'El cambio se guardó, pero no se pudo actualizar el banco. Vuelve a abrirlo para verlo.',
+      );
+    }
+  }
+
   Widget _botonCrear() => Semantics(
     button: true,
     label: esTarea
@@ -127,28 +188,45 @@ class _PredefinedCatalogScreenState<T extends PredefinedCatalogItem>
                       ? _botonCrear()
                       : null),
             empty: widget.emptyMessage,
-            builder: (item) => _CatalogCard(
+            builder: (item) => _CatalogCard<T>(
               item: item,
               height: cardHeight,
               onSelected: () => Navigator.of(context).pop(item),
+              onEdit: _puedeGestionar
+                  ? () => _editarPlantilla(item)
+                  : null,
+              onDelete: _puedeGestionar
+                  ? () => _eliminarPlantilla(item)
+                  : null,
             ),
           );
         },
       ),
     ),
   );
+
+  bool get _puedeGestionar {
+    final repository = AppScope.of(context).repository;
+    return esTarea
+        ? repository.canManagePredefinedTasks
+        : repository.canManagePredefinedSteps;
+  }
 }
 
-class _CatalogCard extends StatelessWidget {
+class _CatalogCard<T extends PredefinedCatalogItem> extends StatelessWidget {
   const _CatalogCard({
     required this.item,
     required this.height,
     required this.onSelected,
+    this.onEdit,
+    this.onDelete,
   });
 
   final PredefinedCatalogItem item;
   final double height;
   final VoidCallback onSelected;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -158,64 +236,145 @@ class _CatalogCard extends StatelessWidget {
       item.title,
       if (item.category?.trim().isNotEmpty == true) item.category!.trim(),
     ].join('. ');
-    return Semantics(
-      button: true,
-      label: accessibleName,
-      onTap: onSelected,
-      child: ExcludeSemantics(
-        child: SizedBox(
-          height: height,
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onSelected,
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: Center(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final side = constraints.biggest.shortestSide
-                                .clamp(64.0, 230.0)
-                                .toDouble();
-                            return ContentPicture(
-                              imageUrl: item.imageUrl,
-                              alt: item.imageAlt,
-                              pictogramId: pictogramsEnabled
-                                  ? item.pictogramId
-                                  : null,
-                              icon: taskIcon(item.title),
-                              size: side,
-                            );
-                          },
-                        ),
+    final actionSide = height < 220 ? 52.0 : 64.0;
+    return SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          Semantics(
+            button: true,
+            label: accessibleName,
+            onTap: onSelected,
+            child: ExcludeSemantics(
+              child: SizedBox.expand(
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: onSelected,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        14,
+                        14,
+                        onEdit == null ? 14 : actionSide + 20,
+                        14,
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Center(
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final side = constraints.biggest.shortestSide
+                                      .clamp(64.0, 230.0)
+                                      .toDouble();
+                                  return ContentPicture(
+                                    imageUrl: item.imageUrl,
+                                    alt: item.imageAlt,
+                                    pictogramId: pictogramsEnabled
+                                        ? item.pictogramId
+                                        : null,
+                                    icon: taskIcon(item.title),
+                                    size: side,
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleLarge
+                                ?.copyWith(color: scheme.onSurface),
+                          ),
+                          if (item.category?.trim().isNotEmpty == true) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              item.category!.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleLarge?.copyWith(color: scheme.onSurface),
-                    ),
-                    if (item.category?.trim().isNotEmpty == true) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        item.category!.trim(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
+          ),
+          if (onEdit != null)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: _CatalogActionButton(
+                side: actionSide,
+                tooltip: 'Modificar ${item.title}',
+                icon: Icons.edit_outlined,
+                onPressed: onEdit!,
+              ),
+            ),
+          if (onDelete != null)
+            Positioned(
+              right: 8,
+              bottom: 8,
+              child: _CatalogActionButton(
+                side: actionSide,
+                tooltip: 'Eliminar ${item.title}',
+                icon: Icons.delete_outline,
+                destructive: true,
+                onPressed: onDelete!,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CatalogActionButton extends StatelessWidget {
+  const _CatalogActionButton({
+    required this.side,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.destructive = false,
+  });
+
+  final double side;
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final oscuro = scheme.brightness == Brightness.dark;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: side < 60 ? 25 : 30),
+      style: IconButton.styleFrom(
+        minimumSize: Size(side, side),
+        padding: const EdgeInsets.all(12),
+        backgroundColor: destructive
+            ? scheme.errorContainer
+            : oscuro
+            ? scheme.surface
+            : Paleta.blanco,
+        foregroundColor: destructive ? scheme.onErrorContainer : scheme.onSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Medidas.radioControl),
+          side: BorderSide(
+            color: destructive ? scheme.error : Paleta.trazoControl,
+            width: Medidas.trazoGrueso,
           ),
         ),
       ),

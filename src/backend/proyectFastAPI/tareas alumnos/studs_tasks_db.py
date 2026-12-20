@@ -9,8 +9,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..errors import CatalogError, ErrorCode, success_response
-from ..task_indexing import calculate_task_index, lock_student_agendas
-from ..task_schedule import validate_task_schedule
+from ..task_schedule import (
+    ensure_no_task_overlap,
+    lock_student_agendas,
+    validate_task_schedule,
+)
 
 SCHOOL_START = time(9, 0)
 SCHOOL_END = time(15, 0)
@@ -42,6 +45,19 @@ EFFECTIVE_TASK_STATUS_SQL = (
 def _today() -> date:
     """Devuelve la fecha actual; se encapsula para facilitar pruebas deterministas."""
     return date.today()
+
+
+def _current_school_clock(db: Session) -> dict:
+    """Devuelve la fecha y hora actuales del centro en la zona horaria de España."""
+    return dict(
+        db.execute(
+            text(
+                "SELECT local_now::date AS today, local_now::time AS now_time FROM "
+                "(SELECT date_trunc('second', now() AT TIME ZONE :timezone) AS local_now) AS clock"
+            ),
+            {"timezone": SCHOOL_TIMEZONE},
+        ).mappings().one()
+    )
 
 
 def _task_image_url(task_id: int, has_image: bool) -> str | None:
@@ -252,12 +268,7 @@ def list_student_tasks(
     parameters: dict = {"student_username": student_username, "task_date": task_date}
     student_visibility_filter = ""
     if requester_role == "student":
-        parameters["current_date"] = _today()
-        student_visibility_filter = (
-            " AND NOT (assigned.task_finished "
-            "AND assigned.completed_date IS NOT NULL "
-            "AND GREATEST(assigned.task_date, assigned.completed_date) < :current_date)"
-        )
+        student_visibility_filter = " AND assigned.task_visible IS TRUE"
     if class_name is not None:
         conditions.append("listed.class_name_fk = :class_name")
         parameters["class_name"] = class_name
@@ -276,11 +287,11 @@ def list_student_tasks(
             "task.task_pictogram_id, task.task_pictogram_alt_text, "
             "(task.task_image IS NOT NULL) AS has_image, task.task_image_alt_text, "
             "COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS task_start_hour, "
-            "task.task_duration, task.task_creator, assigned.task_finished, "
+            "task.task_duration, task.task_creator, assigned.task_finished, assigned.task_visible, "
             f"{EFFECTIVE_TASK_STATUS_SQL} AS task_status, "
             "assigned.task_remaining_seconds, assigned.task_started_at, "
             "assigned.carried_from_date, "
-            "task.alt_task_id_fk, assigned.task_date, assigned.task_index, "
+            "task.alt_task_id_fk, assigned.task_date, "
             "assigned.class_name_fk, "
             f"{CREATOR_ROLE_SQL} AS creator_role "
             "FROM stud_task assigned JOIN Tasks task "
@@ -290,7 +301,7 @@ def list_student_tasks(
             f"{student_visibility_filter}"
             ") AS listed "
             f"WHERE TRUE{filters} "
-            "ORDER BY listed.task_index, listed.task_id"
+            "ORDER BY listed.task_start_hour, listed.task_id"
         ),
         parameters,
     ).mappings().all()
@@ -355,8 +366,8 @@ def update_student_task_progress(
                 "COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS task_start_hour, "
                 "task.task_start_hour AS base_start_hour, "
                 "task.task_duration, task.task_creator, task.alt_task_id_fk, "
-                "assigned.task_date, assigned.task_index, assigned.class_name_fk, "
-                "assigned.task_finished, "
+                "assigned.task_date, assigned.class_name_fk, "
+                "assigned.task_finished, assigned.task_visible, "
                 f"{EFFECTIVE_TASK_STATUS_SQL} AS task_status, "
                 "assigned.task_remaining_seconds, assigned.task_started_at, "
                 "assigned.completed_date, assigned.carried_from_date, "
@@ -366,7 +377,6 @@ def update_student_task_progress(
                 "WHERE assigned.stud_usr_fk = :student_username "
                 "AND assigned.task_id_fk = :task_id "
                 "AND assigned.task_date = :task_date "
-                "ORDER BY assigned.task_index LIMIT 1 "
                 "FOR UPDATE OF assigned, task"
             ),
             {
@@ -375,16 +385,10 @@ def update_student_task_progress(
                 "task_date": task_date,
             },
         ).mappings().first()
-        if existing is None:
+        if existing is None or not existing["task_visible"]:
             raise CatalogError(ErrorCode.TASK_NOT_FOUND)
 
         today = _today()
-        if (
-            existing["task_finished"]
-            and existing["completed_date"] is not None
-            and max(existing["task_date"], existing["completed_date"]) < today
-        ):
-            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
 
         if step_id is not None:
             step_exists = db.execute(
@@ -436,15 +440,13 @@ def update_student_task_progress(
                     "task_started_at = NULL, completed_date = :completed_date "
                     "WHERE stud_usr_fk = :student_username "
                     "AND task_id_fk = :task_id "
-                    "AND task_date = :task_date "
-                    "AND task_index = :task_index"
+                    "AND task_date = :task_date"
                 ),
                 {
                     "completed_date": new_completed_date,
                     "student_username": student_username,
                     "task_id": task_id,
                     "task_date": task_date,
-                    "task_index": existing["task_index"],
                 },
             )
             removed_rollover = db.execute(
@@ -491,14 +493,12 @@ def update_student_task_progress(
                     "task_started_at = NULL, completed_date = NULL "
                     "WHERE stud_usr_fk = :student_username "
                     "AND task_id_fk = :task_id "
-                    "AND task_date = :task_date "
-                    "AND task_index = :task_index"
+                    "AND task_date = :task_date"
                 ),
                 {
                     "student_username": student_username,
                     "task_id": task_id,
                     "task_date": task_date,
-                    "task_index": existing["task_index"],
                 },
             )
             already_scheduled = db.execute(
@@ -516,21 +516,17 @@ def update_student_task_progress(
                 },
             ).scalar_one_or_none()
             if already_scheduled is None:
-                next_index = calculate_task_index(
-                    db, student_username, next_date, existing["base_start_hour"]
-                )
                 db.execute(
                     text(
                         "INSERT INTO stud_task "
-                        "(stud_usr_fk, task_id_fk, task_index, task_date, "
+                        "(stud_usr_fk, task_id_fk, task_date, "
                         "class_name_fk, task_finished, task_status, completed_date, carried_from_date) "
-                        "VALUES (:student_username, :task_id, :task_index, :task_date, "
+                        "VALUES (:student_username, :task_id, :task_date, "
                         ":class_name_fk, FALSE, 'pending', NULL, :carried_from_date)"
                     ),
                     {
                         "student_username": student_username,
                         "task_id": task_id,
-                        "task_index": next_index,
                         "task_date": next_date,
                         "class_name_fk": existing["class_name_fk"],
                         "carried_from_date": task_date,
@@ -548,14 +544,12 @@ def update_student_task_progress(
                     "task_started_at = NULL, completed_date = NULL "
                     "WHERE stud_usr_fk = :student_username "
                     "AND task_id_fk = :task_id "
-                    "AND task_date = :task_date "
-                    "AND task_index = :task_index"
+                    "AND task_date = :task_date"
                 ),
                 {
                     "student_username": student_username,
                     "task_id": task_id,
                     "task_date": task_date,
-                    "task_index": existing["task_index"],
                 },
             )
 
@@ -571,13 +565,13 @@ def update_student_task_progress(
             "task_creator": existing["task_creator"],
             "creator_role": existing["creator_role"],
             "task_finished": new_finished,
+            "task_visible": bool(existing["task_visible"]),
             "task_status": new_status,
             "task_remaining_seconds": existing["task_remaining_seconds"],
             "task_started_at": new_started_at,
             "carried_from_date": existing["carried_from_date"],
             "alt_task_id_fk": existing["alt_task_id_fk"],
             "task_date": existing["task_date"],
-            "task_index": existing["task_index"],
             "class_name_fk": existing["class_name_fk"],
         }
         _enrich_task_progress_fields(task_payload, steps)
@@ -598,7 +592,7 @@ def create_task(
     student_username: str,
     task_title: str,
     task_date: date,
-    task_start_hour: time | None,
+    task_start_hour: time,
     task_duration: int,
     alt_task_id_fk: int | None,
     task_pictogram_id: int | None = None,
@@ -654,9 +648,6 @@ def create_task(
 
     try:
         lock_student_agendas(db, [student_username])
-        task_index = calculate_task_index(
-            db, student_username, task_date, task_start_hour
-        )
         task = db.execute(
             text(
                 "INSERT INTO Tasks "
@@ -683,21 +674,20 @@ def create_task(
         )
         db.execute(
             text(
-                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date) "
-                "VALUES (:student_username, :task_id, :task_index, :task_date)"
+                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date) "
+                "VALUES (:student_username, :task_id, :task_date)"
             ),
             {
                 "task_id": task["task_id"],
                 "student_username": student_username,
-                "task_index": task_index,
                 "task_date": task_date,
             },
         )
         db.commit()
         return success_response(
             **_attach_task_image_fields(dict(task)),
+            task_visible=True,
             stud_usr_fk=student_username,
-            task_index=task_index,
             task_date=task_date,
         )
     except IntegrityError as exc:
@@ -1538,7 +1528,7 @@ def update_student_task(
     original_task_date: date,
     task_title: str,
     new_task_date: date,
-    task_start_hour: time | None,
+    task_start_hour: time,
     task_duration: int,
     alt_task_id_fk: int | None,
     task_pictogram_id: int | None = None,
@@ -1614,15 +1604,14 @@ def update_student_task(
                 "SELECT task.task_start_hour, task.task_duration, task.task_creator, "
                 "EXISTS (SELECT 1 FROM Staff staff_member "
                 "WHERE staff_member.staff_usr = task.task_creator) AS created_by_staff, "
-                "assigned.task_index, assigned.class_name_fk, assigned.task_finished, "
-                "assigned.task_status, assigned.task_remaining_seconds, "
+                "assigned.class_name_fk, assigned.task_finished, "
+                "assigned.task_visible, assigned.task_status, assigned.task_remaining_seconds, "
                 "assigned.task_started_at, assigned.task_scheduled_start_hour, "
                 "assigned.completed_date, assigned.carried_from_date "
                 "FROM Tasks task "
                 "JOIN stud_task assigned ON assigned.task_id_fk = task.task_id "
                 "WHERE task.task_id = :task_id AND assigned.stud_usr_fk = :student_username "
                 "AND assigned.task_date = :original_task_date "
-                "ORDER BY assigned.task_index LIMIT 1 "
                 "FOR UPDATE OF assigned, task"
             ),
             {
@@ -1632,6 +1621,8 @@ def update_student_task(
             },
         ).mappings().first()
         if existing is None:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+        if creator_role == "student" and not existing["task_visible"]:
             raise CatalogError(ErrorCode.TASK_NOT_FOUND)
 
         if creator_role == "parent" and existing["created_by_staff"]:
@@ -1650,17 +1641,25 @@ def update_student_task(
         if existing["class_name_fk"] is not None:
             raise CatalogError(ErrorCode.TASK_NOT_FOUND)
 
+        ensure_no_task_overlap(
+            db,
+            [student_username],
+            new_task_date,
+            task_start_hour,
+            task_duration,
+            exclude_task_id=task_id,
+        )
+
         deleted = db.execute(
             text(
                 "DELETE FROM stud_task "
                 "WHERE task_id_fk = :task_id AND stud_usr_fk = :student_username "
-                "AND task_date = :original_task_date AND task_index = :old_task_index"
+                "AND task_date = :original_task_date"
             ),
             {
                 "task_id": task_id,
                 "student_username": student_username,
                 "original_task_date": original_task_date,
-                "old_task_index": existing["task_index"],
             },
         )
         if not deleted.rowcount:
@@ -1689,13 +1688,15 @@ def update_student_task(
             },
         ).mappings().one()
 
-        new_task_index = calculate_task_index(
-            db, student_username, new_task_date, task_start_hour
-        )
         # El mismo día se conserva lo que el alumno llevaba hecho (terminada, pausa,
         # tiempo restante, estado y fechas de seguimiento). Si cambia de día, empieza de cero.
         same_day = new_task_date == original_task_date
         task_finished = existing["task_finished"] if same_day else False
+        task_visible = (
+            existing["task_visible"]
+            if same_day and task_start_hour == existing["task_start_hour"]
+            else True
+        )
         progress = {
             "task_status": existing["task_status"] if same_day else "pending",
             "task_remaining_seconds": existing["task_remaining_seconds"] if same_day else None,
@@ -1712,10 +1713,10 @@ def update_student_task(
         db.execute(
             text(
                 "INSERT INTO stud_task "
-                "(stud_usr_fk, task_id_fk, task_index, task_date, task_finished, "
+                "(stud_usr_fk, task_id_fk, task_date, task_finished, task_visible, "
                 "task_status, task_remaining_seconds, task_started_at, task_scheduled_start_hour, "
                 "completed_date, carried_from_date) "
-                "VALUES (:student_username, :task_id, :task_index, :task_date, :task_finished, "
+                "VALUES (:student_username, :task_id, :task_date, :task_finished, :task_visible, "
                 ":task_status, :task_remaining_seconds, :task_started_at, :task_scheduled_start_hour, "
                 ":completed_date, :carried_from_date)"
             ),
@@ -1723,17 +1724,17 @@ def update_student_task(
                 **progress,
                 "student_username": student_username,
                 "task_id": task_id,
-                "task_index": new_task_index,
                 "task_date": new_task_date,
                 "task_finished": task_finished,
+                "task_visible": task_visible,
             },
         )
         db.commit()
         return success_response(
             **_attach_task_image_fields(dict(updated_task)),
             task_finished=task_finished,
+            task_visible=bool(task_visible),
             stud_usr_fk=student_username,
-            task_index=new_task_index,
             task_date=new_task_date,
         )
     except IntegrityError as exc:
@@ -1790,11 +1791,11 @@ def delete_student_task(
 
     task = db.execute(
         text(
-            "SELECT task.task_start_hour, task.task_duration, task.task_creator, assigned.task_index "
+            "SELECT task.task_start_hour, task.task_duration, task.task_creator "
             "FROM Tasks task "
             "JOIN stud_task assigned ON assigned.task_id_fk = task.task_id "
             "WHERE task.task_id = :task_id AND assigned.stud_usr_fk = :student_username "
-            "AND assigned.task_date = :task_date ORDER BY assigned.task_index LIMIT 1 "
+            "AND assigned.task_date = :task_date "
             "FOR UPDATE OF assigned"
         ),
         {
@@ -1805,14 +1806,15 @@ def delete_student_task(
     ).mappings().first()
     if task is None:
         raise CatalogError(ErrorCode.TASK_NOT_FOUND)
-    task_index = task["task_index"]
 
     task_start_hour = task["task_start_hour"]
+    if task_start_hour is None:
+        raise CatalogError(ErrorCode.INVALID_REQUEST)
     if creator_role == "student":
         if task["task_creator"] != creator_username:
             raise CatalogError(ErrorCode.TASK_NOT_FOUND)
         validate_task_schedule("student", task_start_hour, task["task_duration"])
-    elif task_start_hour is not None:
+    else:
         during_school_hours = SCHOOL_START <= task_start_hour < SCHOOL_END
         if creator_role == "parent" and during_school_hours:
             raise CatalogError(ErrorCode.PARENT_DELETE_DURING_SCHOOL_HOURS)
@@ -1823,13 +1825,12 @@ def delete_student_task(
         text(
             "DELETE FROM stud_task "
             "WHERE task_id_fk = :task_id AND stud_usr_fk = :student_username "
-            "AND task_date = :task_date AND task_index = :task_index"
+            "AND task_date = :task_date"
         ),
         {
             "task_id": task_id,
             "student_username": student_username,
             "task_date": task_date,
-            "task_index": task_index,
         },
     )
     if not result.rowcount:
@@ -1866,17 +1867,19 @@ def delete_student_task(
         task_id=task_id,
         stud_usr_fk=student_username,
         task_date=task_date,
-        task_index=task_index,
     )
 
 
 def _lock_student_task(db: Session, student_username: str, task_id: int, task_date: date) -> dict:
     task = db.execute(
         text(
-            "SELECT assigned.task_index, assigned.task_finished, assigned.task_status, "
-            "assigned.task_remaining_seconds, assigned.task_started_at, "
+            "SELECT assigned.task_finished, assigned.task_visible, "
+            "assigned.task_status, assigned.task_remaining_seconds, assigned.task_started_at, "
+            "assigned.class_name_fk, "
             "COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS start_hour, "
+            "task.task_start_hour AS base_start_hour, "
             "task.task_duration, task.task_title, task.task_creator, "
+            f"{CREATOR_ROLE_SQL} AS creator_role, "
             "EXISTS (SELECT 1 FROM Staff staff WHERE staff.staff_usr = task.task_creator) AS staff_created "
             "FROM stud_task assigned JOIN Tasks task ON task.task_id = assigned.task_id_fk "
             "WHERE assigned.stud_usr_fk = :student_username AND assigned.task_id_fk = :task_id "
@@ -1884,31 +1887,113 @@ def _lock_student_task(db: Session, student_username: str, task_id: int, task_da
         ),
         {"student_username": student_username, "task_id": task_id, "task_date": task_date},
     ).mappings().first()
-    if task is None:
+    if task is None or not task["task_visible"]:
         raise CatalogError(ErrorCode.TASK_NOT_FOUND)
     return dict(task)
 
 
-def _skip_resumed_task(db: Session, student_username: str, task_id: int, task_date: date,
-                       task_title: str, task_creator: str, staff_created: bool,
-                       remaining: int) -> dict:
-    """Deja pendiente una tarea que no cabe y avisa a quien debe gestionarla."""
+def _handle_unstartable_task(
+    db: Session,
+    student_username: str,
+    task_id: int,
+    task_date: date,
+    task: dict,
+    remaining: int,
+) -> dict:
+    """Gestiona una tarea que no puede iniciarse por solape o falta de margen horario.
+
+    - Creada por el alumno: queda marcada como no completada hoy (visible para
+      mostrarla destacada en el frontend) y se deja pendiente para el día
+      siguiente a su misma hora de inicio original.
+    - Creada por tutor o personal: se oculta de la vista del alumno
+      (`task_visible = FALSE`) y se notifica al responsable.
+    """
+    creator_role = task["creator_role"]
+    if creator_role == "student":
+        next_date = task_date + timedelta(days=1)
+        db.execute(
+            text(
+                "UPDATE stud_task SET task_finished = FALSE, task_status = 'not_completed', "
+                "task_visible = TRUE, task_remaining_seconds = :remaining, "
+                "task_started_at = NULL, completed_date = NULL "
+                "WHERE stud_usr_fk = :student_username AND task_id_fk = :task_id "
+                "AND task_date = :task_date"
+            ),
+            {
+                "remaining": remaining,
+                "student_username": student_username,
+                "task_id": task_id,
+                "task_date": task_date,
+            },
+        )
+        already_scheduled = db.execute(
+            text(
+                "SELECT 1 FROM stud_task "
+                "WHERE stud_usr_fk = :student_username AND task_id_fk = :task_id "
+                "AND task_date = :next_date LIMIT 1"
+            ),
+            {
+                "student_username": student_username,
+                "task_id": task_id,
+                "next_date": next_date,
+            },
+        ).scalar_one_or_none()
+        if already_scheduled is None:
+            db.execute(
+                text(
+                    "INSERT INTO stud_task "
+                    "(stud_usr_fk, task_id_fk, task_date, class_name_fk, "
+                    "task_finished, task_visible, task_status, completed_date, carried_from_date) "
+                    "VALUES (:student_username, :task_id, :task_date, :class_name_fk, "
+                    "FALSE, TRUE, 'pending', NULL, :carried_from_date)"
+                ),
+                {
+                    "student_username": student_username,
+                    "task_id": task_id,
+                    "task_date": next_date,
+                    "class_name_fk": task["class_name_fk"],
+                    "carried_from_date": task_date,
+                },
+            )
+        db.commit()
+        return success_response(
+            task_id=task_id,
+            task_status="not_completed",
+            task_finished=False,
+            task_visible=True,
+            skipped=True,
+            moved_to_date=next_date,
+            remaining_seconds=remaining,
+            tutor_notified=False,
+            staff_notified=False,
+        )
+
     db.execute(
         text(
-            "UPDATE stud_task SET task_status = 'pending', task_remaining_seconds = :remaining, "
-            "task_started_at = NULL WHERE stud_usr_fk = :student_username "
-            "AND task_id_fk = :task_id AND task_date = :task_date"
+            "UPDATE stud_task SET task_status = 'pending', task_visible = FALSE, "
+            "task_remaining_seconds = :remaining, task_started_at = NULL "
+            "WHERE stud_usr_fk = :student_username AND task_id_fk = :task_id "
+            "AND task_date = :task_date"
         ),
-        {"remaining": remaining, "student_username": student_username, "task_id": task_id, "task_date": task_date},
+        {
+            "remaining": remaining,
+            "student_username": student_username,
+            "task_id": task_id,
+            "task_date": task_date,
+        },
     )
+    staff_created = bool(task["staff_created"])
     if staff_created:
-        recipients = [(None, task_creator)]
+        recipients = [(None, task["task_creator"])]
     else:
-        parents = db.execute(
+        associated_parents = db.execute(
             text("SELECT par_usr_fk FROM par_stud WHERE stud_usr_fk = :student_username"),
             {"student_username": student_username},
         ).scalars().all()
-        recipients = [(parent_username, None) for parent_username in parents]
+        if creator_role == "parent" and task["task_creator"] in associated_parents:
+            recipients = [(task["task_creator"], None)]
+        else:
+            recipients = [(parent_username, None) for parent_username in associated_parents]
     for parent_username, staff_username in recipients:
         db.execute(
             text(
@@ -1922,20 +2007,28 @@ def _skip_resumed_task(db: Session, student_username: str, task_id: int, task_da
                 "student": student_username,
                 "task_id": task_id,
                 "task_date": task_date,
-                "message": f"La tarea «{task_title}» no se reanudó porque no cabe en el horario restante.",
+                "message": (
+                    f"La tarea «{task['task_title']}» se ha ocultado de la vista del alumno "
+                    "porque se solapa con el horario restante."
+                ),
             },
         )
     db.commit()
     return success_response(
-        task_id=task_id, task_status="pending", task_finished=False,
-        skipped=True, remaining_seconds=remaining,
+        task_id=task_id,
+        task_status="pending",
+        task_finished=False,
+        task_visible=False,
+        skipped=True,
+        moved_to_date=None,
+        remaining_seconds=remaining,
         tutor_notified=bool(recipients) and not staff_created,
         staff_notified=bool(recipients) and staff_created,
     )
 
 
 def start_student_task(db: Session, student_username: str, task_id: int, task_date: date) -> dict:
-    """Inicia una tarea pendiente o reanuda una pausada; omite las que ya no caben."""
+    """Inicia una tarea pendiente o reanuda una pausada validando orden y solapes."""
     student_exists = db.execute(
         text("SELECT stud_usr FROM Student WHERE stud_usr = :username FOR UPDATE"),
         {"username": student_username},
@@ -1951,116 +2044,137 @@ def start_student_task(db: Session, student_username: str, task_id: int, task_da
         if remaining is None:
             remaining = task["task_duration"] * 60
 
+        clock = _current_school_clock(db)
+        now_dt = datetime.combine(clock["today"], clock["now_time"])
+        scheduled_dt = datetime.combine(task_date, task["start_hour"])
+        if now_dt < scheduled_dt:
+            prev_task = db.execute(
+                text(
+                    "SELECT assigned.task_id_fk, assigned.task_finished "
+                    "FROM stud_task assigned "
+                    "JOIN Tasks prev_t ON prev_t.task_id = assigned.task_id_fk "
+                    "WHERE assigned.stud_usr_fk = :student_username "
+                    "AND assigned.task_visible IS TRUE "
+                    "AND assigned.task_date >= :today "
+                    "AND ("
+                    "assigned.task_date < :task_date "
+                    "OR ("
+                    "assigned.task_date = :task_date AND ("
+                    "COALESCE(assigned.task_scheduled_start_hour, prev_t.task_start_hour) < :current_start_hour "
+                    "OR ("
+                    "COALESCE(assigned.task_scheduled_start_hour, prev_t.task_start_hour) = :current_start_hour "
+                    "AND assigned.task_id_fk < :task_id"
+                    ")"
+                    ")"
+                    ")"
+                    ") "
+                    "ORDER BY assigned.task_date DESC, "
+                    "COALESCE(assigned.task_scheduled_start_hour, prev_t.task_start_hour) DESC, "
+                    "assigned.task_id_fk DESC "
+                    "LIMIT 1"
+                ),
+                {
+                    "student_username": student_username,
+                    "today": clock["today"],
+                    "task_date": task_date,
+                    "current_start_hour": task["start_hour"],
+                    "task_id": task_id,
+                },
+            ).mappings().first()
+            if prev_task is not None and not prev_task["task_finished"]:
+                raise CatalogError(ErrorCode.TASK_PREVIOUS_INCOMPLETE)
+
         next_task = db.execute(
             text(
                 "SELECT COALESCE(next_assigned.task_scheduled_start_hour, next_task.task_start_hour) AS start_hour, "
                 "next_task.task_duration "
                 "FROM stud_task next_assigned JOIN Tasks next_task ON next_task.task_id = next_assigned.task_id_fk "
                 "WHERE next_assigned.stud_usr_fk = :student_username AND next_assigned.task_date = :task_date "
-                "AND next_assigned.task_index > :task_index AND next_assigned.task_finished = FALSE "
-                "ORDER BY next_assigned.task_index LIMIT 1"
+                "AND next_assigned.task_visible IS TRUE "
+                "AND next_assigned.task_finished = FALSE "
+                "AND ("
+                "COALESCE(next_assigned.task_scheduled_start_hour, next_task.task_start_hour) > :current_start_hour "
+                "OR ("
+                "COALESCE(next_assigned.task_scheduled_start_hour, next_task.task_start_hour) = :current_start_hour "
+                "AND next_assigned.task_id_fk > :task_id"
+                ")"
+                ") "
+                "ORDER BY COALESCE(next_assigned.task_scheduled_start_hour, next_task.task_start_hour), "
+                "next_assigned.task_id_fk LIMIT 1"
             ),
-            {"student_username": student_username, "task_date": task_date, "task_index": task["task_index"]},
+            {
+                "student_username": student_username,
+                "task_date": task_date,
+                "current_start_hour": task["start_hour"],
+                "task_id": task_id,
+            },
         ).mappings().first()
-        clock = db.execute(
-            text(
-                "SELECT local_now::date AS today, local_now::time AS now_time FROM "
-                "(SELECT date_trunc('second', now() AT TIME ZONE :timezone) AS local_now) AS clock"
-            ),
-            {"timezone": SCHOOL_TIMEZONE},
-        ).mappings().one()
-        # Para la agenda de hoy se parte de la hora real de reanudación; en otra
-        # fecha, se usa la hora programada para que la replanificación sea estable.
+        # Para la agenda de hoy se parte de la hora real de inicio/reanudación; en otra
+        # fecha, se usa la hora programada para que la validación sea estable.
         start_hour = clock["now_time"] if task_date == clock["today"] else task["start_hour"]
+        if start_hour is None:
+            raise CatalogError(ErrorCode.INVALID_REQUEST)
         if task["staff_created"]:
             school_start = datetime.combine(task_date, SCHOOL_START)
             school_end = datetime.combine(task_date, SCHOOL_END)
-            resumed_start = datetime.combine(task_date, start_hour) if start_hour is not None else None
-            resumed_end = resumed_start + timedelta(seconds=remaining) if resumed_start else None
-            if (
-                resumed_start is None
-                or resumed_start < school_start
-                or resumed_end > school_end
-            ):
-                return _skip_resumed_task(
-                    db, student_username, task_id, task_date, task["task_title"],
-                    task["task_creator"], task["staff_created"], remaining
+            resumed_start = datetime.combine(task_date, start_hour)
+            resumed_end = resumed_start + timedelta(seconds=remaining)
+            if resumed_start < school_start or resumed_end > school_end:
+                return _handle_unstartable_task(
+                    db, student_username, task_id, task_date, task, remaining
                 )
-        if start_hour is None:
-            last_scheduled = db.execute(
-                text(
-                    "SELECT COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) AS start_hour, "
-                    "task.task_duration FROM stud_task assigned JOIN Tasks task "
-                    "ON task.task_id = assigned.task_id_fk "
-                    "WHERE assigned.stud_usr_fk = :student_username AND assigned.task_date = :task_date "
-                    "AND assigned.task_id_fk <> :task_id AND assigned.task_finished = FALSE "
-                    "AND COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) IS NOT NULL "
-                    "ORDER BY COALESCE(assigned.task_scheduled_start_hour, task.task_start_hour) DESC, "
-                    "assigned.task_index DESC LIMIT 1"
-                ),
-                {"student_username": student_username, "task_date": task_date, "task_id": task_id},
-            ).mappings().first()
-            if last_scheduled is not None:
-                start_hour = (
-                    datetime.combine(task_date, last_scheduled["start_hour"])
-                    + timedelta(minutes=last_scheduled["task_duration"])
-                ).time()
-        if start_hour is not None and next_task and next_task["start_hour"] is not None:
-            planned_end = datetime.combine(task_date, start_hour) + timedelta(seconds=remaining)
+        planned_start = datetime.combine(task_date, start_hour)
+        planned_end = planned_start + timedelta(seconds=remaining)
+        if next_task and next_task["start_hour"] is not None:
             next_start = datetime.combine(task_date, next_task["start_hour"])
-            next_end = next_start + timedelta(minutes=next_task["task_duration"])
-            planned_start = datetime.combine(task_date, start_hour)
-            if planned_start < next_end and planned_end > next_start:
-                return _skip_resumed_task(
-                    db, student_username, task_id, task_date, task["task_title"],
-                    task["task_creator"], task["staff_created"], remaining
+            if planned_end > next_start:
+                return _handle_unstartable_task(
+                    db, student_username, task_id, task_date, task, remaining
                 )
 
         # Desplaza las horas posteriores que colisionen con el fin estimado,
-        # manteniendo el orden y la duración individual de cada asignación.
-        cursor = datetime.combine(task_date, start_hour) + timedelta(seconds=remaining) if start_hour else None
+        # manteniendo el orden cronológico y la duración individual de cada asignación.
+        cursor = planned_end
         later_tasks = db.execute(
             text(
-                "SELECT later.task_id_fk, later.task_index, "
+                "SELECT later.task_id_fk, "
                 "COALESCE(later.task_scheduled_start_hour, later_task.task_start_hour) AS start_hour, "
                 "later_task.task_duration, "
                 "EXISTS (SELECT 1 FROM Staff staff WHERE staff.staff_usr = later_task.task_creator) AS staff_created "
                 "FROM stud_task later "
                 "JOIN Tasks later_task ON later_task.task_id = later.task_id_fk "
                 "WHERE later.stud_usr_fk = :student_username AND later.task_date = :task_date "
-                "AND later.task_index > :task_index AND later.task_finished = FALSE "
-                "ORDER BY later.task_index FOR UPDATE OF later"
+                "AND later.task_visible IS TRUE "
+                "AND later.task_finished = FALSE "
+                "AND ("
+                "COALESCE(later.task_scheduled_start_hour, later_task.task_start_hour) > :current_start_hour "
+                "OR ("
+                "COALESCE(later.task_scheduled_start_hour, later_task.task_start_hour) = :current_start_hour "
+                "AND later.task_id_fk > :task_id"
+                ")"
+                ") "
+                "ORDER BY COALESCE(later.task_scheduled_start_hour, later_task.task_start_hour), "
+                "later.task_id_fk FOR UPDATE OF later"
             ),
-            {"student_username": student_username, "task_date": task_date, "task_index": task["task_index"]},
+            {
+                "student_username": student_username,
+                "task_date": task_date,
+                "current_start_hour": task["start_hour"],
+                "task_id": task_id,
+            },
         ).mappings().all()
         schedule_updates = []
         school_end = datetime.combine(task_date, SCHOOL_END)
         for later in later_tasks:
-            if later["start_hour"] is None:
-                if cursor is None:
-                    continue
-                later_start = cursor
-                if later["staff_created"] and (
-                    later_start < datetime.combine(task_date, SCHOOL_START)
-                    or later_start + timedelta(minutes=later["task_duration"]) > school_end
-                ):
-                    return _skip_resumed_task(
-                        db, student_username, task_id, task_date, task["task_title"],
-                        task["task_creator"], task["staff_created"], remaining
-                    )
-                schedule_updates.append((later["task_id_fk"], later_start.time()))
-                cursor = later_start + timedelta(minutes=later["task_duration"])
-                continue
             later_start = datetime.combine(task_date, later["start_hour"])
-            if cursor is not None and later_start < cursor:
+            if later_start < cursor:
                 later_start = cursor
                 if later["staff_created"] and (
                     later_start < datetime.combine(task_date, SCHOOL_START)
                     or later_start + timedelta(minutes=later["task_duration"]) > school_end
                 ):
-                    return _skip_resumed_task(
-                        db, student_username, task_id, task_date, task["task_title"],
-                        task["task_creator"], task["staff_created"], remaining
+                    return _handle_unstartable_task(
+                        db, student_username, task_id, task_date, task, remaining
                     )
                 schedule_updates.append((later["task_id_fk"], later_start.time()))
             cursor = later_start + timedelta(minutes=later["task_duration"])
@@ -2106,7 +2220,9 @@ def start_student_task(db: Session, student_username: str, task_id: int, task_da
             task_id=task_id,
             task_status="in_progress",
             task_finished=False,
+            task_visible=True,
             skipped=False,
+            moved_to_date=None,
             task_duration=task["task_duration"],
             has_timer=has_timer,
             remaining_seconds=remaining,

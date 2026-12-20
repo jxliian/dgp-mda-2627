@@ -5,7 +5,7 @@ import zlib
 
 from sqlalchemy import text
 
-from conftest import LUNES, as_user
+from conftest import LUNES, as_user, error_code
 
 AJUSTES_ALUMNO = {
     "stud_access_main_col": "#ffffff",
@@ -164,8 +164,10 @@ def test_el_alumno_crea_y_elimina_su_tarea(client, count):
     assert count("Tasks WHERE task_id = :t", t=tarea) == 0
 
 
-def test_el_alumno_crea_una_tarea_sin_hora(client):
-    assert crear_tarea_propia(client, hora=None).status_code == 201
+def test_el_alumno_no_crea_una_tarea_sin_hora(client):
+    r = crear_tarea_propia(client, hora=None)
+    assert r.status_code == 422
+    assert error_code(r) == 1005
 
 
 def test_el_alumno_no_crea_en_horario_escolar(client):

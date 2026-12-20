@@ -1157,6 +1157,18 @@ class _AgendaScreenState extends State<AgendaScreen> {
         ? 'Sin hora fijada'
         : 'Hora de inicio: $hora';
     final scheme = Theme.of(context).colorScheme;
+    final ocultadaAlAlumno = !tarea.visibleToStudent;
+    final pendienteParaManana = tarea.notCompleted;
+    final colorEstado = ocultadaAlAlumno || pendienteParaManana
+        ? scheme.error
+        : scheme.tertiary;
+    final etiquetaEstado = ocultadaAlAlumno
+        ? 'No visible para el alumno.'
+        : pendienteParaManana
+        ? 'Pendiente para mañana.'
+        : tarea.finished
+        ? 'Completada.'
+        : 'Pendiente.';
     final margenInterior = math.min(8.0, altoImagen / 4).toDouble();
     final anchoContenido = math.max(0, ancho - margenInterior * 2).toDouble();
     final altoContenido = math
@@ -1179,7 +1191,7 @@ class _AgendaScreenState extends State<AgendaScreen> {
               button: true,
               label:
                   'Tarea: ${tarea.title}. '
-                  '${tarea.finished ? 'Completada.' : 'Pendiente.'} '
+                  '$etiquetaEstado '
                   'Abrir tarea.',
               child: Material(
                 color: scheme.surface,
@@ -1187,8 +1199,16 @@ class _AgendaScreenState extends State<AgendaScreen> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(Medidas.radioTarjeta),
                   side: BorderSide(
-                    color: destacada ? scheme.primary : scheme.outline,
-                    width: destacada ? Medidas.trazoGrueso : Medidas.trazo,
+                    color: destacada
+                        ? scheme.primary
+                        : ocultadaAlAlumno || pendienteParaManana
+                        ? scheme.error
+                        : tarea.finished
+                        ? scheme.tertiary
+                        : scheme.outline,
+                    width: destacada || ocultadaAlAlumno || pendienteParaManana
+                        ? Medidas.trazoGrueso
+                        : Medidas.trazo,
                   ),
                 ),
                 child: InkWell(
@@ -1196,6 +1216,42 @@ class _AgendaScreenState extends State<AgendaScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
+                      if (ocultadaAlAlumno || pendienteParaManana || tarea.finished)
+                        Positioned(
+                          top: 8,
+                          left: 8,
+                          child: Semantics(
+                            label: etiquetaEstado,
+                            child: ExcludeSemantics(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ocultadaAlAlumno || pendienteParaManana
+                                      ? scheme.errorContainer
+                                      : scheme.tertiaryContainer,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: colorEstado,
+                                    width: Medidas.trazoGrueso,
+                                  ),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Icon(
+                                    ocultadaAlAlumno
+                                        ? Icons.visibility_off_outlined
+                                        : pendienteParaManana
+                                        ? Icons.schedule_outlined
+                                        : Icons.check,
+                                    color: ocultadaAlAlumno || pendienteParaManana
+                                        ? scheme.onErrorContainer
+                                        : scheme.onTertiaryContainer,
+                                    size: 26,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       Padding(
                         padding: EdgeInsets.all(margenInterior),
                         child: Center(
