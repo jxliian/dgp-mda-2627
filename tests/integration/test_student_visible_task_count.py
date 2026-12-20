@@ -103,6 +103,7 @@ def test_la_api_devuelve_todas_las_tareas_aunque_la_paginacion_sea_menor(
             json={
                 "task_title": f"Actividad {number}",
                 "task_date": LUNES,
+                "task_start_hour": f"{16 + number // 2:02d}:{(number % 2) * 30:02d}",
                 "task_duration": 20,
             },
             headers=as_user("madre"),
@@ -117,4 +118,4 @@ def test_la_api_devuelve_todas_las_tareas_aunque_la_paginacion_sea_menor(
     tasks = agenda.json()["tasks"]
     assert len(tasks) == 7
     assert [task["task_id"] for task in tasks] == created
-    assert [task["task_index"] for task in tasks] == list(range(7))
+    assert all("task_index" not in task for task in tasks)

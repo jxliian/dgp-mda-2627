@@ -1,0 +1,9 @@
+-- Añade el indicador de visibilidad para el alumnado en cada asignación de tarea.
+-- Puede ejecutarse repetidamente y conserva visibles las asignaciones existentes.
+
+BEGIN;
+
+ALTER TABLE stud_task
+    ADD COLUMN IF NOT EXISTS task_visible BOOLEAN NOT NULL DEFAULT TRUE;
+
+COMMIT;

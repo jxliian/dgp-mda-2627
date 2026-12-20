@@ -207,9 +207,9 @@ def test_completar_tarea_de_clase_se_refleja_por_alumno_en_la_vista_del_personal
     assert clase["task_finished"] is True
 
 
-# ------------ PA 3: marcada visualmente el día actual y eliminada de la lista al día siguiente
+# ------------ PA 3: marcada visualmente como completada sin eliminarse de la vista del alumno
 
-def test_tarea_completada_es_visible_hoy_y_eliminada_de_la_lista_del_alumno_al_dia_siguiente(
+def test_tarea_completada_permanece_visible_para_el_alumno_como_completada(
     client, monkeypatch
 ):
     monkeypatch.setattr(tasks_db, "_today", lambda: FECHA_LUNES)
@@ -220,24 +220,23 @@ def test_tarea_completada_es_visible_hoy_y_eliminada_de_la_lista_del_alumno_al_d
 
     # El mismo día: el alumno la ve marcada visualmente como completada.
     hoy_alumno = _agenda_alumno(client, "pablo", LUNES)
-    assert {t["task_id"]: (t["task_finished"], t["task_status"]) for t in hoy_alumno} == {
+    assert {t["task_id"]: (t["task_finished"], t["task_status"], t["task_visible"]) for t in hoy_alumno} == {
+        completada: (True, "completed", True),
+        pendiente: (False, "pending", True),
+    }
+
+    # Al día siguiente: la tarea completada NO se elimina de la vista del alumno;
+    # sigue visible marcada como completada en su agenda del lunes.
+    monkeypatch.setattr(tasks_db, "_today", lambda: FECHA_MARTES)
+    lunes_alumno_dia_siguiente = _agenda_alumno(client, "pablo", LUNES)
+    assert [t["task_id"] for t in lunes_alumno_dia_siguiente] == [completada, pendiente]
+    assert {t["task_id"]: (t["task_finished"], t["task_status"]) for t in lunes_alumno_dia_siguiente} == {
         completada: (True, "completed"),
         pendiente: (False, "pending"),
     }
-
-    # Al día siguiente: desaparece de la lista del alumno (tanto del lunes como del martes),
-    # pero sigue reflejada para tutor y personal.
-    monkeypatch.setattr(tasks_db, "_today", lambda: FECHA_MARTES)
-    lunes_alumno_dia_siguiente = _agenda_alumno(client, "pablo", LUNES)
-    assert [t["task_id"] for t in lunes_alumno_dia_siguiente] == [pendiente]
     assert _agenda_alumno(client, "pablo", MARTES) == []
 
-    # Tampoco puede volver a modificar esa tarea completada ya eliminada de su lista.
-    r_expirada = _progreso(client, "pablo", completada, {"complete": False}, fecha=LUNES)
-    assert r_expirada.status_code == 404
-    assert error_code(r_expirada) == 1021
-
-    # Tutor y personal siguen viendo el histórico de la tarea completada.
+    # Tutor y personal siguen viendo también el estado completado.
     for adulto in ("madre", "lucia"):
         vista_adulto = _agenda_como_adulto(client, adulto, "pablo", LUNES)
         assert {t["task_id"]: (t["task_finished"], t["task_status"]) for t in vista_adulto} == {

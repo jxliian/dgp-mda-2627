@@ -222,6 +222,16 @@ try:
                 directorio / "MigracionHoraRecreoClase.sqlscript"
             ).read_text(encoding="utf-8")
             cursor.execute(migracion_recreo)
+            print("Comprobando la visibilidad de tareas del alumnado")
+            migracion_visibilidad = (
+                directorio / "MigracionVisibilidadTarea.sqlscript"
+            ).read_text(encoding="utf-8")
+            cursor.execute(migracion_visibilidad)
+            print("Comprobando la eliminación de task_index en stud_task")
+            migracion_orden = (
+                directorio / "MigracionEliminarOrdenTarea.sqlscript"
+            ).read_text(encoding="utf-8")
+            cursor.execute(migracion_orden)
             cursor.execute("SELECT COUNT(*) FROM users")
             hay_cuentas = cursor.fetchone()[0] > 0
             if borrar or not hay_cuentas:

@@ -14,10 +14,15 @@ PNG_1X1 = base64.b64decode(
 )
 
 
-def create_template_task(client, user="lucia", title="Preparar la mochila"):
+def create_template_task(client, user="lucia", title="Preparar la mochila", start_hour="17:00"):
     return client.post(
         "/student-tasks/predefined-tasks",
-        json={"task_title": title, "task_duration": 20, "task_category": "rutinas"},
+        json={
+            "task_title": title,
+            "task_start_hour": start_hour,
+            "task_duration": 20,
+            "task_category": "rutinas",
+        },
         headers=as_user(user),
     )
 
@@ -195,7 +200,12 @@ def test_alumno_anade_tareas_y_pasos_predefinidos_a_su_agenda(client, engine):
 def test_alumno_no_puede_anadir_pasos_a_la_agenda_de_otro_alumno(client):
     task = client.post(
         "/student-tasks/students/pablo",
-        json={"task_title": "Tarea de Pablo", "task_date": LUNES, "task_duration": 20},
+        json={
+            "task_title": "Tarea de Pablo",
+            "task_date": LUNES,
+            "task_start_hour": "17:00",
+            "task_duration": 20,
+        },
         headers=as_user("madre"),
     )
     step_template_id = create_template_step(client).json()["step_id"]
@@ -278,7 +288,12 @@ def test_anadir_paso_predefinido_a_tarea_de_clase_separa_la_copia_por_alumno(cli
 def test_ajustes_predefinidos_bloquean_la_creacion_libre_de_tareas_y_pasos(client, engine):
     task = client.post(
         "/student-tasks/me",
-        json={"task_title": "Tarea libre", "task_date": LUNES, "task_duration": 20},
+        json={
+            "task_title": "Tarea libre",
+            "task_date": LUNES,
+            "task_start_hour": "17:00",
+            "task_duration": 20,
+        },
         headers=as_user("pablo"),
     )
     assert task.status_code == 201
@@ -286,7 +301,12 @@ def test_ajustes_predefinidos_bloquean_la_creacion_libre_de_tareas_y_pasos(clien
 
     blocked_task = client.post(
         "/student-tasks/me",
-        json={"task_title": "Otra tarea", "task_date": LUNES, "task_duration": 20},
+        json={
+            "task_title": "Otra tarea",
+            "task_date": LUNES,
+            "task_start_hour": "18:00",
+            "task_duration": 20,
+        },
         headers=as_user("pablo"),
     )
     blocked_step = client.post(
@@ -296,3 +316,26 @@ def test_ajustes_predefinidos_bloquean_la_creacion_libre_de_tareas_y_pasos(clien
     )
     assert blocked_task.status_code == blocked_step.status_code == 403
     assert error_code(blocked_task) == error_code(blocked_step) == 1046
+
+
+def test_plantillas_predefinidas_exigen_hora_de_inicio_y_duracion(client):
+    sin_hora = client.post(
+        "/student-tasks/predefined-tasks",
+        json={"task_title": "Sin hora", "task_duration": 15},
+        headers=as_user("lucia"),
+    )
+    assert sin_hora.status_code == 422
+    assert error_code(sin_hora) == 1005
+
+    creada = create_template_task(client)
+    assert creada.status_code == 201
+    task_id = creada.json()["task_id"]
+
+    for payload in ({"task_start_hour": None}, {"task_duration": None}):
+        r = client.put(
+            f"/student-tasks/predefined-tasks/{task_id}",
+            json=payload,
+            headers=as_user("lucia"),
+        )
+        assert r.status_code == 422
+        assert error_code(r) == 1005

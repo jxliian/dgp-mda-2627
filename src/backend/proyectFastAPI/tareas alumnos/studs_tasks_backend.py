@@ -45,7 +45,7 @@ class CreateTaskRequest(BaseModel):
 
     task_title: str = Field(strict=True, min_length=1, max_length=100)
     task_date: date
-    task_start_hour: time | None = None
+    task_start_hour: time
     task_duration: StrictInt = Field(gt=0)
     alt_task_id_fk: StrictInt | None = Field(default=None, gt=0)
     task_pictogram_id: StrictInt | None = Field(default=None, gt=0)
@@ -61,8 +61,8 @@ class CreateTaskRequest(BaseModel):
 
     @field_validator("task_start_hour")
     @classmethod
-    def validate_task_start_hour(cls, value: time | None) -> time | None:
-        if value is not None and value.utcoffset() is not None:
+    def validate_task_start_hour(cls, value: time) -> time:
+        if value.utcoffset() is not None:
             raise ValueError("La hora debe expresarse sin zona horaria")
         return value
 
@@ -494,7 +494,7 @@ def create_my_task(
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """Crea una tarea para el alumno autenticado con horario o solo duración."""
+    """Crea una tarea para el alumno autenticado con hora de inicio y duración obligatorias."""
     if user["role"] != "student":
         raise_api_error(ErrorCode.TASK_CREATOR_REQUIRED)
 

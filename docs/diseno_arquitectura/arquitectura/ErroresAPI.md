@@ -56,13 +56,15 @@ Las respuestas correctas usan `errorCode: 0` y `details: "successful"`. Los cód
 | 1037 |  La imagen no puede superar los 5 MB |  413 |  El archivo de foto supera el tamaño máximo permitido. |  
 | 1038 |  No se permite cambiar el rol de un usuario |  403 |  Un administrador intentó cambiar el rol de una cuenta. Los usuarios no administradores reciben `PROFILE_UPDATE_DENIED` si intentan enviar un rol. |  
 | 1039 |  El alumno no tiene permiso para modificar sus tareas |  403 |  `stud_access_task_mod` está desactivado para el alumno que intenta crear o eliminar una tarea propia. |  
-| 1040 |  La tarea del alumno con hora de inicio no puede solaparse con el horario escolar |  400 |  El intervalo de una tarea de estudiante con hora se solapa con el horario `[09:00, 15:00)`. Las tareas sin hora se permiten y se colocan al final de la agenda. |  
+| 1040 |  La tarea del alumno no puede solaparse con el horario escolar |  400 |  El intervalo de una tarea de estudiante se solapa con el horario `[09:00, 15:00)`. |  
 | 1041 |  Un tutor no puede modificar una tarea creada por el personal del centro |  403 |  El tutor intenta editar una tarea individual cuyo autor es personal del centro. |
 | 1042 |  El catálogo ya contiene el máximo de 10 imágenes de contraseña |  409 |  Se intentó crear una imagen adicional cuando el catálogo ya alcanzó su límite. |
 | 1043 |  El personal solo puede modificar las tareas que él mismo ha asignado |  403 |  El miembro del personal intenta modificar una tarea individual creada por otra cuenta, incluida una tarea de clase mediante la ruta de edición individual. |
 | 1044 |  El alumno solo puede modificar las tareas creadas por él |  403 |  El alumno intenta modificar una tarea de su agenda que fue creada por otra cuenta. |
 | 1045 |  No se puede completar la tarea hasta haber completado todos sus pasos |  400 |  El alumno intentó marcar como completada una tarea que todavía tiene algún paso pendiente. |
 | 1046 |  El alumno solo puede añadir tareas y pasos desde los bancos predefinidos |  403 |  El ajuste `stud_access_predefined_tasks` está activo y se intentó crear una tarea o paso directamente, fuera del banco. |
+| 1047 |  No se puede iniciar la tarea antes de su fecha u hora de inicio sin haber completado la tarea anterior |  400 |  El alumno intentó iniciar una tarea antes de su fecha u hora de inicio programada cuando la tarea inmediatamente anterior visible aún no está completada. |
+| 1048 |  La tarea se solapa con otra tarea ya programada en ese horario |  409 |  Al modificar una tarea individual o de clase, el nuevo intervalo `[task_start_hour, task_start_hour + task_duration)` se solapa con otra tarea visible en la misma fecha. |
   
    
 **Errores internos**  

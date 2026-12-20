@@ -6,8 +6,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..errors import CatalogError, ErrorCode, success_response
-from ..task_indexing import calculate_task_index, lock_student_agendas
-from ..task_schedule import validate_task_schedule
+from ..task_schedule import (
+    ensure_no_task_overlap,
+    lock_student_agendas,
+    validate_task_schedule,
+)
 
 def _ensure_class(db: Session, class_name: str) -> dict:
     """Comprueba que exista la clase y devuelve sus datos de horario."""
@@ -292,22 +295,16 @@ def add_student(
                 {"class_name": class_name},
             ).mappings().all()
             for class_task in class_tasks:
-                task_index = calculate_task_index(
-                    db,
-                    student_username,
-                    class_task["task_date"],
-                    class_task["task_start_hour"],
-                )
                 db.execute(
                     text(
                         "INSERT INTO stud_task "
-                        "(stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk) "
-                        "VALUES (:student_username, :task_id, :task_index, :task_date, :class_name)"
+                        "(stud_usr_fk, task_id_fk, task_date, class_name_fk) "
+                        "VALUES (:student_username, :task_id, :task_date, :class_name) "
+                        "ON CONFLICT (stud_usr_fk, task_id_fk, task_date) DO NOTHING"
                     ),
                     {
                         "student_username": student_username,
                         "task_id": class_task["task_id_fk"],
-                        "task_index": task_index,
                         "task_date": class_task["task_date"],
                         "class_name": class_name,
                     },
@@ -494,11 +491,23 @@ def update_class_task(
     ).scalars().all()
     try:
         lock_student_agendas(db, students)
+        ensure_no_task_overlap(
+            db,
+            students,
+            task_date,
+            task_start_hour,
+            task_duration,
+            exclude_task_id=task_id,
+        )
+        old_start_hour = db.execute(
+            text("SELECT task_start_hour FROM Tasks WHERE task_id = :task_id"),
+            {"task_id": task_id},
+        ).scalar_one()
         removed = db.execute(
             text(
                 "DELETE FROM stud_task WHERE task_id_fk = :task_id "
                 "AND class_name_fk = :class_name "
-                "RETURNING stud_usr_fk, task_date, task_finished, task_status, "
+                "RETURNING stud_usr_fk, task_date, task_finished, task_visible, task_status, "
                 "task_remaining_seconds, task_started_at, task_scheduled_start_hour, "
                 "completed_date, carried_from_date"
             ),
@@ -509,6 +518,7 @@ def update_class_task(
         state_before = {
             row["stud_usr_fk"]: {
                 "task_finished": row["task_finished"],
+                "task_visible": row["task_visible"],
                 "task_status": row["task_status"],
                 "task_remaining_seconds": row["task_remaining_seconds"],
                 "task_started_at": row["task_started_at"],
@@ -543,36 +553,36 @@ def update_class_task(
             text("UPDATE class_task SET task_date = :task_date WHERE task_id_fk = :task_id"),
             {"task_date": task_date, "task_id": task_id},
         )
-        task_indexes = {}
+        same_hour = task_start_hour == old_start_hour
         for username in students:
             previous = state_before.get(username)
-            index = calculate_task_index(db, username, task_date, task_start_hour)
             db.execute(
                 text(
                     "INSERT INTO stud_task "
-                    "(stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk, "
-                    "task_finished, task_status, task_remaining_seconds, task_started_at, "
+                    "(stud_usr_fk, task_id_fk, task_date, class_name_fk, "
+                    "task_finished, task_visible, task_status, task_remaining_seconds, task_started_at, "
                     "task_scheduled_start_hour, completed_date, carried_from_date) "
-                    "VALUES (:student_username, :task_id, :task_index, :task_date, :class_name, "
-                    ":task_finished, :task_status, :task_remaining_seconds, :task_started_at, "
+                    "VALUES (:student_username, :task_id, :task_date, :class_name, "
+                    ":task_finished, :task_visible, :task_status, :task_remaining_seconds, :task_started_at, "
                     ":task_scheduled_start_hour, :completed_date, :carried_from_date)"
                 ),
                 {
                     "student_username": username,
                     "task_id": task_id,
-                    "task_index": index,
                     "task_date": task_date,
                     "class_name": class_name,
                     "task_finished": previous["task_finished"] if previous else False,
+                    "task_visible": previous["task_visible"] if (previous and same_hour) else True,
                     "task_status": previous["task_status"] if previous else "pending",
                     "task_remaining_seconds": previous["task_remaining_seconds"] if previous else None,
                     "task_started_at": previous["task_started_at"] if previous else None,
-                    "task_scheduled_start_hour": previous["task_scheduled_start_hour"] if previous else None,
+                    "task_scheduled_start_hour": (
+                        previous["task_scheduled_start_hour"] if (previous and same_hour) else None
+                    ),
                     "completed_date": previous["completed_date"] if previous else None,
                     "carried_from_date": previous["carried_from_date"] if previous else None,
                 },
             )
-            task_indexes[username] = index
         db.commit()
         task_data = dict(task)
         task_data["task_is_predefined"] = False
@@ -587,7 +597,6 @@ def update_class_task(
             ),
             class_name=class_name,
             task_date=task_date,
-            task_indexes=task_indexes,
         )
     except Exception:
         db.rollback()
@@ -650,7 +659,7 @@ def assign_task(
     staff_username: str,
     task_title: str,
     task_date: date,
-    task_start_hour: time | None,
+    task_start_hour: time,
     task_duration: int,
     alt_task_id_fk: int | None,
     task_pictogram_id: int | None = None,
@@ -683,10 +692,6 @@ def assign_task(
 
     try:
         lock_student_agendas(db, students)
-        task_indexes = {
-            username: calculate_task_index(db, username, task_date, task_start_hour)
-            for username in students
-        }
         task = db.execute(
             text(
                 "INSERT INTO Tasks "
@@ -718,14 +723,13 @@ def assign_task(
         db.execute(
             text(
                 "INSERT INTO stud_task "
-                "(stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk) "
-                "VALUES (:student_username, :task_id, :task_index, :task_date, :class_name)"
+                "(stud_usr_fk, task_id_fk, task_date, class_name_fk) "
+                "VALUES (:student_username, :task_id, :task_date, :class_name)"
             ),
             [
                 {
                     "student_username": username,
                     "task_id": task["task_id"],
-                    "task_index": task_indexes[username],
                     "task_date": task_date,
                     "class_name": class_name,
                 }
@@ -740,7 +744,6 @@ def assign_task(
             **task_data,
             class_name=class_name,
             students=students,
-            task_indexes=task_indexes,
             task_date=task_date,
         )
     except IntegrityError as exc:

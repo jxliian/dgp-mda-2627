@@ -210,13 +210,13 @@ INSERT INTO Tasks (
     ('Lavarse las manos en la cocina', 37324, 'abrir el grifo', TIME '10:30', 10, 'lucia', NULL),
     ('Regar el huerto', 2816, 'regar', TIME '09:00', 15, 'lucia', NULL),
     ('Leer los carteles del huerto', 7141, 'leer', TIME '10:30', 15, 'lucia', NULL),
-    ('Preparar el material para mañana', 4696, 'mochila', NULL, 10, 'lucia', NULL);
+    ('Preparar el material para mañana', 4696, 'mochila', TIME '12:00', 10, 'lucia', NULL);
 
 -- Plantilla visible en el banco; no se asigna a una agenda hasta que un alumno la elija.
 INSERT INTO Tasks (
     task_title, task_pictogram_id, task_pictogram_alt_text,
-    task_duration, task_creator, task_is_predefined, task_category
-) VALUES ('Preparar la mesa', 7431, 'preparar la mesa', 10, 'lucia', TRUE, 'Rutinas');
+    task_start_hour, task_duration, task_creator, task_is_predefined, task_category
+) VALUES ('Preparar la mesa', 7431, 'preparar la mesa', TIME '17:00', 10, 'lucia', TRUE, 'Rutinas');
 
 INSERT INTO Generic_Task (task_id_fk)
 SELECT task_id FROM Tasks;
@@ -271,14 +271,10 @@ FROM (VALUES
 ) AS asignacion(aula, titulo_tarea)
 JOIN Tasks AS tarea ON tarea.task_title = asignacion.titulo_tarea;
 
--- Cada alumno recibe las dos tareas de su aula con índice estable según la hora.
-INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk)
+-- Cada alumno recibe las dos tareas de su aula (el orden se determina por la hora de inicio).
+INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date, class_name_fk)
 SELECT matricula.stud_usr_fk,
        tarea.task_id,
-       (ROW_NUMBER() OVER (
-           PARTITION BY matricula.stud_usr_fk
-           ORDER BY tarea.task_start_hour, tarea.task_id
-       ) - 1)::INT,
        CURRENT_DATE,
        asignacion.class_name_fk
 FROM class_task AS asignacion
@@ -287,8 +283,8 @@ JOIN class_stud AS matricula
 JOIN Tasks AS tarea ON tarea.task_id = asignacion.task_id_fk;
 
 -- La misma tarea individual se asigna por separado a cada alumno.
-INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk)
-SELECT stud_usr, tarea.task_id, 2, CURRENT_DATE, NULL
+INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date, class_name_fk)
+SELECT stud_usr, tarea.task_id, CURRENT_DATE, NULL
 FROM Student
 CROSS JOIN Tasks AS tarea
 WHERE tarea.task_title = 'Preparar el material para mañana';

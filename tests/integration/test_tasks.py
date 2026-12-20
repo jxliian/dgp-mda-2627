@@ -64,10 +64,19 @@ def test_la_familia_crea_una_tarea_y_queda_en_la_agenda(client, count):
     ) == 1
 
 
-def test_la_familia_puede_crear_una_tarea_solo_con_duracion(client):
-    r = create_task(client, "madre", hora=None)
-    assert r.status_code == 201
-    assert r.json()["task_start_hour"] is None
+def test_la_familia_no_puede_crear_una_tarea_sin_hora_de_inicio(client, count):
+    r_omitida = create_task(client, "madre", hora=None)
+    assert r_omitida.status_code == 422
+    assert error_code(r_omitida) == 1005
+
+    r_null = client.post(
+        "/student-tasks/students/pablo",
+        json={"task_title": "Sin hora", "task_date": LUNES, "task_start_hour": None, "task_duration": 30},
+        headers=as_user("madre"),
+    )
+    assert r_null.status_code == 422
+    assert error_code(r_null) == 1005
+    assert count("Tasks") == 0
 
 
 @pytest.mark.parametrize(
@@ -176,6 +185,7 @@ def test_el_alumno_consulta_su_agenda_por_fecha(client):
         {"task_duration": 0},
         {"task_duration": "30"},
         {"task_date": "no-es-fecha"},
+        {"task_start_hour": None},
         {"task_start_hour": "25:00"},
         {"task_start_hour": "17:00+01:00"},
         {"campo_inventado": 1},
@@ -189,17 +199,16 @@ def test_crear_tarea_con_datos_invalidos(client, count, cambio):
     assert count("Tasks") == 0
 
 
-def test_la_agenda_queda_ordenada_por_hora(client, engine):
-    from sqlalchemy import text
-
+def test_la_agenda_queda_ordenada_por_hora(client):
     tarde = create_task(client, "madre", hora="18:00", titulo="Tarde").json()["task_id"]
     antes = create_task(client, "madre", hora="16:00", titulo="Antes").json()["task_id"]
-    sin_hora = create_task(client, "madre", hora=None, titulo="Sin hora").json()["task_id"]
-    with engine.connect() as conn:
-        orden = conn.execute(
-            text("SELECT task_id_fk FROM stud_task WHERE stud_usr_fk = 'pablo' ORDER BY task_index")
-        ).scalars().all()
-    assert orden == [antes, tarde, sin_hora]
+    noche = create_task(client, "madre", hora="20:00", titulo="Noche").json()["task_id"]
+
+    agenda = client.get(
+        "/student-tasks/me", params={"task_date": LUNES}, headers=as_user("pablo")
+    ).json()["tasks"]
+    assert [t["task_id"] for t in agenda] == [antes, tarde, noche]
+    assert all("task_index" not in t for t in agenda)
 
 
 def test_la_familia_no_crea_un_sabado_por_la_manana(client, count):
@@ -254,8 +263,8 @@ def test_tarea_de_clase_llega_a_todos_sus_alumnos(client, count):
 
 def test_el_personal_no_crea_una_tarea_solo_con_duracion(client, count):
     r = create_task(client, "lucia", hora=None, duracion=45)
-    assert r.status_code == 400
-    assert error_code(r) == 1023
+    assert r.status_code == 422
+    assert error_code(r) == 1005
     assert count("Tasks") == 0
 
 
@@ -1276,30 +1285,87 @@ def test_el_tutor_modifica_una_tarea_y_se_refleja_en_la_agenda(client, count):
     assert [t["task_title"] for t in agenda_nueva.json()["tasks"]] == ["Leer cómic"]
 
 
-def test_el_tutor_puede_quitar_hora_y_reordena_la_agenda(client, engine):
-    from sqlalchemy import text
-
+def test_el_tutor_no_puede_quitar_hora_y_cambiar_hora_reordena_la_agenda(client):
     primera = create_task(client, "madre", hora="16:00", titulo="Primera").json()["task_id"]
     segunda = create_task(client, "madre", hora="18:00", titulo="Segunda").json()["task_id"]
 
-    r = update_task(client, "madre", primera, hora=None, duracion=25, titulo="Sin hora")
-    assert r.status_code == 200
-    assert r.json()["task_start_hour"] is None
+    r_null = update_task(client, "madre", primera, hora=None, duracion=25, titulo="Sin hora")
+    assert r_null.status_code == 422
+    assert error_code(r_null) == 1005
 
+    r_mover = update_task(client, "madre", primera, hora="19:00", duracion=25, titulo="Movida")
+    assert r_mover.status_code == 200
+    assert r_mover.json()["task_start_hour"] == "19:00:00"
+
+    agenda = client.get(
+        "/student-tasks/me", params={"task_date": LUNES}, headers=as_user("pablo")
+    ).json()["tasks"]
+    assert [t["task_id"] for t in agenda] == [segunda, primera]
+
+
+def test_modificar_tarea_rechaza_solape_y_permite_tareas_consecutivas(client, engine):
+    primera = create_task(client, "madre", hora="16:00", duracion=30, titulo="Primera").json()["task_id"]
+    segunda = create_task(client, "madre", hora="18:00", duracion=30, titulo="Segunda").json()["task_id"]
+
+    # Solape parcial (17:45-18:15 se solapa con 18:00-18:30) -> 409 / 1048.
+    r_solape = update_task(client, "madre", primera, hora="17:45", duracion=30, titulo="Solapada")
+    assert r_solape.status_code == 409
+    assert error_code(r_solape) == 1048
+
+    # Solape exacto (18:00-18:30) -> 409 / 1048.
+    r_exacto = update_task(client, "madre", primera, hora="18:00", duracion=30, titulo="Exacta")
+    assert r_exacto.status_code == 409
+    assert error_code(r_exacto) == 1048
+
+    # Consecutiva justa (18:30-19:00, empieza justo cuando acaba 18:00-18:30) -> 200 y reordena.
+    r_ok = update_task(client, "madre", primera, hora="18:30", duracion=30, titulo="Después")
+    assert r_ok.status_code == 200
+    agenda = client.get(
+        "/student-tasks/me", params={"task_date": LUNES}, headers=as_user("pablo")
+    ).json()["tasks"]
+    assert [t["task_id"] for t in agenda] == [segunda, primera]
+
+    # También valida solapes al editar una tarea propia del alumno.
+    propia = client.post(
+        "/student-tasks/me",
+        json={"task_title": "Propia", "task_date": LUNES, "task_start_hour": "20:00", "task_duration": 30},
+        headers=as_user("pablo"),
+    ).json()["task_id"]
+    r_alumno_solape = client.put(
+        f"/student-tasks/me/{propia}",
+        params={"task_date": LUNES},
+        json={"task_title": "Propia", "task_date": LUNES, "task_start_hour": "18:45", "task_duration": 30},
+        headers=as_user("pablo"),
+    )
+    assert r_alumno_solape.status_code == 409
+    assert error_code(r_alumno_solape) == 1048
+
+    # También valida solapes al editar una tarea de clase contra cualquier alumno de la clase.
+    assert client.post("/classes/1A/students/ana", headers=as_user("lucia")).status_code == 201
+    grupal = client.post(
+        "/classes/1A/tasks",
+        json={"task_title": "Plástica", "task_date": LUNES, "task_start_hour": "10:00", "task_duration": 30},
+        headers=as_user("lucia"),
+    ).json()["task_id"]
+    create_task(client, "lucia", alumno="ana", hora="11:00", duracion=30, titulo="Refuerzo Ana")
+
+    r_clase_solape = client.put(
+        f"/classes/1A/tasks/{grupal}",
+        json={"task_title": "Plástica", "task_date": LUNES, "task_start_hour": "10:45", "task_duration": 30},
+        headers=as_user("lucia"),
+    )
+    assert r_clase_solape.status_code == 409
+    assert error_code(r_clase_solape) == 1048
     with engine.connect() as conn:
-        orden = conn.execute(
-            text(
-                "SELECT task_id_fk FROM stud_task "
-                "WHERE stud_usr_fk = 'pablo' AND task_date = :d ORDER BY task_index"
-            ),
-            {"d": LUNES},
-        ).scalars().all()
-    assert orden == [segunda, primera]
+        hora_clase = conn.execute(
+            text("SELECT task_start_hour FROM Tasks WHERE task_id = :t"), {"t": grupal}
+        ).scalar_one()
+    assert str(hora_clase) == "10:00:00"
 
 
 @pytest.mark.parametrize(
     "hora, duracion",
-    [("08:30", 30), ("15:00", 30), ("17:00", 45), (None, 20)],
+    [("08:30", 30), ("15:00", 30), ("17:00", 45)],
 )
 def test_el_tutor_modifica_tareas_fuera_del_horario_escolar(client, hora, duracion):
     tarea = create_task(client, "madre", hora="17:00", titulo="Tarde").json()["task_id"]
@@ -1340,8 +1406,8 @@ def test_el_tutor_no_modifica_una_tarea_ya_programada_en_horario_escolar(client,
         conn.execute(text("INSERT INTO Generic_Task (task_id_fk) VALUES (:t)"), {"t": task_id})
         conn.execute(
             text(
-                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date) "
-                "VALUES ('pablo', :t, 0, :d)"
+                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date) "
+                "VALUES ('pablo', :t, :d)"
             ),
             {"t": task_id, "d": LUNES},
         )
@@ -1376,8 +1442,8 @@ def test_el_tutor_no_puede_modificar_tarea_creada_por_personal(client, engine):
         )
         conn.execute(
             text(
-                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date) "
-                "VALUES ('pablo', :t, 1, :d)"
+                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date) "
+                "VALUES ('pablo', :t, :d)"
             ),
             {"t": tarea_staff_tarde, "d": LUNES},
         )
@@ -1459,6 +1525,7 @@ def test_el_alumno_ve_en_su_agenda_los_cambios_hechos_por_el_tutor(client):
         {"task_duration": -15},
         {"task_duration": "30"},
         {"task_date": "no-es-fecha"},
+        {"task_start_hour": None},
         {"task_start_hour": "25:00"},
         {"task_start_hour": "17:00+01:00"},
         {"campo_inventado": 1},
@@ -1500,7 +1567,7 @@ def test_el_personal_modifica_solo_tareas_individuales_en_horario_escolar(client
     assert r.json()["task_title"] == "Fichas 2"
     assert r.json()["task_start_hour"] == "11:30:00"
 
-    # Tarea propia ya almacenada fuera de horario escolar o sin hora: se rechaza por horario.
+    # Tarea propia ya almacenada fuera de horario escolar: se rechaza por horario.
     with engine.begin() as conn:
         fuera_propia = conn.execute(
             text(
@@ -1508,29 +1575,18 @@ def test_el_personal_modifica_solo_tareas_individuales_en_horario_escolar(client
                 "VALUES ('Fuera', '17:00:00', 20, 'lucia') RETURNING task_id"
             )
         ).scalar_one()
-        sin_hora_propia = conn.execute(
+        conn.execute(text("INSERT INTO Generic_Task (task_id_fk) VALUES (:t)"), {"t": fuera_propia})
+        conn.execute(
             text(
-                "INSERT INTO Tasks (task_title, task_start_hour, task_duration, task_creator) "
-                "VALUES ('Sin hora', NULL, 20, 'lucia') RETURNING task_id"
-            )
-        ).scalar_one()
-        for idx, tid in enumerate((fuera_propia, sin_hora_propia), start=10):
-            conn.execute(text("INSERT INTO Generic_Task (task_id_fk) VALUES (:t)"), {"t": tid})
-            conn.execute(
-                text(
-                    "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date) "
-                    "VALUES ('pablo', :t, :idx, :d)"
-                ),
-                {"t": tid, "idx": idx, "d": LUNES},
-            )
+                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date) "
+                "VALUES ('pablo', :t, :d)"
+            ),
+            {"t": fuera_propia, "d": LUNES},
+        )
 
     r_fuera = update_task(client, "lucia", fuera_propia, hora="10:00", duracion=20)
     assert r_fuera.status_code == 400
     assert error_code(r_fuera) == 1023
-
-    r_sin_hora = update_task(client, "lucia", sin_hora_propia, hora="10:00", duracion=20)
-    assert r_sin_hora.status_code == 400
-    assert error_code(r_sin_hora) == 1023
 
     grupal = client.post(
         "/classes/1A/tasks",
@@ -1561,7 +1617,7 @@ def test_el_personal_modifica_tareas_propias_dentro_del_horario_escolar(client, 
 
 @pytest.mark.parametrize(
     "hora, duracion",
-    [("08:30", 31), ("08:59", 30), ("14:30", 31), ("15:00", 10), ("17:00", 30), (None, 20)],
+    [("08:30", 31), ("08:59", 30), ("14:30", 31), ("15:00", 10), ("17:00", 30)],
 )
 def test_el_personal_no_modifica_hacia_fuera_del_horario_escolar(client, engine, hora, duracion):
     tarea = create_task(client, "lucia", hora="10:00", duracion=30, titulo="Taller").json()["task_id"]
@@ -1574,6 +1630,18 @@ def test_el_personal_no_modifica_hacia_fuera_del_horario_escolar(client, engine,
             text("SELECT task_title FROM Tasks WHERE task_id = :t"), {"t": tarea}
         ).scalar_one()
     assert titulo == "Taller"
+
+
+def test_el_personal_no_puede_quitar_hora_al_modificar(client, engine):
+    tarea = create_task(client, "lucia", hora="10:00", duracion=30, titulo="Taller").json()["task_id"]
+    r = update_task(client, "lucia", tarea, hora=None, duracion=20, titulo="Sin hora")
+    assert r.status_code == 422
+    assert error_code(r) == 1005
+    with engine.connect() as conn:
+        hora_guardada = conn.execute(
+            text("SELECT task_start_hour FROM Tasks WHERE task_id = :t"), {"t": tarea}
+        ).scalar_one()
+    assert str(hora_guardada) == "10:00:00"
 
 
 def test_el_personal_no_puede_modificar_tareas_asignadas_por_otra_persona(client, engine):
@@ -1727,6 +1795,7 @@ def test_el_alumno_ve_en_su_agenda_los_cambios_hechos_por_el_personal(client, en
         {"task_duration": -10},
         {"task_duration": "30"},
         {"task_date": "no-es-fecha"},
+        {"task_start_hour": None},
         {"task_start_hour": "25:00"},
         {"task_start_hour": "10:00+01:00"},
         {"campo_inventado": 1},
@@ -1888,18 +1957,18 @@ def test_el_alumno_modifica_su_propia_tarea_y_ve_los_cambios_en_su_agenda(client
     assert tareas_lunes[0]["task_duration"] == 35
     assert tareas_lunes[0]["task_finished"] is True
 
-    # También puede moverla a otro día o quitarle la hora fija.
+    # También puede moverla a otro día indicando una nueva hora válida.
     r_otro_dia = update_my_task(
         client,
         tarea,
         fecha_origen=LUNES,
         fecha_nueva="2026-11-17",
-        hora=None,
+        hora="17:15",
         duracion=25,
         titulo="Colorear",
     )
     assert r_otro_dia.status_code == 200
-    assert r_otro_dia.json()["task_start_hour"] is None
+    assert r_otro_dia.json()["task_start_hour"] == "17:15:00"
     assert r_otro_dia.json()["task_finished"] is False
 
     assert client.get(
@@ -1912,7 +1981,7 @@ def test_el_alumno_modifica_su_propia_tarea_y_ve_los_cambios_en_su_agenda(client
     assert len(agenda_martes) == 1
     assert agenda_martes[0]["task_id"] == tarea
     assert agenda_martes[0]["task_title"] == "Colorear"
-    assert agenda_martes[0]["task_start_hour"] is None
+    assert agenda_martes[0]["task_start_hour"] == "17:15:00"
     assert agenda_martes[0]["task_duration"] == 25
     assert agenda_martes[0]["task_finished"] is False
 
@@ -1958,8 +2027,10 @@ def test_el_alumno_solo_puede_modificar_tareas_creadas_por_el(client, engine):
     "payload",
     [
         {"task_date": LUNES, "task_duration": 30},
-        {"task_title": "Sin fecha", "task_duration": 30},
-        {"task_title": "Sin duración", "task_date": LUNES},
+        {"task_title": "Sin fecha", "task_start_hour": "18:00", "task_duration": 30},
+        {"task_title": "Sin duración", "task_date": LUNES, "task_start_hour": "18:00"},
+        {"task_title": "Sin hora", "task_date": LUNES, "task_duration": 30},
+        {"task_title": "Hora nula", "task_date": LUNES, "task_start_hour": None, "task_duration": 30},
         {"task_title": "   ", "task_date": LUNES, "task_start_hour": "18:00", "task_duration": 30},
         {"task_title": "x" * 101, "task_date": LUNES, "task_start_hour": "18:00", "task_duration": 30},
         {"task_title": "Válida", "task_date": LUNES, "task_start_hour": "18:00", "task_duration": 0},

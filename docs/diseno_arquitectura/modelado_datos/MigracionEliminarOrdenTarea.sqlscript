@@ -1,0 +1,21 @@
+-- Elimina el campo redundante task_index de stud_task y actualiza su clave primaria.
+-- Puede ejecutarse repetidamente de forma segura.
+
+BEGIN;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'stud_task'
+          AND column_name = 'task_index'
+    ) THEN
+        ALTER TABLE stud_task DROP CONSTRAINT IF EXISTS stud_task_pkey;
+        ALTER TABLE stud_task DROP COLUMN task_index;
+        ALTER TABLE stud_task ADD PRIMARY KEY (stud_usr_fk, task_id_fk, task_date);
+    END IF;
+END $$;
+
+COMMIT;

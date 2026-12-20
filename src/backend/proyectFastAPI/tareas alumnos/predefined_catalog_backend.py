@@ -36,7 +36,7 @@ class PredefinedTaskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     task_title: str = Field(strict=True, min_length=1, max_length=100)
     task_duration: StrictInt = Field(gt=0)
-    task_start_hour: time | None = None
+    task_start_hour: time
     task_pictogram_id: StrictInt | None = Field(default=None, gt=0)
     task_pictogram_alt_text: str | None = Field(default=None, max_length=255)
     task_category: str | None = Field(default=None, max_length=100)
@@ -47,6 +47,13 @@ class PredefinedTaskRequest(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("El título no puede estar vacío")
+        return value
+
+    @field_validator("task_start_hour")
+    @classmethod
+    def validate_start_hour(cls, value: time) -> time:
+        if value.utcoffset() is not None:
+            raise ValueError("La hora debe expresarse sin zona horaria")
         return value
 
     @field_validator("task_category", "task_pictogram_alt_text")
@@ -73,6 +80,13 @@ class UpdatePredefinedTaskRequest(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("El título no puede estar vacío")
+        return value
+
+    @field_validator("task_start_hour")
+    @classmethod
+    def validate_updated_start_hour(cls, value: time | None) -> time | None:
+        if value is not None and value.utcoffset() is not None:
+            raise ValueError("La hora debe expresarse sin zona horaria")
         return value
 
     @field_validator("task_category", "task_pictogram_alt_text")
@@ -125,6 +139,13 @@ class AddPredefinedTaskRequest(BaseModel):
     task_date: date
     task_start_hour: time | None = None
 
+    @field_validator("task_start_hour")
+    @classmethod
+    def validate_start_hour(cls, value: time | None) -> time | None:
+        if value is not None and value.utcoffset() is not None:
+            raise ValueError("La hora debe expresarse sin zona horaria")
+        return value
+
 
 @router.get("/predefined-tasks")
 def get_predefined_tasks(db: Session = Depends(get_db), user: dict = Depends(get_current_user)) -> dict:
@@ -145,7 +166,10 @@ def update_predefined_task(task_id: Annotated[int, Path(gt=0)], payload: UpdateP
                            db: Session = Depends(get_db), user: dict = Depends(get_current_user)) -> dict:
     _adult(user)
     changes = payload.model_dump(exclude_unset=True)
-    if any(changes.get(field, True) is None for field in ("task_title", "task_duration")):
+    if any(
+        changes.get(field, True) is None
+        for field in ("task_title", "task_duration", "task_start_hour")
+    ):
         raise_api_error(ErrorCode.INVALID_REQUEST)
     if "task_title" in changes and changes["task_title"] is not None:
         changes["task_title"] = changes["task_title"].strip()

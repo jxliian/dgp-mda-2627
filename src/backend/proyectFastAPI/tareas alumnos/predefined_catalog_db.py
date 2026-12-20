@@ -6,8 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..errors import CatalogError, ErrorCode, success_response
-from ..task_indexing import calculate_task_index, lock_student_agendas
-from ..task_schedule import validate_task_schedule
+from ..task_schedule import lock_student_agendas, validate_task_schedule
 
 
 def _management_role(role: str) -> None:
@@ -33,10 +32,12 @@ def list_predefined_tasks(db: Session) -> dict:
 
 
 def create_predefined_task(db: Session, role: str, username: str, title: str,
-                           duration: int, start_hour: time | None,
+                           duration: int, start_hour: time,
                            pictogram_id: int | None, pictogram_alt_text: str | None,
                            category: str | None) -> dict:
     _management_role(role)
+    if start_hour is None or duration is None or duration <= 0:
+        raise CatalogError(ErrorCode.INVALID_REQUEST)
     row = db.execute(text(
         "INSERT INTO Tasks (task_title, task_start_hour, task_duration, task_creator, "
         "task_pictogram_id, task_pictogram_alt_text, task_is_predefined, task_category) "
@@ -59,6 +60,12 @@ def update_predefined_task(db: Session, role: str, task_id: int, changes: dict) 
     changes = {key: value for key, value in changes.items() if key in allowed}
     if not changes:
         raise CatalogError(ErrorCode.NO_UPDATE_FIELDS)
+    if "task_start_hour" in changes and changes["task_start_hour"] is None:
+        raise CatalogError(ErrorCode.INVALID_REQUEST)
+    if "task_duration" in changes and (
+        changes["task_duration"] is None or changes["task_duration"] <= 0
+    ):
+        raise CatalogError(ErrorCode.INVALID_REQUEST)
     if "task_pictogram_alt_text" in changes and changes["task_pictogram_alt_text"] is not None:
         pictogram_id = changes.get("task_pictogram_id")
         if "task_pictogram_id" not in changes:
@@ -109,7 +116,6 @@ def add_predefined_task(db: Session, username: str, template_id: int, task_date:
     validate_task_schedule("student", effective_hour, template["task_duration"])
     try:
         lock_student_agendas(db, [username])
-        index = calculate_task_index(db, username, task_date, effective_hour)
         task = db.execute(text(
             "INSERT INTO Tasks (task_title, task_pictogram_id, task_pictogram_alt_text, "
             "task_image, task_image_alt_text, task_start_hour, task_duration, task_creator, "
@@ -123,9 +129,9 @@ def add_predefined_task(db: Session, username: str, template_id: int, task_date:
             "username": username}).scalar_one()
         db.execute(text("INSERT INTO Generic_Task (task_id_fk) VALUES (:task_id)"), {"task_id": task})
         db.execute(text(
-            "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date) "
-            "VALUES (:username, :task_id, :task_index, :task_date)"
-        ), {"username": username, "task_id": task, "task_index": index, "task_date": task_date})
+            "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date) "
+            "VALUES (:username, :task_id, :task_date)"
+        ), {"username": username, "task_id": task, "task_date": task_date})
         db.execute(text(
             "INSERT INTO Steps (step_description, step_pictogram_id, step_pictogram_alt_text, "
             "step_image, step_image_alt_text, step_finished, step_index, generic_task_id_fk, "
@@ -136,8 +142,9 @@ def add_predefined_task(db: Session, username: str, template_id: int, task_date:
         ), {"new_task_id": task, "template_id": template_id})
         db.commit()
         return success_response(task_id=task, task_title=template["task_title"],
-                                task_date=task_date, task_index=index, task_start_hour=effective_hour,
-                                task_duration=template["task_duration"], task_is_predefined=False)
+                                task_date=task_date, task_start_hour=effective_hour,
+                                task_duration=template["task_duration"], task_is_predefined=False,
+                                task_visible=True)
     except Exception:
         db.rollback()
         raise
@@ -239,7 +246,8 @@ def add_predefined_step(db: Session, username: str, task_id: int, step_id: int,
             "(SELECT alt_task_start_hour FROM Alt_Tasks alt WHERE alt.alt_task_id = task.alt_task_id_fk) AS alt_start_hour, "
             "(SELECT alt_task_duration FROM Alt_Tasks alt WHERE alt.alt_task_id = task.alt_task_id_fk) AS alt_duration, "
             "(SELECT alt_task_creator FROM Alt_Tasks alt WHERE alt.alt_task_id = task.alt_task_id_fk) AS alt_creator, "
-            "assigned.task_index, assigned.class_name_fk, assigned.task_finished, assigned.task_status, "
+            "assigned.class_name_fk, assigned.task_finished, assigned.task_visible, "
+            "assigned.task_status, "
             "assigned.task_remaining_seconds, assigned.task_started_at, assigned.task_scheduled_start_hour, "
             "assigned.completed_date, assigned.carried_from_date, "
             "(SELECT COUNT(*) FROM stud_task other WHERE other.task_id_fk = task.task_id "
@@ -249,7 +257,7 @@ def add_predefined_step(db: Session, username: str, task_id: int, step_id: int,
             "WHERE task.task_id = :task_id AND assigned.stud_usr_fk = :username "
             "AND assigned.task_date = :task_date FOR UPDATE OF task, assigned"
         ), {"task_id": task_id, "username": username, "task_date": task_date}).mappings().first()
-        if assigned is None:
+        if assigned is None or not assigned["task_visible"]:
             raise CatalogError(ErrorCode.TASK_NOT_FOUND)
         target_task_id = task_id
         if assigned["class_name_fk"] is not None or assigned["assignment_count"] > 1:
@@ -299,16 +307,16 @@ def add_predefined_step(db: Session, username: str, task_id: int, step_id: int,
                     ), {"username": username, "step_id": new_step_id, "task_date": task_date})
             db.execute(text(
                 "DELETE FROM stud_task WHERE stud_usr_fk = :username AND task_id_fk = :old_task_id "
-                "AND task_index = :task_index AND task_date = :task_date"
-            ), {"username": username, "old_task_id": task_id, "task_index": assigned["task_index"],
-                "task_date": task_date})
+                "AND task_date = :task_date"
+            ), {"username": username, "old_task_id": task_id, "task_date": task_date})
             db.execute(text(
-                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date, task_finished, "
+                "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_date, task_finished, task_visible, "
                 "task_status, task_remaining_seconds, task_started_at, task_scheduled_start_hour, "
-                "completed_date, carried_from_date) VALUES (:username, :task_id, :task_index, :task_date, "
-                ":finished, :status, :remaining, :started_at, :scheduled_start, :completed_date, :carried_from)"
-            ), {"username": username, "task_id": target_task_id, "task_index": assigned["task_index"],
-                "task_date": task_date, "finished": assigned["task_finished"], "status": assigned["task_status"],
+                "completed_date, carried_from_date) VALUES (:username, :task_id, :task_date, "
+                ":finished, :visible, :status, :remaining, :started_at, :scheduled_start, :completed_date, :carried_from)"
+            ), {"username": username, "task_id": target_task_id,
+                "task_date": task_date, "finished": assigned["task_finished"], "visible": assigned["task_visible"],
+                "status": assigned["task_status"],
                 "remaining": assigned["task_remaining_seconds"], "started_at": assigned["task_started_at"],
                 "scheduled_start": assigned["task_scheduled_start_hour"],
                 "completed_date": assigned["completed_date"], "carried_from": assigned["carried_from_date"]})
