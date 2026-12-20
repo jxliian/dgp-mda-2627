@@ -378,3 +378,16 @@ Estas pruebas crean exclusivamente `autovida_test` con el esquema y la migració
 Capturas de Chrome con datos ficticios: [portada](previews/portada.png), [administración](previews/administracion.png), [editor de tareas](previews/crear_tarea.png) y [ejecución de un paso](previews/paso.png).
 
 Evidencia histórica: la revisión anterior registró análisis, pruebas Flutter/backend y recorridos en Chrome. Para resultados vigentes, consultar la sección «Evidencias de revisión» de la [guía técnica](../../docs/explicacion%20frontend/GUIA_FRONTEND.md), que separa expresamente esa evidencia histórica de las comprobaciones del árbol actual. No se ha validado el uso con alumnado real ni con tecnologías de apoyo en tabletas físicas.
+
+### Presentación de los avisos de tareas
+
+Los avisos conservan su cálculo, antelación, activación y deduplicación existentes en `AppState`. La presentación se gestiona en `TaskReminderHost`: usa notificaciones del sistema en web cuando el navegador concede permiso y acepta la entrega; en los demás casos muestra un diálogo con la tarea, la hora y «Entendido». El popup solo ofrece «Entendido». Si el navegador ya tiene permiso se usa la notificación de sistema; si no, se conserva el popup sin solicitar permisos.
+
+La integración web requiere HTTPS o localhost y las API Notifications y Service Worker del navegador. El worker de avisos usa un ámbito separado para conservar el worker de Flutter. No hay suscripciones push ni cambios de API o BD: sigue siendo necesario que la aplicación esté ejecutándose para detectar las tareas. En las aplicaciones nativas se utiliza el popup. El aspecto y la visibilidad de las notificaciones del sistema dependen del navegador y los ajustes del dispositivo.
+
+Pruebas de presentación e integración web:
+
+```bash
+flutter test --no-pub test/task_notification_presentation_test.dart test/student_notices_test.dart test/associated_access_settings_test.dart
+node --test test/task_notifications_browser_test.cjs
+```
