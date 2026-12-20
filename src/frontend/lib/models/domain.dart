@@ -61,6 +61,8 @@ class AccessSettings {
     'stud_access_talkback': false,
     'stud_access_profile_mod': false,
     'stud_access_task_mod': false,
+    // El alumno solo puede crear tareas desde el banco predefinido.
+    'stud_access_predefined_tasks': false,
     'stud_access_img_pwd': false,
     // Qué ve el alumno nada más entrar: sus tareas de hoy o el selector de
     // día. El servidor lo crea en `true`, igual que aquí.
@@ -201,6 +203,21 @@ class TaskStep {
 
   /// Pictograma de ARASAAC del paso; el servidor solo guarda el número.
   final int? pictogramId;
+  /// Texto breve para identificar visualmente el paso.
+  /// La API actual solo envía `step_description`, no `step_title`; por eso se
+  /// usa la descripción como título visible en vez del marcador «Paso N».
+  String get displayTitle {
+    final visible = title.trim();
+    final descripcion = description.trim();
+    final esMarcador = RegExp(
+      r'^Paso\s+\d+$',
+      caseSensitive: false,
+    ).hasMatch(visible);
+    if (visible.isNotEmpty && !esMarcador) return visible;
+    if (descripcion.isNotEmpty) return descripcion;
+    return visible;
+  }
+
   factory TaskStep.fromJson(Json json) => TaskStep(
     id: json['step_id'] as int,
     genericTaskId: json['generic_task_id_fk'] as int?,
@@ -621,6 +638,73 @@ class TaskDraft {
         )
         .toList(),
   };
+}
+
+/// Elementos del catálogo que el alumno puede añadir a su agenda.
+/// Las imágenes y pictogramas se muestran con el componente común y el
+/// proveedor compartido de contenido visual.
+abstract class PredefinedCatalogItem {
+  const PredefinedCatalogItem({
+    required this.id,
+    required this.title,
+    this.category,
+    this.pictogramId,
+    this.imageUrl,
+    this.imageAlt,
+  });
+
+  final int id;
+  final String title;
+  final String? category;
+  final int? pictogramId;
+  final String? imageUrl;
+  final String? imageAlt;
+}
+
+class PredefinedTaskTemplate extends PredefinedCatalogItem {
+  const PredefinedTaskTemplate({
+    required super.id,
+    required super.title,
+    required this.duration,
+    super.category,
+    super.pictogramId,
+    super.imageUrl,
+    super.imageAlt,
+  });
+
+  final int duration;
+
+  factory PredefinedTaskTemplate.fromJson(Json json) =>
+      PredefinedTaskTemplate(
+        id: json['task_id'] as int,
+        title: json['task_title'] as String? ?? 'Tarea',
+        duration: (json['task_duration'] as num?)?.toInt() ?? 0,
+        category: json['task_category'] as String?,
+        pictogramId: json['task_pictogram_id'] as int?,
+        imageUrl: json['image_url'] as String?,
+        imageAlt: json['task_image_alt_text'] as String?,
+      );
+}
+
+class PredefinedStepTemplate extends PredefinedCatalogItem {
+  const PredefinedStepTemplate({
+    required super.id,
+    required super.title,
+    super.category,
+    super.pictogramId,
+    super.imageUrl,
+    super.imageAlt,
+  });
+
+  factory PredefinedStepTemplate.fromJson(Json json) =>
+      PredefinedStepTemplate(
+        id: json['step_id'] as int,
+        title: json['step_description'] as String? ?? 'Paso',
+        category: json['step_category'] as String?,
+        pictogramId: json['step_pictogram_id'] as int?,
+        imageUrl: json['image_url'] as String?,
+        imageAlt: json['step_image_alt_text'] as String?,
+      );
 }
 
 String isoDate(DateTime date) =>

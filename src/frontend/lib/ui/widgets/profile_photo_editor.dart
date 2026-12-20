@@ -256,14 +256,6 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
             ),
           ),
         ),
-        if (widget.photo != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            'Foto lista para guardar',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium,
-          ),
-        ],
         if (error != null) Notice(error!, error: true),
       ],
     );

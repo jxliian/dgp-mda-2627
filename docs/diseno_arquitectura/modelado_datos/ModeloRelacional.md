@@ -1,3 +1,7 @@
+# LLM: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
+# coherencia, reutilización, hardcodeo mínimo, ARASAAC compartido y revisión.
+# Preguntar ante ambigüedades; documentar permisos y alcance global con claridad.
+
 # Modelo relacional de cuentas y perfiles
 
 La foto de perfil pertenece a la entidad común `users`. Las especializaciones de rol heredan esa propiedad al referenciar `users.username`. Tanto `Avatar` como `passwords` almacenan un `alt_text` obligatorio y no vacío para cada imagen.
@@ -91,7 +95,7 @@ erDiagram
 
 ## Banco de tareas y pasos predefinidos
 
-`Student.stud_access_predefined_tasks` (por defecto `FALSE`) indica que el alumno no puede crear tareas ni pasos desde cero y debe añadirlos desde los bancos. Los tutores y el personal administran los bancos; cualquier usuario autenticado puede consultarlos y todos los alumnos pueden añadir sus elementos a su agenda. El alumno, su tutor asociado, el personal que comparte clase con él y el administrador pueden modificar los ajustes de accesibilidad del perfil, respetando los permisos específicos de cada campo.
+`Student.stud_access_predefined_tasks` (por defecto `FALSE`) obliga al alumno a añadir tareas y pasos desde los bancos en lugar de crearlos directamente en su agenda. Cuando está activo, también le permite crear nuevas plantillas globales de tarea y paso; quedan visibles para todos los usuarios autenticados y no se asignan automáticamente a ninguna agenda. Los tutores y el personal siguen siendo los únicos que pueden modificar o borrar plantillas existentes y gestionar sus imágenes. Cualquier usuario autenticado puede consultar los bancos y todos los alumnos pueden añadir sus elementos a su agenda. El alumno, su tutor asociado, el personal que comparte clase con él y el administrador pueden modificar los ajustes de accesibilidad del perfil, respetando los permisos específicos de cada campo.
 
 `Tasks.task_is_predefined` y `Steps.step_is_predefined` identifican las plantillas; ambos campos son opcionales y tienen `FALSE` por defecto. `task_category` y `step_category` son opcionales y solo se aceptan en filas predefinidas. Una tarea predefinida es una fila de `Tasks`/`Generic_Task` sin asignación en `stud_task`. Un paso predefinido es una fila de `Steps` independiente, con `generic_task_id_fk = NULL`; el `CHECK` exige que toda fila de paso sin tarea pertenezca al banco. Al añadir una tarea, el backend copia sus datos a una tarea individual de agenda y copia sus pasos asociados, si los hubiera. Al añadir un paso, copia contenido, pictograma e imagen y le asigna el siguiente índice. La copia no comparte el progreso con el banco ni altera la plantilla.
 

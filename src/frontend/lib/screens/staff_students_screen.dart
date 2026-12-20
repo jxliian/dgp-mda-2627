@@ -47,7 +47,10 @@ class _StaffStudentsScreenState extends State<StaffStudentsScreen> {
           const SizedBox(height: 16),
           LoadPanel<List<AppUser>>(
             key: ValueKey(revision),
-            load: () => state.repository.linkedStudents(state.user!),
+            load: () => state.repository.linkedStudents(
+              state.user!,
+              includeAccessibility: true,
+            ),
             builder: (alumnos) => StudentGrid(
               key: ValueKey(busqueda),
               students: filterStudents(alumnos, busqueda),
@@ -85,7 +88,10 @@ class _FamilyStudentsScreenState extends State<FamilyStudentsScreen> {
       subtitle: state.user!.displayName,
       child: LoadPanel<List<AppUser>>(
         key: ValueKey(revision),
-        load: () => state.repository.linkedStudents(state.user!),
+        load: () => state.repository.linkedStudents(
+          state.user!,
+          includeAccessibility: true,
+        ),
         builder: (alumnos) => StudentGrid(
           students: alumnos,
           onReturn: () => setState(() => revision++),

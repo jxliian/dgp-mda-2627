@@ -1,4 +1,7 @@
+# LLM: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
+# hardcodeo, ARASAAC compartido y revisión; comprueba permisos y agenda separada.
 """Pruebas de API del banco de tareas y pasos predefinidos."""
+
 import base64
 from urllib.parse import unquote
 
@@ -86,10 +89,43 @@ def test_parent_y_staff_gestionan_y_todos_los_roles_consultan_el_banco(client):
 
 
 @pytest.mark.parametrize("username", ["admin", "pablo"])
-def test_solo_tutores_y_personal_pueden_gestionar_plantillas(client, username):
-    response = create_template_task(client, user=username)
-    assert response.status_code == 403
-    assert error_code(response) == 1017
+def test_admin_y_alumno_sin_permiso_no_pueden_crear_plantillas(client, engine, username):
+    set_student_access(engine, username="pablo", predefined=False)
+    task = create_template_task(client, user=username)
+    step = create_template_step(client, user=username)
+    assert task.status_code == step.status_code == 403
+    assert error_code(task) == error_code(step) == 1017
+
+
+def test_alumno_no_puede_crear_plantillas_del_banco(client, engine):
+    set_student_access(engine, username="pablo", predefined=True, task_mod=False)
+    task = client.post(
+        "/student-tasks/predefined-tasks",
+        json={
+            "task_title": "Preparar la mesa",
+            "task_duration": 15,
+        },
+        headers=as_user("pablo"),
+    )
+    step = client.post(
+        "/student-tasks/predefined-steps",
+        json={
+            "step_description": "Poner los cubiertos",
+        },
+        headers=as_user("pablo"),
+    )
+
+    assert task.status_code == step.status_code == 403
+    assert error_code(task) == error_code(step) == 1017
+    assert client.get(task_entry["image_url"], headers=as_user("lucia")).status_code == 200
+    assert client.get(step_entry["image_url"], headers=as_user("madre")).status_code == 200
+
+    with engine.connect() as conn:
+        assigned = conn.execute(
+            text("SELECT COUNT(*) FROM stud_task WHERE stud_usr_fk = 'pablo' AND task_id_fk = :id"),
+            {"id": task.json()["task_id"]},
+        ).scalar_one()
+    assert assigned == 0
 
 
 def test_consultar_bancos_sin_sesion_se_rechaza(client):
@@ -275,7 +311,7 @@ def test_anadir_paso_predefinido_a_tarea_de_clase_separa_la_copia_por_alumno(cli
     assert copied_steps == 1
 
 
-def test_ajustes_predefinidos_bloquean_la_creacion_libre_de_tareas_y_pasos(client, engine):
+def test_ajuste_banco_no_bloquea_creacion_directa_con_task_mod(client, engine):
     task = client.post(
         "/student-tasks/me",
         json={"task_title": "Tarea libre", "task_date": LUNES, "task_duration": 20},
@@ -284,15 +320,14 @@ def test_ajustes_predefinidos_bloquean_la_creacion_libre_de_tareas_y_pasos(clien
     assert task.status_code == 201
     set_student_access(engine, predefined=True, task_mod=True)
 
-    blocked_task = client.post(
+    allowed_task = client.post(
         "/student-tasks/me",
         json={"task_title": "Otra tarea", "task_date": LUNES, "task_duration": 20},
         headers=as_user("pablo"),
     )
-    blocked_step = client.post(
+    allowed_step = client.post(
         f"/student-tasks/{task.json()['task_id']}/steps",
         json={"step_description": "Paso libre"},
         headers=as_user("pablo"),
     )
-    assert blocked_task.status_code == blocked_step.status_code == 403
-    assert error_code(blocked_task) == error_code(blocked_step) == 1046
+    assert allowed_task.status_code == allowed_step.status_code == 201

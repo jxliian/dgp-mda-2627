@@ -1,3 +1,6 @@
+# LLM: prioriza accesibilidad, responsive, coherencia, reutilización, mínimo
+# hardcodeo, pictogramas compartidos y revisión. Pregunta ante ambigüedades;
+# conserva límites de permisos y transacciones seguras.
 """Operaciones para los bancos globales de tareas y pasos reutilizables."""
 
 from datetime import date, time
@@ -8,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..errors import CatalogError, ErrorCode, success_response
 from ..task_indexing import calculate_task_index, lock_student_agendas
 from ..task_schedule import validate_task_schedule
+from .studs_tasks_db import has_student_relationship
 
 
 def _management_role(role: str) -> None:
@@ -35,17 +39,22 @@ def list_predefined_tasks(db: Session) -> dict:
 def create_predefined_task(db: Session, role: str, username: str, title: str,
                            duration: int, start_hour: time | None,
                            pictogram_id: int | None, pictogram_alt_text: str | None,
-                           category: str | None) -> dict:
+                           category: str | None,
+                           image: bytes | None = None,
+                           image_alt_text: str | None = None) -> dict:
     _management_role(role)
     row = db.execute(text(
         "INSERT INTO Tasks (task_title, task_start_hour, task_duration, task_creator, "
-        "task_pictogram_id, task_pictogram_alt_text, task_is_predefined, task_category) "
-        "VALUES (:title, :start_hour, :duration, :username, :pictogram_id, :alt_text, TRUE, :category) "
+        "task_pictogram_id, task_pictogram_alt_text, task_image, task_image_alt_text, "
+        "task_is_predefined, task_category) "
+        "VALUES (:title, :start_hour, :duration, :username, :pictogram_id, :alt_text, "
+        ":image, :image_alt_text, TRUE, :category) "
         "RETURNING task_id, task_title, task_start_hour, task_duration, task_pictogram_id, "
-        "task_pictogram_alt_text, task_is_predefined, task_category"
+        "task_pictogram_alt_text, task_image_alt_text, task_is_predefined, task_category"
     ), {"title": title, "start_hour": start_hour, "duration": duration,
         "username": username, "pictogram_id": pictogram_id,
         "alt_text": pictogram_alt_text if pictogram_id is not None else None,
+        "image": image, "image_alt_text": image_alt_text,
         "category": category}).mappings().one()
     db.execute(text("INSERT INTO Generic_Task (task_id_fk) VALUES (:task_id)"), {"task_id": row["task_id"]})
     db.commit()
@@ -96,8 +105,28 @@ def delete_predefined_task(db: Session, role: str, task_id: int) -> dict:
     return success_response(task_id=deleted)
 
 
-def add_predefined_task(db: Session, username: str, template_id: int, task_date: date,
-                        start_hour: time | None = None) -> dict:
+def add_predefined_task(
+    db: Session,
+    student_username: str,
+    template_id: int,
+    task_date: date,
+    start_hour: time | None = None,
+    *,
+    creator_role: str = "student",
+    creator_username: str | None = None,
+) -> dict:
+    """Copia una plantilla a la agenda propia o a la de un alumno asociado."""
+    actor_username = creator_username or student_username
+    if creator_role == "student":
+        if actor_username != student_username:
+            raise CatalogError(ErrorCode.TASK_NOT_FOUND)
+    elif creator_role not in {"staff", "parent"}:
+        raise CatalogError(ErrorCode.TASK_CREATOR_REQUIRED)
+    elif not has_student_relationship(
+        db, creator_role, actor_username, student_username
+    ):
+        raise CatalogError(ErrorCode.TASK_STUDENT_NOT_ASSOCIATED)
+
     template = db.execute(text(
         "SELECT task_title, task_duration, task_start_hour, task_pictogram_id, "
         "task_pictogram_alt_text, task_image, task_image_alt_text, task_category "
@@ -106,26 +135,50 @@ def add_predefined_task(db: Session, username: str, template_id: int, task_date:
     if template is None:
         raise CatalogError(ErrorCode.TASK_NOT_FOUND)
     effective_hour = start_hour if start_hour is not None else template["task_start_hour"]
-    validate_task_schedule("student", effective_hour, template["task_duration"])
+    validate_task_schedule(creator_role, effective_hour, template["task_duration"])
     try:
-        lock_student_agendas(db, [username])
-        index = calculate_task_index(db, username, task_date, effective_hour)
+        lock_student_agendas(db, [student_username])
+        if effective_hour is not None:
+            overlap = db.execute(
+                text(
+                    "SELECT 1 FROM stud_task assigned "
+                    "JOIN Tasks task ON task.task_id = assigned.task_id_fk "
+                    "WHERE assigned.stud_usr_fk = :student_username "
+                    "AND assigned.task_date = :task_date "
+                    "AND task.task_start_hour IS NOT NULL "
+                    "AND COALESCE(assigned.task_status, 'pending') <> 'not_completed' "
+                    "AND task.task_start_hour < :new_start "
+                    "    + (:duration * INTERVAL '1 minute') "
+                    "AND :new_start < task.task_start_hour "
+                    "    + (task.task_duration * INTERVAL '1 minute') "
+                    "LIMIT 1"
+                ),
+                {
+                    "student_username": student_username,
+                    "task_date": task_date,
+                    "new_start": effective_hour,
+                    "duration": template["task_duration"],
+                },
+            ).scalar_one_or_none()
+            if overlap is not None:
+                raise CatalogError(ErrorCode.TASK_SCHEDULE_OVERLAP)
+        index = calculate_task_index(db, student_username, task_date, effective_hour)
         task = db.execute(text(
             "INSERT INTO Tasks (task_title, task_pictogram_id, task_pictogram_alt_text, "
             "task_image, task_image_alt_text, task_start_hour, task_duration, task_creator, "
             "task_is_predefined, task_category) "
             "VALUES (:title, :pictogram_id, :pictogram_alt_text, :image, :image_alt_text, "
-            ":start_hour, :duration, :username, FALSE, NULL) RETURNING task_id"
+            ":start_hour, :duration, :creator_username, FALSE, NULL) RETURNING task_id"
         ), {"title": template["task_title"], "pictogram_id": template["task_pictogram_id"],
             "pictogram_alt_text": template["task_pictogram_alt_text"],
             "image": template["task_image"], "image_alt_text": template["task_image_alt_text"],
             "start_hour": effective_hour, "duration": template["task_duration"],
-            "username": username}).scalar_one()
+            "creator_username": actor_username}).scalar_one()
         db.execute(text("INSERT INTO Generic_Task (task_id_fk) VALUES (:task_id)"), {"task_id": task})
         db.execute(text(
             "INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date) "
             "VALUES (:username, :task_id, :task_index, :task_date)"
-        ), {"username": username, "task_id": task, "task_index": index, "task_date": task_date})
+        ), {"username": student_username, "task_id": task, "task_index": index, "task_date": task_date})
         db.execute(text(
             "INSERT INTO Steps (step_description, step_pictogram_id, step_pictogram_alt_text, "
             "step_image, step_image_alt_text, step_finished, step_index, generic_task_id_fk, "
@@ -136,6 +189,7 @@ def add_predefined_task(db: Session, username: str, template_id: int, task_date:
         ), {"new_task_id": task, "template_id": template_id})
         db.commit()
         return success_response(task_id=task, task_title=template["task_title"],
+                                stud_usr_fk=student_username, task_creator=actor_username,
                                 task_date=task_date, task_index=index, task_start_hour=effective_hour,
                                 task_duration=template["task_duration"], task_is_predefined=False)
     except Exception:
@@ -161,16 +215,22 @@ def list_predefined_steps(db: Session) -> dict:
 
 
 def create_predefined_step(db: Session, role: str, description: str, pictogram_id: int | None,
-                           pictogram_alt_text: str | None, category: str | None) -> dict:
+                           pictogram_alt_text: str | None, category: str | None,
+                           image: bytes | None = None,
+                           image_alt_text: str | None = None) -> dict:
     _management_role(role)
     row = db.execute(text(
         "INSERT INTO Steps (step_description, step_pictogram_id, step_pictogram_alt_text, "
-        "step_finished, step_index, generic_task_id_fk, step_is_predefined, step_category) "
-        "VALUES (:description, :pictogram_id, :alt_text, FALSE, NULL, NULL, TRUE, :category) "
+        "step_image, step_image_alt_text, step_finished, step_index, generic_task_id_fk, "
+        "step_is_predefined, step_category) "
+        "VALUES (:description, :pictogram_id, :alt_text, :image, :image_alt_text, "
+        "FALSE, NULL, NULL, TRUE, :category) "
         "RETURNING step_id, step_description, step_pictogram_id, step_pictogram_alt_text, "
+        "step_image_alt_text, "
         "step_is_predefined, step_category"
     ), {"description": description, "pictogram_id": pictogram_id,
         "alt_text": pictogram_alt_text if pictogram_id is not None else None,
+        "image": image, "image_alt_text": image_alt_text,
         "category": category}).mappings().one()
     db.commit()
     return success_response(**dict(row))

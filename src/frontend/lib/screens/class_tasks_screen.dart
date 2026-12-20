@@ -44,7 +44,7 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
       );
       return;
     }
-    final guardada = await openPage<bool>(
+    final resultado = await openPage<TaskEditorResult>(
       context,
       TaskEditorScreen(
         student: alumno,
@@ -54,7 +54,7 @@ class _ClassTasksScreenState extends State<ClassTasksScreen> {
         task: tarea,
       ),
     );
-    if (guardada == true && mounted) {
+    if (resultado?.changed == true && mounted) {
       setState(() {
         revision++;
         aviso = 'Tarea del aula guardada.';

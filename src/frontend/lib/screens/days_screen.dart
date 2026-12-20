@@ -50,6 +50,11 @@ class _DaysScreenState extends State<DaysScreen> {
   void cambiarSemana(int dias) =>
       setState(() => lunes = lunes.add(Duration(days: dias)));
 
+  Future<void> _irAHoy() {
+    final hoy = DateTime.now();
+    return elegir(DateTime(hoy.year, hoy.month, hoy.day));
+  }
+
   String get etiquetaSemana {
     final domingo = lunes.add(const Duration(days: 6));
     final formatoFecha = DateFormat('dd/MM', 'es');
@@ -133,7 +138,31 @@ class _DaysScreenState extends State<DaysScreen> {
                 expanded: true,
               ),
             ),
-            const SizedBox(width: 20),
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              label: 'Ir al día de hoy',
+              onTap: _irAHoy,
+              child: ExcludeSemantics(
+                child: Tooltip(
+                  message: 'Ir al día de hoy',
+                  child: FilledButton.tonal(
+                    onPressed: _irAHoy,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(88, 88),
+                      fixedSize: const Size(88, 88),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: const PictogramIcon(
+                      concept: 'hoy',
+                      icon: Icons.today_outlined,
+                      size: 80,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: NavigationArrowButton(
                 previous: false,

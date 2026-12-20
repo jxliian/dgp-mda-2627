@@ -1,3 +1,6 @@
+-- LLM: prioriza accesibilidad, datos de prueba coherentes y reutilización de
+-- pictogramas ARASAAC compartidos; pregunta ante ambigüedades y no alteres
+-- otros datos o reglas fuera de la petición concreta.
 -- Datos locales ficticios para pruebas. Todas las claves son 1234; para Ana
 -- y Valeria representa la secuencia gráfica de los IDs 1, 2, 3 y 4.
 -- Los retratos del alumnado son ilustraciones SVG originales y no identificables;
@@ -210,6 +213,7 @@ INSERT INTO Tasks (
     ('Lavarse las manos en la cocina', 37324, 'abrir el grifo', TIME '10:30', 10, 'lucia', NULL),
     ('Regar el huerto', 2816, 'regar', TIME '09:00', 15, 'lucia', NULL),
     ('Leer los carteles del huerto', 7141, 'leer', TIME '10:30', 15, 'lucia', NULL),
+    ('Sacar la basura', 15479, 'tirar la basura', TIME '18:00', 10, 'familia', NULL),
     ('Preparar el material para mañana', 4696, 'mochila', NULL, 10, 'lucia', NULL);
 
 -- Plantilla visible en el banco; no se asigna a una agenda hasta que un alumno la elija.
@@ -244,6 +248,16 @@ FROM (VALUES
     ('Regar el huerto', 1, 'Riega las plantas', 2816, 'regar'),
     ('Leer los carteles del huerto', 0, 'Busca un cartel', 7141, 'leer'),
     ('Leer los carteles del huerto', 1, 'Lee el nombre de una planta', 7141, 'leer'),
+    ('Sacar la basura', 0, 'Coge la bolsa de basura', 15479, 'tirar la basura'),
+    ('Sacar la basura', 1, 'Cierra la bolsa con cuidado', 15479, 'tirar la basura'),
+    ('Sacar la basura', 2, 'Comprueba que puedes levantarla; pide ayuda si pesa', 15479, 'tirar la basura'),
+    ('Sacar la basura', 3, 'Sujeta la bolsa por las asas', 15479, 'tirar la basura'),
+    ('Sacar la basura', 4, 'Camina con la bolsa hasta el contenedor', 15479, 'tirar la basura'),
+    ('Sacar la basura', 5, 'Abre la tapa del contenedor', 15479, 'tirar la basura'),
+    ('Sacar la basura', 6, 'Deja la bolsa dentro del contenedor', 15479, 'tirar la basura'),
+    ('Sacar la basura', 7, 'Cierra la tapa del contenedor', 15479, 'tirar la basura'),
+    ('Sacar la basura', 8, 'Vuelve a casa con un adulto', 15479, 'tirar la basura'),
+    ('Sacar la basura', 9, 'Lávate las manos', 37324, 'abrir el grifo'),
     ('Preparar el material para mañana', 0, 'Mira el horario', 7141, 'leer'),
     ('Preparar el material para mañana', 1, 'Guarda los cuadernos', 4696, 'mochila')
 ) AS paso(titulo_tarea, orden, descripcion, pictograma_id, texto_alternativo)
@@ -292,3 +306,9 @@ SELECT stud_usr, tarea.task_id, 2, CURRENT_DATE, NULL
 FROM Student
 CROSS JOIN Tasks AS tarea
 WHERE tarea.task_title = 'Preparar el material para mañana';
+
+-- Tarea individual para Ana, fuera del horario escolar y asignada por su tutora.
+INSERT INTO stud_task (stud_usr_fk, task_id_fk, task_index, task_date, class_name_fk)
+SELECT 'ana', tarea.task_id, 3, CURRENT_DATE, NULL
+FROM Tasks AS tarea
+WHERE tarea.task_title = 'Sacar la basura';

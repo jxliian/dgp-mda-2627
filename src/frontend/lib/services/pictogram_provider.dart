@@ -44,6 +44,8 @@ class Pictograms {
     'prof_mod': 2348, // pintar
     'profile_mod': 2380, // escribir
     'task_mod': 11228, // deberes
+    'crear_tarea': 2380, // escribir/crear
+    'banco_tareas': 30510, // banco de tareas
     'img_pwd': 8153, // llave
     'mainpage_tasks': 5898, // agenda
     // Portada: por dónde entra cada cual.

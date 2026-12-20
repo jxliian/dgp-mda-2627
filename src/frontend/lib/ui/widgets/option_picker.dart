@@ -155,7 +155,9 @@ class _Tarjeta<T> extends StatelessWidget {
                     : null,
                 borderRadius: radio,
                 border: Border.all(
-                  color: elegida ? Paleta.bosque : Paleta.trazoControl,
+                  color: elegida
+                      ? Theme.of(context).colorScheme.primary
+                      : Paleta.trazoControl,
                   width: elegida ? Medidas.anilloFoco : Medidas.trazo,
                 ),
               ),

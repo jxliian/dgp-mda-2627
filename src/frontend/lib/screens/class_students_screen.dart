@@ -33,6 +33,47 @@ class _ClassStudentsScreenState extends State<ClassStudentsScreen> {
   String? aviso;
   String? error;
 
+  Future<Classroom> _cargarAula() async {
+    final state = AppScope.of(context);
+    final aula = await state.repository.classDetail(widget.className);
+    final usuario = state.user;
+    if (usuario == null || usuario.role == UserRole.student) return aula;
+
+    // El endpoint del aula devuelve identidad y avatar, pero no ajustes de
+    // accesibilidad. Se enriquecen desde el listado autorizado de alumnos para
+    // que la agenda individual aplique task_mod correctamente.
+    try {
+      final alumnosConAjustes = switch (usuario.role) {
+        UserRole.admin => await state.repository.users(),
+        UserRole.staff || UserRole.parent => await state.repository
+            .linkedStudents(usuario, includeAccessibility: true),
+        UserRole.student => const <AppUser>[],
+      };
+      final porUsuario = <String, AppUser>{
+        for (final alumno in alumnosConAjustes)
+          if (alumno.role == UserRole.student) alumno.username: alumno,
+      };
+      return Classroom(
+        name: aula.name,
+        students: [
+          for (final alumno in aula.students)
+            if (porUsuario[alumno.username] case final AppUser completo)
+              completo
+            else
+              alumno,
+        ],
+        staff: aula.staff,
+        staffComplete: aula.staffComplete,
+        breakTime: aula.breakTime,
+        studentCount: aula.studentCount,
+      );
+    } on Object {
+      // Si falla este complemento, se conserva la vista del aula; sus datos
+      // principales siguen disponibles desde classDetail.
+      return aula;
+    }
+  }
+
   Future<void> _retirarAlumno(String username) async {
     setState(() {
       ocupado = true;
@@ -74,7 +115,7 @@ class _ClassStudentsScreenState extends State<ClassStudentsScreen> {
     subtitle: 'Alumnos del aula',
     child: LoadPanel<Classroom>(
       key: ValueKey(revision),
-      load: () => AppScope.of(context).repository.classDetail(widget.className),
+      load: _cargarAula,
       builder: (aula) => Column(
         children: [
           _accionesDelAula(aula),

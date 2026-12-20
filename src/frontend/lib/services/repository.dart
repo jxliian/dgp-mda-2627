@@ -1,5 +1,6 @@
-// LLM: prioriza las siguientes pautas: centralizar el acceso HTTP, mantener
-// consistencia con los modelos y errores de la API y evitar llamadas duplicadas.
+// LLM: prioriza accesibilidad, responsive para tablets, evitar scroll y saltos,
+// coherencia, reutilización, hardcodeo mínimo, ARASAAC compartido y revisión.
+// Preguntar ante ambigüedades; no modificar backend sin petición expresa.
 import 'dart:typed_data';
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,6 +23,12 @@ abstract class AutovidaRepository {
 
   /// Lista las tareas de la agenda de un alumno.
   bool get canReadAgenda;
+
+  /// Disponibilidad de los catálogos y de las operaciones del alumno.
+  bool get canReadPredefinedTasks;
+  bool get canAddPredefinedTasks;
+  bool get canReadPredefinedSteps;
+  bool get canAddPredefinedSteps;
 
   /// Registra que el alumno ha terminado una tarea.
   bool get canTrackProgress;
@@ -102,6 +109,36 @@ abstract class AutovidaRepository {
     AgendaFilters filters = const AgendaFilters(),
   });
   Future<List<AgendaTask>> classTasks(String name);
+  Future<List<PredefinedTaskTemplate>> predefinedTasks();
+  bool get canCreatePredefinedTasks;
+  Future<int> createPredefinedTask({
+    required String title,
+    required int duration,
+    String? category,
+    int? pictogramId,
+    Uint8List? image,
+    String? imageAltText,
+  });
+  Future<AgendaTask> addPredefinedTask(
+    String student,
+    PredefinedTaskTemplate template,
+    DateTime date, {
+    required String startHour,
+  });
+  Future<List<PredefinedStepTemplate>> predefinedSteps();
+  bool get canCreatePredefinedSteps;
+  Future<int> createPredefinedStep({
+    required String description,
+    String? category,
+    int? pictogramId,
+    Uint8List? image,
+    String? imageAltText,
+  });
+  Future<AgendaTask> addPredefinedStep(
+    String student,
+    AgendaTask task,
+    PredefinedStepTemplate step,
+  );
   Future<AgendaTask> saveTask(
     String student,
     TaskDraft draft, {
@@ -232,15 +269,19 @@ extension AutovidaRepositoryActions on AutovidaRepository {
   bool mayModifyTask(AgendaTask task) {
     final user = currentUser;
     if (user == null ||
-        task.className != null ||
         scheduleError(user.role, task.startHour, task.duration) != null) {
       return false;
     }
     return switch (user.role) {
       UserRole.student =>
-        task.creator == user.username && user.access.flag('task_mod'),
+        task.className == null &&
+            task.creator == user.username &&
+            user.access.flag('task_mod'),
       UserRole.staff => task.creator == user.username,
-      UserRole.parent => task.creatorRole != UserRole.staff,
+      UserRole.parent =>
+        task.className == null &&
+            (task.creator == user.username ||
+                task.creatorRole == UserRole.student),
       _ => false,
     };
   }
@@ -320,6 +361,48 @@ class LiveRepository implements AutovidaRepository {
       ? supports('get', '/student-tasks/me')
       : supports('get', '/student-tasks/students/{student_username}');
   @override
+  bool get canReadPredefinedTasks =>
+      supports('get', '/student-tasks/predefined-tasks');
+  @override
+  bool get canCreatePredefinedTasks =>
+      switch (_user?.role) {
+        UserRole.parent || UserRole.staff =>
+          supports('post', '/student-tasks/predefined-tasks'),
+        _ => false,
+      };
+  @override
+  bool get canAddPredefinedTasks =>
+      switch (_user?.role) {
+        UserRole.student =>
+          (_user!.access.flag('task_mod') ||
+              !_user!.access.flag('predefined_tasks')) &&
+          supports(
+            'post',
+            '/student-tasks/me/predefined-tasks/{template_id}',
+          ),
+        UserRole.parent => supports(
+          'post',
+          '/student-tasks/students/{student_username}/predefined-tasks/{template_id}',
+        ),
+        UserRole.staff => supports(
+          'post',
+          '/student-tasks/students/{student_username}/predefined-tasks/{template_id}',
+        ),
+        _ => false,
+      };
+  @override
+  bool get canReadPredefinedSteps =>
+      supports('get', '/student-tasks/predefined-steps');
+  @override
+  bool get canAddPredefinedSteps =>
+      _user?.role == UserRole.student &&
+      (_user!.access.flag('task_mod') ||
+          !_user!.access.flag('predefined_tasks')) &&
+      supports(
+        'post',
+        '/student-tasks/me/{task_id}/predefined-steps/{step_id}',
+      );
+  @override
   bool get canTrackProgress =>
       supports('patch', '/student-tasks/me/{task_id}/progress');
   @override
@@ -351,7 +434,9 @@ class LiveRepository implements AutovidaRepository {
       mayModifyTask(task) &&
       supports(
         'put',
-        _user?.role == UserRole.student
+        task.className != null
+            ? '/classes/{class_name}/tasks/{task_id}'
+            : _user?.role == UserRole.student
             ? '/student-tasks/me/{task_id}'
             : '/student-tasks/students/{student_username}/{task_id}',
       );
@@ -920,6 +1005,227 @@ class LiveRepository implements AutovidaRepository {
   }
 
   @override
+  Future<List<PredefinedTaskTemplate>> predefinedTasks() async {
+    requireFeature(
+      'get',
+      '/student-tasks/predefined-tasks',
+      'El banco de tareas',
+    );
+    final data = await api.request('GET', '/student-tasks/predefined-tasks');
+    return (data['tasks'] as List? ?? const [])
+        .map(
+          (item) => PredefinedTaskTemplate.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<int> createPredefinedTask({
+    required String title,
+    required int duration,
+    String? category,
+    int? pictogramId,
+    Uint8List? image,
+    String? imageAltText,
+  }) async {
+    if (!canCreatePredefinedTasks) {
+      throw const ApiException(
+        'No tienes permiso para crear plantillas.',
+        status: 403,
+      );
+    }
+    requireFeature(
+      'post',
+      '/student-tasks/predefined-tasks',
+      'Crear una tarea para el banco',
+    );
+    final cleanCategory = category?.trim();
+    final cleanAltText = imageAltText?.trim();
+    final result = await api.request(
+      'POST',
+      '/student-tasks/predefined-tasks',
+      body: {
+        'task_title': title.trim(),
+        'task_duration': duration,
+        'task_category': ?(cleanCategory?.isNotEmpty == true
+            ? cleanCategory
+            : null),
+        'task_pictogram_id': ?pictogramId,
+        'task_image_base64': ?(image == null ? null : base64Encode(image)),
+        'task_image_alt_text':
+            ?(image != null && cleanAltText?.isNotEmpty == true
+            ? cleanAltText
+            : null),
+      },
+    );
+    final id = result['task_id'];
+    if (id is! int) {
+      throw const ApiException('El servidor no confirmó la tarea creada.');
+    }
+    return id;
+  }
+
+  @override
+  Future<AgendaTask> addPredefinedTask(
+    String student,
+    PredefinedTaskTemplate template,
+    DateTime date, {
+    required String startHour,
+  }) async {
+    final user = _user;
+    final propia = user?.role == UserRole.student && user?.username == student;
+    final adulta = user?.role == UserRole.parent || user?.role == UserRole.staff;
+    if (propia &&
+        !user!.access.flag('task_mod') &&
+        user.access.flag('predefined_tasks')) {
+      throw const ApiException(
+        'No tienes permiso para añadir tareas del banco a tu agenda.',
+        status: 403,
+      );
+    }
+    if (!propia && !adulta) {
+      throw const ApiException(
+        'No puedes añadir una tarea del banco a esta agenda.',
+        status: 403,
+      );
+    }
+    final path = propia
+        ? '/student-tasks/me/predefined-tasks/${template.id}'
+        : '/student-tasks/students/${segment(student)}/predefined-tasks/${template.id}';
+    requireFeature(
+      'post',
+      propia
+          ? '/student-tasks/me/predefined-tasks/{template_id}'
+          : '/student-tasks/students/{student_username}/predefined-tasks/{template_id}',
+      'Añadir una tarea del banco a la agenda',
+    );
+    final role = propia ? UserRole.student : user!.role;
+    final scheduleProblem = scheduleError(role, startHour, template.duration);
+    if (scheduleProblem != null) throw ApiException(scheduleProblem);
+    final result = await api.request(
+      'POST',
+      path,
+      body: {'task_date': isoDate(date), 'task_start_hour': startHour},
+    );
+    final taskId = result['task_id'] as int?;
+    final tasks = await agenda(student, date);
+    return tasks.firstWhere(
+      (task) => task.id == taskId,
+      orElse: () => throw const ApiException(
+        'La tarea se añadió, pero no se pudo actualizar la agenda. Recarga la pantalla.',
+      ),
+    );
+  }
+
+  @override
+  Future<List<PredefinedStepTemplate>> predefinedSteps() async {
+    requireFeature(
+      'get',
+      '/student-tasks/predefined-steps',
+      'El banco de pasos',
+    );
+    final data = await api.request('GET', '/student-tasks/predefined-steps');
+    return (data['steps'] as List? ?? const [])
+        .map(
+          (item) => PredefinedStepTemplate.fromJson(
+            Map<String, dynamic>.from(item as Map),
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  bool get canCreatePredefinedSteps =>
+      (_user?.role == UserRole.parent || _user?.role == UserRole.staff) &&
+      supports('post', '/student-tasks/predefined-steps');
+
+  @override
+  Future<int> createPredefinedStep({
+    required String description,
+    String? category,
+    int? pictogramId,
+    Uint8List? image,
+    String? imageAltText,
+  }) async {
+    if (!canCreatePredefinedSteps) {
+      throw const ApiException(
+        'No tienes permiso para crear plantillas.',
+        status: 403,
+      );
+    }
+    requireFeature(
+      'post',
+      '/student-tasks/predefined-steps',
+      'Crear un paso para el banco',
+    );
+    final cleanCategory = category?.trim();
+    final cleanAltText = imageAltText?.trim();
+    final result = await api.request(
+      'POST',
+      '/student-tasks/predefined-steps',
+      body: {
+        'step_description': description.trim(),
+        'step_category': ?(cleanCategory?.isNotEmpty == true
+            ? cleanCategory
+            : null),
+        'step_pictogram_id': ?pictogramId,
+        'step_image_base64': ?(image == null ? null : base64Encode(image)),
+        'step_image_alt_text':
+            ?(image != null && cleanAltText?.isNotEmpty == true
+            ? cleanAltText
+            : null),
+      },
+    );
+    final id = result['step_id'];
+    if (id is! int) {
+      throw const ApiException('El servidor no confirmó el paso creado.');
+    }
+    return id;
+  }
+
+  @override
+  Future<AgendaTask> addPredefinedStep(
+    String student,
+    AgendaTask task,
+    PredefinedStepTemplate step,
+  ) async {
+    if (_user?.role != UserRole.student || _user?.username != student) {
+      throw const ApiException(
+        'Solo puedes añadir pasos a tu propia agenda.',
+        status: 403,
+      );
+    }
+    if (!_user!.access.flag('task_mod') &&
+        _user!.access.flag('predefined_tasks')) {
+      throw const ApiException(
+        'No tienes permiso para añadir pasos del banco a tus tareas.',
+        status: 403,
+      );
+    }
+    requireFeature(
+      'post',
+      '/student-tasks/me/{task_id}/predefined-steps/{step_id}',
+      'Añadir un paso del banco a la tarea',
+    );
+    final result = await api.request(
+      'POST',
+      '/student-tasks/me/${task.id}/predefined-steps/${step.id}',
+      query: {'task_date': task.dateKey},
+    );
+    final id = result['task_id'] as int? ?? task.id;
+    final actualizadas = await agenda(student, task.date);
+    final actualizada = actualizadas.where((item) => item.id == id).firstOrNull;
+    if (actualizada == null) {
+      throw const ApiException(
+        'El paso se añadió, pero no se pudo actualizar la tarea. Recarga la pantalla.',
+      );
+    }
+    return taskWithSteps(actualizada, student: student);
+  }
+
+  @override
   Future<AgendaTask> saveTask(
     String student,
     TaskDraft draft, {
@@ -929,6 +1235,14 @@ class LiveRepository implements AutovidaRepository {
     if (_offline) {
       throw const ApiException(
         'Necesitas conexión para crear o modificar tareas.',
+      );
+    }
+    if (previous == null &&
+        _user?.role == UserRole.student &&
+        !_user!.access.flag('task_mod')) {
+      throw const ApiException(
+        'No tienes permiso para crear tareas en tu agenda.',
+        status: 403,
       );
     }
     if (previous != null && classroom == null && !mayModifyTask(previous)) {

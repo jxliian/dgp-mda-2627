@@ -8,20 +8,25 @@
 // - Reutilizar componentes y flujos; evitar lógica duplicada y valores hardcodeados.
 // - Usar los pictogramas ARASAAC necesarios desde el proveedor compartido, sin llamadas directas a la API desde cada pantalla.
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/domain.dart';
 import '../models/task_timer.dart';
+import '../models/validation.dart';
+import '../services/api_client.dart';
 import '../ui/widgets/task_countdown.dart';
 import '../services/repository.dart';
 import '../state/app_state.dart';
 import '../ui/ui.dart';
 import 'task_done_screen.dart';
 import 'task_steps_screen.dart';
+import 'predefined_catalog_screen.dart';
 
-/// Ejecución de la tarea: muestra un único paso, empezando por el primero.
-/// La consulta de todos los pasos y su gestión se abren de forma explícita.
+/// Detalle y ejecución de una tarea.
+/// La vista previa del alumno pagina sus pasos antes de empezar; al iniciar o
+/// reanudar, conserva el flujo existente de ejecución paso a paso.
 class TaskDetailScreen extends StatefulWidget {
   const TaskDetailScreen({
     super.key,
@@ -42,10 +47,14 @@ class TaskDetailScreen extends StatefulWidget {
 }
 
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
+  static const _anchoMinimoPasoPreview = 170.0;
+
   late AgendaTask task;
   TaskTimer? reloj;
   bool pasoRecuperado = false;
   bool cargandoTemporizador = true;
+  bool inicioBloqueado = false;
+  bool botonInicioEnError = false;
 
   /// El ajuste «Temporizador» del alumno: escribe el tiempo dentro del aro.
   bool tiempoEnNumeros = false;
@@ -125,6 +134,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       task.status == TaskStatus.inProgress || task.status == TaskStatus.paused;
   bool get pausada => hayQueIniciar && task.status == TaskStatus.paused;
 
+  /// La vista previa permite revisar la tarea y sus pasos antes de iniciarla,
+  /// y vuelve a aparecer al reanudar una tarea pausada.
+  bool get mostrarVistaPrevia =>
+      !esSuPropiaAgenda ||
+      (!task.finished &&
+          !task.notCompleted &&
+          (puedeArrancar || pausada));
+
   /// La tarea se pone en marcha desde esta pantalla. Hace falta que sea su
   /// agenda y que la tarea tenga duración: sin duración no hay reloj y no hay
   /// nada que arrancar. El ajuste del alumno no decide esto, solo si el aro
@@ -134,6 +151,22 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// Queda por empezar: ni terminada, ni aplazada, ni ya en marcha.
   bool get puedeArrancar =>
       hayQueIniciar && !task.finished && !task.notCompleted && !iniciada;
+
+  bool get puedeAgregarPasoDelBanco =>
+      esSuPropiaAgenda &&
+      !task.finished &&
+      !task.notCompleted &&
+      task.status == TaskStatus.pending &&
+      AppScope.of(context).repository.canReadPredefinedSteps &&
+      AppScope.of(context).repository.canAddPredefinedSteps;
+
+  bool get puedeGestionarPasosAdulto {
+    final repositorio = AppScope.of(context).repository;
+    return !esSuPropiaAgenda &&
+        (repositorio.canCreateTaskSteps(task) ||
+            repositorio.canEditTaskSteps(task) ||
+            repositorio.canDeleteTaskSteps(task));
+  }
 
   /// El paso se enseña al poner la tarea en marcha. Donde no hay nada que
   /// iniciar ---otra persona mirando, o un alumno sin temporizador--- se ve
@@ -175,9 +208,26 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// Las tareas de aula se gestionan desde el aula. Las individuales las
   /// elimina su alumno (si tiene permiso) o quien le acompaña.
   bool get puedeEliminar {
-    if (esDeAula) return false;
-    if (!esSuPropiaAgenda) return true;
-    return laCreoElAlumno && AppScope.of(context).access.flag('task_mod');
+    final state = AppScope.of(context);
+    final user = state.user;
+    if (user == null) return false;
+    return switch (user.role) {
+      UserRole.student =>
+        task.className == null &&
+            laCreoElAlumno &&
+            state.access.flag('task_mod'),
+      UserRole.staff =>
+        task.creator == user.username &&
+            scheduleError(UserRole.staff, task.startHour, task.duration) ==
+                null,
+      UserRole.parent =>
+        task.className == null &&
+            (task.creator == user.username ||
+                task.creatorRole == UserRole.student) &&
+            scheduleError(UserRole.parent, task.startHour, task.duration) ==
+                null,
+      UserRole.admin => false,
+    };
   }
 
   /// Pasos reales de la tarea. Una tarea sin pasos guardados se maneja como un
@@ -210,8 +260,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   Future<void> _operar(
-    Future<void> Function(AutovidaRepository repositorio) accion,
-  ) async {
+    Future<void> Function(AutovidaRepository repositorio) accion, {
+    bool errorEnBotonInicio = false,
+  }) async {
     if (ocupado) return;
     setState(() {
       ocupado = true;
@@ -220,7 +271,62 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     try {
       await accion(AppScope.of(context).repository);
     } on Object catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (!mounted) return;
+      if (errorEnBotonInicio) {
+        setState(() {
+          botonInicioEnError = true;
+          inicioBloqueado = true;
+          error = null;
+        });
+        await _mostrarErrorDeInicio(_mensajeDeError(e));
+      } else {
+        setState(() => error = _mensajeDeError(e));
+      }
+    } finally {
+      if (mounted) setState(() => ocupado = false);
+    }
+  }
+
+  /// El alumno puede enriquecer una tarea pendiente con un paso del banco.
+  /// Se ofrece antes de iniciar para no reiniciar un progreso ya comenzado.
+  Future<void> _agregarPasoDelBanco() async {
+    final repositorio = AppScope.of(context).repository;
+    if (!puedeAgregarPasoDelBanco ||
+        !repositorio.canReadPredefinedSteps ||
+        !repositorio.canAddPredefinedSteps) {
+      return;
+    }
+    final plantilla = await openPage<PredefinedStepTemplate>(
+      context,
+      PredefinedCatalogScreen<PredefinedStepTemplate>(
+        title: 'Elige un paso',
+        loadItems: repositorio.predefinedSteps,
+        emptyMessage: 'Todavía no hay pasos en el banco.',
+      ),
+    );
+    if (plantilla == null || !mounted || ocupado) return;
+    setState(() {
+      ocupado = true;
+      error = null;
+    });
+    try {
+      final actualizada = await repositorio.addPredefinedStep(
+        widget.student.username,
+        task,
+        plantilla,
+      );
+      if (!mounted) return;
+      setState(() {
+        task = actualizada;
+        paso = _pasoQueFalta;
+        _prepararReloj();
+      });
+      AppScope.of(context).confirm('Se añadió el paso a la tarea.');
+    } on Object catch (e) {
+      await _mostrarDialogoError(
+        title: 'No se pudo añadir el paso',
+        message: _mensajeDeError(e),
+      );
     } finally {
       if (mounted) setState(() => ocupado = false);
     }
@@ -236,13 +342,41 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       task = run.task;
       final destino = pasos.indexWhere((p) => p.id == run.currentStepId);
       paso = destino >= 0 ? destino : _pasoQueFalta;
-      // El servidor puede negarse a arrancarla si su tiempo se come la tarea
-      // siguiente: entonces sigue pendiente y hay que contárselo.
-      error = run.skipped ? _noDaTiempo : null;
+      // Si ya no queda tiempo suficiente, se mantiene la vista y se desactiva
+      // iniciar y se explica el motivo en un diálogo que no mueve el contenido.
+      inicioBloqueado = run.skipped;
+      botonInicioEnError = run.skipped;
+      error = null;
       _prepararReloj();
     });
     _recordarPaso();
-  });
+    if (run.skipped && mounted) await _mostrarErrorDeInicio(_noDaTiempo);
+  }, errorEnBotonInicio: true);
+
+  String _mensajeDeError(Object error) =>
+      error is ApiException && error.message.trim().isNotEmpty
+          ? error.message
+          : error.toString();
+
+  Future<void> _mostrarErrorDeInicio(String mensaje) => _mostrarDialogoError(
+    title: 'No se pudo iniciar la tarea',
+    message: mensaje,
+  );
+
+  Future<void> _mostrarDialogoError({
+    required String title,
+    required String message,
+  }) async {
+    if (!mounted) return;
+    await showAppErrorDialog(
+      context,
+      title: title,
+      message: message,
+      actionLabel: 'Cerrar',
+      actionIcon: Icons.close,
+      onAction: () => Navigator.of(context, rootNavigator: true).pop(),
+    );
+  }
 
   Future<void> pausar() => _operar((repositorio) async {
     reloj!.pause();
@@ -416,54 +550,496 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return PopScope(
       canPop: !ocupado,
       child: PageShell(
-        title: task.title,
-        subtitle: _cuando,
+        title: esSuPropiaAgenda ? 'Mis tareas' : task.title,
+        subtitle: esSuPropiaAgenda ? null : _cuando,
         actions: const [],
         headerAvatar: esSuPropiaAgenda
             ? null
             : UserAvatar(user: widget.student, size: 56),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (error != null) Notice(error!, error: true),
-            MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.4,
-              child: Wrap(
-                spacing: 10,
-                runSpacing: 10,
+        maxContentWidth: mostrarVistaPrevia
+            ? double.infinity
+            : Medidas.anchoMaximo,
+        fitContentToViewport: mostrarVistaPrevia,
+        child: mostrarVistaPrevia
+            ? _vistaPrevia(state)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ...taskBadges(
-                    task,
-                    own: laCreoElAlumno,
-                    viewerIsStudent: esSuPropiaAgenda,
+                  if (error != null) Notice(error!, error: true),
+                  MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.4,
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        ...taskBadges(
+                          task,
+                          own: laCreoElAlumno,
+                          viewerIsStudent: esSuPropiaAgenda,
+                        ),
+                      ],
+                    ),
                   ),
+                  SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
+                  _contenido(state),
+                  if (esSuPropiaAgenda && task.finished)
+                    const Notice(_yaEstaHecha),
+                  if (!esSuPropiaAgenda && puedeCompletar)
+                    const Notice(_loMarcaElAlumno),
+                  SizedBox(height: Pantalla.letraGrande(context) ? 12 : 24),
+                  _acciones(),
                 ],
               ),
+      ),
+    );
+  }
+
+  /// Resumen de tarea y pasos por páginas. PagedItems comparte la navegación
+  /// inferior, los indicadores y las flechas de la agenda del alumno.
+  Widget _vistaPrevia(AppState state) => LayoutBuilder(
+    builder: (context, viewport) {
+      final conPictogramas = state.access.flag('pictograms');
+      final alturaDisponible = viewport.maxHeight;
+      final tamanoNavegacion = (alturaDisponible * .11)
+          .clamp(72.0, NavigationArrowButton.defaultSize)
+          .toDouble();
+      final diametroAcciones =
+          NavigationArrowButton.heightWithCaption(tamanoNavegacion);
+      final alturaFranja = (alturaDisponible * .26)
+          .clamp(180.0, 240.0)
+          .toDouble();
+      final separacionFranja = (alturaDisponible * .015)
+          .clamp(6.0, 14.0)
+          .toDouble();
+      final pasosVisibles = state.access
+          .number('ntasks_visible')
+          .clamp(
+            AccessSettings.minTasksPerAgendaPage,
+            AccessSettings.maxTasksPerAgendaPage,
+          )
+          .toInt();
+
+      return Column(
+        children: [
+          _franjaResumenTarea(conPictogramas, alto: alturaFranja),
+          SizedBox(height: separacionFranja),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final anchura = constraints.maxWidth;
+                final columnas =
+                    ((anchura + PagedItems.gridSpacing) /
+                            (_anchoMinimoPasoPreview + PagedItems.gridSpacing))
+                        .floor()
+                        .clamp(1, pasosVisibles)
+                        .toInt();
+                final anchuraTarjeta =
+                    (anchura - (columnas - 1) * PagedItems.gridSpacing) /
+                    columnas;
+                final filas = pasos.isEmpty
+                    ? 1
+                    : (pasosVisibles / columnas).ceil();
+                // Las tarjetas aprovechan el alto disponible sin forzar scroll
+                // en tablets. La reserva coincide con las flechas rotuladas y
+                // el espacio previo que añade PagedItems.
+                final reservaInferior =
+                    diametroAcciones + PagedItems.bottomNavigationSpacing;
+                final altoMaximoTarjeta = math
+                    .max(
+                      0.0,
+                      math.min(
+                        360.0,
+                        (constraints.maxHeight - reservaInferior) / filas,
+                      ),
+                    )
+                    .toDouble();
+                final altoMinimoTarjeta = math.min(80.0, altoMaximoTarjeta);
+                final altoTarjeta = (anchuraTarjeta * 1.08)
+                    .clamp(altoMinimoTarjeta, altoMaximoTarjeta)
+                    .toDouble();
+                final cards = [
+                  for (var index = 0; index < pasos.length; index++)
+                    _tarjetaPasoPreview(
+                      paso: pasos[index],
+                      orden: index + 1,
+                      conPictogramas: conPictogramas,
+                      alto: altoTarjeta,
+                    ),
+                ];
+                return PagedItems<Widget>(
+                  items: cards,
+                  builder: (card) => card,
+                  pageSize: pasosVisibles,
+                  grid: true,
+                  gridAlignment: WrapAlignment.center,
+                  maxColumns: pasosVisibles,
+                  pageContentAlignment: Alignment.topCenter,
+                  minCardWidth: _anchoMinimoPasoPreview,
+                  fillGridWidth: true,
+                  gridItemHeight: altoTarjeta,
+                  bottomNavigation: true,
+                  bottomNavigationAlwaysVisible: true,
+                  bottomAction: esSuPropiaAgenda
+                      ? _accionesDeVistaPrevia(
+                          diametro: diametroAcciones,
+                          conPictogramas: conPictogramas,
+                        )
+                      : _accionesDeVistaPreviaAcompanante(
+                          diametro: diametroAcciones,
+                        ),
+                  bottomNavigationButtonSize: tamanoNavegacion,
+                  bottomActionWidthFactor: .24,
+                  bottomActionMinWidth: diametroAcciones * 2 + 8,
+                  bottomActionMaxWidth: diametroAcciones * 2 + 8,
+                  bottomPreviousLabel: 'Pasos anteriores',
+                  bottomNextLabel: 'Pasos siguientes',
+                  bottomNavigationCaptions: true,
+                  // La navegación por los pasos queda indicada por las flechas;
+                  // no mostramos contador ni cuadrados en esta vista previa.
+                  showPageIndicator: false,
+                  showPageDots: false,
+                  adaptPageSizeToTextScale: false,
+                  empty: '',
+                  emptyContent: pasos.isEmpty ? _tarjetaSinPasos() : null,
+                );
+              },
+          ),
+        ),
+      ],
+    );
+    },
+  );
+
+  /// La franja superior conserva el resumen habitual. En el área inferior se
+  /// muestra una tarjeta vacía con «Sin pasos», sin crear una página de aviso.
+  Widget _tarjetaSinPasos() => LayoutBuilder(
+    builder: (context, constraints) {
+      final alto = (constraints.maxHeight * .5)
+          .clamp(0.0, constraints.maxHeight)
+          .toDouble();
+      return Center(
+        child: SizedBox(
+          width: double.infinity,
+          height: alto,
+          child: Card(
+            child: Center(
+              child: Semantics(
+                label: 'Sin pasos',
+                child: Text(
+                  'Sin pasos',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
             ),
-            SizedBox(height: Pantalla.letraGrande(context) ? 12 : 22),
-            _contenido(state),
-            if (esSuPropiaAgenda && task.finished)
-              const Notice(_yaEstaHecha),
-            if (!esSuPropiaAgenda && puedeCompletar)
-              const Notice(_loMarcaElAlumno),
-            SizedBox(height: Pantalla.letraGrande(context) ? 12 : 24),
-            _acciones(),
-          ],
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _franjaResumenTarea(bool conPictogramas, {required double alto}) {
+    return SizedBox(
+      height: alto,
+      child: Card(
+        child: Padding(
+          padding: EdgeInsets.all(Pantalla.letraGrande(context) ? 10 : 16),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final ladoMaximo = (constraints.maxHeight * .9)
+                  .clamp(48.0, 132.0)
+                  .toDouble();
+              final lado = (constraints.maxWidth * .14)
+                  .clamp(48.0, ladoMaximo)
+                  .toDouble();
+              final diametroMaximoTiempo = (constraints.maxWidth * .20)
+                  .clamp(72.0, 128.0)
+                  .toDouble();
+              final diametroTiempo = (alto * .55)
+                  .clamp(72.0, diametroMaximoTiempo)
+                  .toDouble();
+              final anchoTiempo = (constraints.maxWidth * .24)
+                  .clamp(diametroTiempo + 16, 200.0)
+                  .toDouble();
+              return Row(
+                children: [
+                  SizedBox(
+                    width: lado,
+                    height: lado,
+                    child: conPictogramas
+                        ? ContentPicture(
+                            bytes: task.image,
+                            imageUrl: task.imageUrl,
+                            alt: task.imageAlt,
+                            pictogramId: task.pictogramId,
+                            icon: taskIcon(task.title),
+                            size: lado,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Text(
+                          task.title,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: anchoTiempo,
+                    child: _informacionTemporal(diametro: diametroTiempo),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
+  Widget _informacionTemporal({required double diametro}) => Align(
+    alignment: Alignment.centerRight,
+    child: _reloj(diameter: diametro),
+  );
+
+  Widget _tarjetaPasoPreview({
+    required TaskStep paso,
+    required int orden,
+    required bool conPictogramas,
+    double? alto,
+  }) => Semantics(
+    container: true,
+    label: 'Paso $orden: ${paso.displayTitle}',
+    child: ExcludeSemantics(
+      child: SizedBox(
+        height: alto,
+        child: Card(
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  children: [
+                    if (conPictogramas)
+                      Expanded(
+                        child: Center(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final lado = constraints.biggest.shortestSide
+                                  .clamp(56.0, 190.0)
+                                  .toDouble();
+                              return ContentPicture(
+                                bytes: paso.image,
+                                imageUrl: paso.imageUrl,
+                                alt: paso.imageAlt,
+                                pictogramId: paso.pictogramId,
+                                icon: taskIcon(paso.displayTitle),
+                                size: lado,
+                              );
+                            },
+                          ),
+                        ),
+                      )
+                    else
+                      const Spacer(),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        paso.displayTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: 8,
+                left: 8,
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$orden',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onPrimary,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _botonIniciarVistaPrevia({
+    required double diametro,
+    required bool conPictogramas,
+  }) {
+    final texto = pausada ? 'Reanudar tarea' : 'Empezar tarea';
+    final puedeIniciar = (puedeArrancar || pausada) && !inicioBloqueado;
+    final habilitado = puedeIniciar && !ocupado && !cargandoTemporizador;
+    return Semantics(
+      button: true,
+      label: texto,
+      hint: inicioBloqueado ? 'No se puede iniciar esta tarea ahora.' : null,
+      enabled: habilitado && !botonInicioEnError,
+      onTap: habilitado && !botonInicioEnError ? arrancar : null,
+      child: ExcludeSemantics(
+        child: IconButton.filled(
+          tooltip: texto,
+          onPressed: habilitado && !botonInicioEnError ? arrancar : null,
+          icon: const Icon(Icons.play_arrow, size: 44),
+          style: IconButton.styleFrom(
+            minimumSize: Size(diametro, diametro),
+            fixedSize: Size(diametro, diametro),
+            shape: const CircleBorder(),
+            backgroundColor: botonInicioEnError || inicioBloqueado
+                ? Theme.of(context).colorScheme.error
+                : null,
+            foregroundColor: botonInicioEnError || inicioBloqueado
+                ? Theme.of(context).colorScheme.onError
+                : null,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _accionesDeVistaPrevia({
+    required double diametro,
+    required bool conPictogramas,
+  }) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (puedeAgregarPasoDelBanco)
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Semantics(
+            button: true,
+            label: 'Añadir un paso',
+            enabled: !ocupado,
+            onTap: ocupado ? null : _agregarPasoDelBanco,
+            child: ExcludeSemantics(
+              child: OutlinedButton(
+                onPressed: ocupado ? null : _agregarPasoDelBanco,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(
+                    diametro,
+                    diametro,
+                  ),
+                  fixedSize: Size(
+                    diametro,
+                    diametro,
+                  ),
+                  shape: const CircleBorder(),
+                  padding: const EdgeInsets.all(8),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.add, size: 28),
+                    const SizedBox(height: 1),
+                    const Text('Paso', style: TextStyle(fontSize: 16)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      _botonIniciarVistaPrevia(
+        diametro: diametro,
+        conPictogramas: conPictogramas,
+      ),
+    ],
+  );
+
+  /// La persona adulta ve los mismos pasos paginados. El alta desde el banco
+  /// no está disponible en su API actual; se conserva el lugar del «+» apagado
+  /// y la gestión existente queda accesible con un control circular contiguo.
+  Widget _accionesDeVistaPreviaAcompanante({required double diametro}) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Semantics(
+          button: true,
+          enabled: false,
+          label: 'Añadir un paso. No disponible para adultos.',
+          child: ExcludeSemantics(
+            child: Tooltip(
+              message: 'Añadir paso no disponible para adultos',
+              child: OutlinedButton(
+                onPressed: null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: Size(diametro, diametro),
+                  fixedSize: Size(diametro, diametro),
+                  shape: const CircleBorder(),
+                  padding: const EdgeInsets.all(8),
+                ),
+                child: const Icon(Icons.add, size: 28),
+              ),
+            ),
+          ),
+        ),
+      ),
+      Tooltip(
+        message: puedeGestionarPasosAdulto
+            ? 'Editar pasos'
+            : 'No puedes editar los pasos de esta tarea',
+        child: Semantics(
+          button: true,
+          enabled: puedeGestionarPasosAdulto && !ocupado,
+          label: puedeGestionarPasosAdulto
+              ? 'Editar los pasos de la tarea'
+              : 'No puedes editar los pasos de esta tarea',
+          child: ExcludeSemantics(
+            child: IconButton.filled(
+              onPressed: !puedeGestionarPasosAdulto || ocupado
+                  ? null
+                  : gestionarPasos,
+              icon: const Icon(Icons.edit_note, size: 28),
+              style: IconButton.styleFrom(
+                minimumSize: Size(diametro, diametro),
+                fixedSize: Size(diametro, diametro),
+                shape: const CircleBorder(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
   /// La cuenta atrás con su botón de pausa debajo: pausar es cosa del reloj,
   /// no una de las dos salidas de la tarea.
-  Widget _reloj() => Column(
+  Widget _reloj({double? diameter}) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
       TaskCountdown(
         timer: reloj!,
         paused: pausada,
         showTime: tiempoEnNumeros,
-        diameter: Pantalla.letraGrande(context) ? 96 : 112,
+        diameter: diameter ?? (Pantalla.letraGrande(context) ? 96 : 112),
       ),
       if (task.status == TaskStatus.inProgress) ...[
         const SizedBox(height: 10),
@@ -511,7 +1087,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   String get _tituloDelPaso {
     if (pasoActual == null || !muestraElPaso) return '¿Qué hay que hacer?';
-    final titulo = pasoActual!.title.trim();
+    final titulo = pasoActual!.displayTitle;
     return titulo.isEmpty ? 'Paso ${paso + 1}' : titulo;
   }
 
@@ -543,8 +1119,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   String get _cuando {
     final fecha = DateFormat('EEEE d MMMM', 'es').format(task.date);
-    final hora = task.startHour?.substring(0, 5) ?? 'Sin hora fija';
-    return '$fecha · $hora · ${task.duration} min';
+    return '$fecha · ${task.duration} min';
   }
 
   String get _textoParaEscuchar {
@@ -555,7 +1130,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// Alto de los dos botones del alumno: el mismo para los dos, que es lo que
   /// los vuelve una elección y no una sugerencia con una salida de emergencia.
   double get _altoBoton =>
-      MediaQuery.of(context).size.height < Pantalla.altoHolgado ? 72 : 88;
+      MediaQuery.sizeOf(context).height < Pantalla.altoHolgado ? 72 : 88;
 
   Widget _acciones() => ScreenActions(
     topPadding: 0,
@@ -586,6 +1161,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           onPressed: ocupado || pausada ? null : verLosPasos,
           icon: const Icon(Icons.list_alt_outlined),
           label: const Text('Ver los pasos'),
+        ),
+      if (puedeAgregarPasoDelBanco && !mostrarVistaPrevia)
+        OutlinedButton.icon(
+          onPressed: ocupado ? null : _agregarPasoDelBanco,
+          icon: const Icon(Icons.add_task_outlined),
+          label: const Text('Añadir paso del banco'),
         ),
       if (puedeAplazar)
         OutlinedButton.icon(
@@ -653,8 +1234,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   );
 
   static const _noDaTiempo =
-      'Ahora no da tiempo de hacerla: te toca la siguiente tarea. Esta se '
-      'queda pendiente.';
+      'Ahora no da tiempo de hacerla: te toca la siguiente tarea. '
+      'Esta se queda pendiente.';
   static const _yaEstaHecha =
       'Ya la has terminado. Mañana ya no te aparecerá en tus tareas.';
   static const _loMarcaElAlumno =

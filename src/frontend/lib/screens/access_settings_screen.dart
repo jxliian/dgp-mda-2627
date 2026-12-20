@@ -1,7 +1,6 @@
-// Criterios de calidad: pantalla compartida entre alumno y administración,
-// responsive para tablets, controles táctiles amplios y guardado aislado por
-// categoría. Los iconos de AccessEditor son provisionales y tienen preparado
-// el punto de sustitución por el proveedor compartido de pictogramas ARASAAC.
+// LLM: prioriza las siguientes pautas: accesibilidad con etiquetas claras y
+// controles amplios, diseño responsive para tablets, evitar scroll evitable,
+// guardar cada categoría de forma aislada y reutilizar el catálogo ARASAAC.
 
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
@@ -271,22 +270,9 @@ class _AccessSettingsScreenState extends State<AccessSettingsScreen> {
               if (_esAdministrador &&
                   widget.section == AccessSettingsSection.supports)
                 _controlesDelAviso(),
-              if (widget.section == AccessSettingsSection.supports) ...[
-                const SizedBox(height: 18),
-                Text(
-                  originales.knownKeys.contains('stud_access_npwd_imgs_visible')
-                      ? 'Símbolos disponibles: ${ajustes.number('npwd_imgs_visible')}'
-                      : 'Los símbolos de acceso los gestiona administración.',
-                ),
-                if (!_esAdministrador)
-                  const Text(
-                    'Para cambiar los símbolos y la contraseña, pide ayuda al administrador.',
-                  ),
-              ],
               if (_esAdministrador &&
-                  (widget.section == AccessSettingsSection.supports ||
-                      (widget.section == AccessSettingsSection.actions &&
-                          _puedeGestionarPermisos)))
+                  widget.section == AccessSettingsSection.actions &&
+                  _puedeGestionarPermisos)
                 _controlActualizarContrasena(),
               FormActions(
                 busy: guardando || abriendoCambioContrasena,

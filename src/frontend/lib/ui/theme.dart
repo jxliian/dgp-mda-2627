@@ -1,3 +1,7 @@
+// LLM: prioriza accesibilidad, diseño responsive para tablets, evitar scroll
+// evitable, coherencia visual, reutilización de recursos y bajo hardcodeo.
+// Mantén el color elegido en botones, selectores y foco; deriva tonos claros
+// para estados seleccionados y conserva neutras las superficies generales.
 import 'package:flutter/material.dart';
 import '../models/domain.dart';
 
@@ -174,6 +178,21 @@ Color colorDesdeHex(String value) {
   return Color(int.parse('ff$hex', radix: 16));
 }
 
+/// Elige texto blanco o tinta según cuál tenga más contraste con el fondo.
+/// Se comparte entre botones y vistas previas para conservar legibilidad al
+/// usar colores personalizados.
+Color colorDeContraste(Color fondo) {
+  double ratio(Color texto) {
+    final claro = texto.computeLuminance();
+    final oscuro = fondo.computeLuminance();
+    return (claro + .05) / (oscuro + .05);
+  }
+
+  return ratio(Colors.white) >= ratio(Paleta.tinta)
+      ? Colors.white
+      : Paleta.tinta;
+}
+
 /// Colores efectivos de una sesión: los del centro o los que el alumno haya
 /// personalizado en sus ajustes de accesibilidad.
 class _Colores {
@@ -189,8 +208,9 @@ class _Colores {
         : alumno
         ? colorDesdeHex(ajustes.color('sec_col'))
         : Paleta.bosque;
-    // Un color personalizado nunca puede volver ilegible un botón principal.
-    principal = elegido.computeLuminance() > .45 ? Paleta.bosque : elegido;
+    // El acento seleccionado se usa tal cual. El texto se escoge por contraste
+    // y los fondos seleccionados se derivan en tonos suaves más abajo.
+    principal = elegido;
     oscuro = fondo.computeLuminance() < .179;
   }
 
@@ -229,9 +249,18 @@ class _Colores {
       : altoContraste
       ? Colors.black
       : Paleta.trazoControl;
-  Color get foco => altoContraste || oscuro ? principal : Paleta.terracota;
-  Color get sobrePrincipal =>
-      principal.computeLuminance() > .179 ? Colors.black : Colors.white;
+  Color get foco => principal;
+  Color get sobrePrincipal => colorDeContraste(principal);
+
+  /// Un tono asociado al acento, distinto de las superficies neutras. En
+  /// tema claro se aclara hacia blanco; en tema oscuro se mezcla con negro.
+  Color get contenedorAcento => altoContraste
+      ? superficie
+      : Color.lerp(
+          principal,
+          oscuro ? Colors.black : Colors.white,
+          oscuro ? .72 : .88,
+        )!;
 }
 
 /// Tema de la sesión. Con [personalized] se aplican los ajustes de quien ha
@@ -272,13 +301,13 @@ ColorScheme _esquema(_Colores c) =>
     ).copyWith(
       primary: c.principal,
       onPrimary: c.sobrePrincipal,
-      primaryContainer: c.oscuro || c.altoContraste
-          ? c.superficie
-          : Paleta.bosqueSuave,
-      onPrimaryContainer: c.oscuro || c.altoContraste
-          ? c.texto
-          : Paleta.bosqueTinta,
+      // En modo personalizado se conserva el contenedor tonal derivado del
+      // principal elegido. Fijarlo a verde bosque deja textos e iconos verdes.
+      primaryContainer: c.contenedorAcento,
+      onPrimaryContainer: c.texto,
       secondary: c.foco,
+      secondaryContainer: c.contenedorAcento,
+      onSecondaryContainer: c.texto,
       surface: c.fondo,
       onSurface: c.texto,
       surfaceContainer: c.superficie,
@@ -398,7 +427,7 @@ ButtonStyle _estiloContorno(_Colores c) => OutlinedButton.styleFrom(
 ButtonStyle _estiloTexto(_Colores c) => TextButton.styleFrom(
   minimumSize: const Size(64, Medidas.alturaBotonMenor),
   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-  foregroundColor: c.oscuro ? Colors.white : Paleta.bosque,
+  foregroundColor: c.oscuro ? Colors.white : c.principal,
   textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
   shape: _formaControl,
 ).copyWith(side: _ladoConFoco(c, Colors.transparent, 0));
@@ -410,7 +439,7 @@ ButtonStyle _estiloIcono(_Colores c) => IconButton.styleFrom(
 
 ChipThemeData _chips(_Colores c) => ChipThemeData(
   backgroundColor: c.oscuro ? c.superficie : Paleta.blanco,
-  selectedColor: c.oscuro || c.altoContraste ? c.principal : Paleta.bosqueSuave,
+  selectedColor: c.contenedorAcento,
   side: BorderSide(color: c.bordeControl, width: Medidas.trazo),
   labelStyle: TextStyle(
     fontSize: 16,
