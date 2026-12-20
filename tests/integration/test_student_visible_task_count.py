@@ -27,7 +27,7 @@ STUDENT_PAYLOAD = {
 }
 
 
-@pytest.mark.parametrize("count", [1, 5])
+@pytest.mark.parametrize("count", [1, 4])
 def test_alta_de_alumno_acepta_los_limites_del_ajuste(client, count):
     response = client.post(
         "/users",
@@ -42,8 +42,8 @@ def test_alta_de_alumno_acepta_los_limites_del_ajuste(client, count):
     assert student.json()["stud_access_ntasks_visible"] == count
 
 
-@pytest.mark.parametrize("count", [0, 6, None, True])
-def test_alta_de_alumno_rechaza_cantidades_fuera_de_uno_a_cinco(client, count):
+@pytest.mark.parametrize("count", [0, 5, None, True])
+def test_alta_de_alumno_rechaza_cantidades_fuera_de_uno_a_cuatro(client, count):
     response = client.post(
         "/users",
         json={**STUDENT_PAYLOAD, "stud_access_ntasks_visible": count},
@@ -52,7 +52,7 @@ def test_alta_de_alumno_rechaza_cantidades_fuera_de_uno_a_cinco(client, count):
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("count", [1, 5])
+@pytest.mark.parametrize("count", [1, 4])
 def test_modificacion_de_ajuste_acepta_los_limites(client, count):
     response = client.put(
         "/users/student/pablo",
@@ -65,7 +65,7 @@ def test_modificacion_de_ajuste_acepta_los_limites(client, count):
     assert student.json()["stud_access_ntasks_visible"] == count
 
 
-@pytest.mark.parametrize("count", [0, 6, None, True])
+@pytest.mark.parametrize("count", [0, 5, None, True])
 def test_modificacion_de_ajuste_rechaza_valores_invalidos(client, count):
     response = client.put(
         "/users/student/pablo",
@@ -75,8 +75,8 @@ def test_modificacion_de_ajuste_rechaza_valores_invalidos(client, count):
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("count", [0, 6])
-def test_esquema_sql_rechaza_valores_fuera_de_uno_a_cinco(engine, count):
+@pytest.mark.parametrize("count", [0, 5])
+def test_esquema_sql_rechaza_valores_fuera_de_uno_a_cuatro(engine, count):
     with pytest.raises(IntegrityError):
         with engine.begin() as conn:
             conn.execute(
@@ -85,7 +85,7 @@ def test_esquema_sql_rechaza_valores_fuera_de_uno_a_cinco(engine, count):
             )
 
 
-@pytest.mark.parametrize("visible_count", [1, 5])
+@pytest.mark.parametrize("visible_count", [1, 4])
 def test_la_api_devuelve_todas_las_tareas_aunque_la_paginacion_sea_menor(
     client, visible_count
 ):

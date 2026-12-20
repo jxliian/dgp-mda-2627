@@ -132,7 +132,7 @@ def _add_student(conn, username):
             "stud_access_fontsize, stud_access_filters, stud_access_ndays_visible, "
             "stud_access_prof_mod, stud_access_timebar, stud_access_talkback, "
             "stud_access_profile_mod, stud_access_task_mod) "
-            "VALUES (:u, '#ffffff', '#000000', 5, TRUE, FALSE, 18, TRUE, 7, "
+            "VALUES (:u, '#ffffff', '#000000', 4, TRUE, FALSE, 18, TRUE, 7, "
             "FALSE, TRUE, FALSE, TRUE, TRUE)"
         ),
         {"u": username},
