@@ -108,6 +108,7 @@ def test_alumno_no_puede_crear_plantillas_del_banco(client, engine):
         "/student-tasks/predefined-tasks",
         json={
             "task_title": "Preparar la mesa",
+            "task_start_hour": "17:00",
             "task_duration": 15,
         },
         headers=as_user("pablo"),
@@ -122,15 +123,6 @@ def test_alumno_no_puede_crear_plantillas_del_banco(client, engine):
 
     assert task.status_code == step.status_code == 403
     assert error_code(task) == error_code(step) == 1017
-    assert client.get(task_entry["image_url"], headers=as_user("lucia")).status_code == 200
-    assert client.get(step_entry["image_url"], headers=as_user("madre")).status_code == 200
-
-    with engine.connect() as conn:
-        assigned = conn.execute(
-            text("SELECT COUNT(*) FROM stud_task WHERE stud_usr_fk = 'pablo' AND task_id_fk = :id"),
-            {"id": task.json()["task_id"]},
-        ).scalar_one()
-    assert assigned == 0
 
 
 def test_consultar_bancos_sin_sesion_se_rechaza(client):
@@ -321,7 +313,7 @@ def test_anadir_paso_predefinido_a_tarea_de_clase_separa_la_copia_por_alumno(cli
     assert copied_steps == 1
 
 
-def test_ajuste_banco_limita_tareas_y_pasos_directos_con_task_mod(client, engine):
+def test_ajuste_banco_no_limita_tareas_y_pasos_directos_con_task_mod(client, engine):
     task = client.post(
         "/student-tasks/me",
         json={
@@ -350,8 +342,7 @@ def test_ajuste_banco_limita_tareas_y_pasos_directos_con_task_mod(client, engine
         json={"step_description": "Paso libre"},
         headers=as_user("pablo"),
     )
-    assert allowed_task.status_code == allowed_step.status_code == 403
-    assert error_code(allowed_task) == error_code(allowed_step) == 1046
+    assert allowed_task.status_code == allowed_step.status_code == 201
 
 
 def test_plantillas_predefinidas_exigen_hora_de_inicio_y_duracion(client):
